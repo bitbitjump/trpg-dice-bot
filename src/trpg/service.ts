@@ -279,7 +279,7 @@ export class TrpgService {
       const oldValue = player.sanCurrent ?? inputSan;
       player.sanCurrent = newSan;
       if (player.dayStartSan !== undefined) player.daySanLoss = (player.daySanLoss ?? 0) + loss;
-      addEvent(player, { resource: "SAN", summary: `SAN ${oldValue} → ${newSan}｜/sc 損失 ${loss}`, oldValue, newValue: newSan });
+      addEvent(player, { resource: "SAN", summary: `SAN ${oldValue} → ${newSan}｜/cc sc 損失 ${loss}`, oldValue, newValue: newSan });
     });
   }
 

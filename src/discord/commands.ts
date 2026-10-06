@@ -30,6 +30,12 @@ export const COMMANDS = [
           { type: STRING, name: "term", description: "規則詞條、別名、分類；輸入 robot 查看指令", required: true, max_length: 100 },
         ],
       },
+      {
+        type: SUBCOMMAND, name: "sc", description: "理智檢定與 SAN 損失", options: [
+          { type: INTEGER, name: "san", description: "檢定前目前 SAN", required: true, min_value: 0, max_value: 999 },
+          { type: STRING, name: "loss", description: "成功損失/失敗損失，例如 0/1d6", required: true, max_length: 100 },
+        ],
+      },
       { type: SUBCOMMAND, name: "status", description: "查看目前團務的調查員狀態", options: [playerOption] },
       {
         type: SUBCOMMAND, name: "hp", description: "HP 傷害或恢復", options: [
@@ -90,12 +96,6 @@ export const COMMANDS = [
       },
       { type: SUBCOMMAND, name: "chase", description: "建立或查看追逐面板" },
       { type: SUBCOMMAND, name: "npc", description: "建立場景用臨時 NPC", options: [{ type: STRING, name: "name", description: "NPC 名稱", required: true, max_length: 100 }] },
-    ],
-  },
-  {
-    name: "sc", description: "CoC 理智檢定", options: [
-      { type: INTEGER, name: "san", description: "檢定前目前 SAN", required: true, min_value: 0, max_value: 999 },
-      { type: STRING, name: "loss", description: "成功損失/失敗損失，例如 0/1d6", required: true, max_length: 100 },
     ],
   },
   {

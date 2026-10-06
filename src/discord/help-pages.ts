@@ -3,7 +3,7 @@ export const BOT_HELP_HOME = [
   "寫給自己和朋友使用的 TRPG 骰子與團務工具。",
   "",
   "**目前收錄的 TRPG 系統**",
-  "- Call of Cthulhu 7版（CoC 7版）：使用 `/cc`；理智檢定使用 `/sc`。",
+  "- Call of Cthulhu 7版（CoC 7版）：所有專用功能使用 `/cc`。",
   "",
   "使用 `/help robot` 查看全域指令。",
   "使用 `/cc help robot` 查看 CoC 指令。",
@@ -22,7 +22,7 @@ export const BOT_HELP_ROBOT = [
   "- `/help`：查看機器人與已收錄系統。",
   "",
   "**系統入口**",
-  "- CoC 7版：`/cc`；理智檢定：`/sc`。",
+  "- CoC 7版：`/cc`。",
   "- 使用 `/cc help robot` 查看 CoC 專用指令。",
 ].join("\n");
 
@@ -30,7 +30,7 @@ export const COC_HELP_ROBOT = [
   "**【CoC 7版｜可用指令】**",
   "- `/cc help term:<詞條>`：查詢規則、別名或分類。",
   "- `/cc check`：一般百分骰檢定。",
-  "- `/sc`：理智檢定與 SAN 損失。",
+  "- `/cc sc`：理智檢定與 SAN 損失。",
   "- `/cc create`：調查員基本屬性擲骰。",
   "- `/cc status`：查看調查員目前狀態。",
   "- `/cc hp`、`/cc mp`、`/cc luck`：管理資源。",

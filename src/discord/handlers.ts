@@ -90,7 +90,6 @@ export class DiscordHandlers {
         case "sr": await this.handleRoll(interaction, true); return;
         case "table": await this.handleTable(interaction); return;
         case "cc": await this.handleCc(interaction); return;
-        case "sc": await this.handleSc(interaction); return;
         case "help": await this.handleHelp(interaction); return;
         case "trpg": await this.handleTrpg(interaction); return;
         case "save": await this.handleSave(interaction); return;
@@ -148,6 +147,10 @@ export class DiscordHandlers {
       }
       case "help": {
         await this.handleCocHelp(interaction, requiredNested<string>(sub, "term"));
+        return;
+      }
+      case "sc": {
+        await this.handleSc(interaction, sub);
         return;
       }
       case "status": {
@@ -283,10 +286,9 @@ export class DiscordHandlers {
     }
   }
 
-  private async handleSc(interaction: Interaction): Promise<void> {
-    const san = option<number>(interaction, "san");
-    const pair = option<string>(interaction, "loss");
-    if (san === undefined || !pair) throw new Error("缺少 SAN 或損失式");
+  private async handleSc(interaction: Interaction, subcommand: CommandOption): Promise<void> {
+    const san = requiredNested<number>(subcommand, "san");
+    const pair = requiredNested<string>(subcommand, "loss");
     const [successLoss, failureLoss] = validateSanLossPair(pair);
     const result = runSanCheck(san, successLoss, failureLoss);
     const lines = [

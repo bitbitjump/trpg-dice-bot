@@ -4,7 +4,7 @@ import { COMMANDS } from "../src/discord/commands.ts";
 import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT } from "../src/discord/help-pages.ts";
 
 test("新版 Slash Commands 結構符合 Discord 的選項數與 required 排序", () => {
-  assert.deepEqual(COMMANDS.map((command) => command.name), ["r", "sr", "cc", "sc", "help", "trpg", "save", "thread", "table", "privacy"]);
+  assert.deepEqual(COMMANDS.map((command) => command.name), ["r", "sr", "cc", "help", "trpg", "save", "thread", "table", "privacy"]);
   for (const command of COMMANDS) validateOptions(command.name, command.options ?? []);
 });
 
@@ -25,6 +25,9 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   const ccHelp = cc.options.find((item: any) => item.name === "help");
   assert.equal(ccHelp.options[0].name, "term");
   assert.equal(ccHelp.options[0].required, true);
+  const ccSc = cc.options.find((item: any) => item.name === "sc");
+  assert.deepEqual(ccSc.options.map((item: any) => item.name), ["san", "loss"]);
+  assert.equal(COMMANDS.some((command) => command.name === "sc"), false);
 
   assert.match(BOT_HELP_HOME, /目前收錄的 TRPG 系統/u);
   assert.match(BOT_HELP_ROBOT, /全域指令/u);
