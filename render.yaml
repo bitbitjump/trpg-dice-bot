@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: trpg-dice-bot
+    name: dice-tower-bitbitjump
     runtime: node
     plan: free
     region: singapore
@@ -22,10 +22,4 @@ services:
       - key: DISCORD_CLIENT_SECRET
         sync: false
       - key: DISCORD_OWNER_USER_ID
-        sync: false
-      - key: PUBLIC_URL
-        sync: false
-      - key: RENDER_API_KEY
-        sync: false
-      - key: RENDER_SERVICE_ID
         sync: false
