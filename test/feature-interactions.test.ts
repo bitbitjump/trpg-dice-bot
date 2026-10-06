@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CocHelpIndex } from "../src/coc/help.ts";
-import { CHARACTER_STEP_LABELS, FeatureInteractions, characterComponents, formatCharacterCandidateValues } from "../src/discord/feature-interactions.ts";
+import { CHARACTER_STEP_LABELS, FeatureInteractions, characterComponents, formatCharacterCandidateValues, renderCharacterSheet } from "../src/discord/feature-interactions.ts";
 
 test("CoC 車卡候選值顯示完整乘法算式而非箭頭", () => {
   assert.deepEqual(formatCharacterCandidateValues([
@@ -26,6 +26,7 @@ test("CoC 車卡下拉選單下方提供獨立確定按鈕", () => {
   const components = characterComponents({
     id: "sheet",
     userId: "user",
+    display: "verbose",
     mode: "sequential",
     step: 1,
     revision: 3,
@@ -47,6 +48,7 @@ test("CoC 車卡已有骰值時先顯示重骰、再顯示確定", () => {
   const components = characterComponents({
     id: "sheet",
     userId: "user",
+    display: "verbose",
     mode: "sequential",
     step: 1,
     revision: 1,
@@ -57,6 +59,91 @@ test("CoC 車卡已有骰值時先顯示重骰、再顯示確定", () => {
   }) as any[];
 
   assert.deepEqual(components[0].components.map((button: any) => button.label), ["重骰", "確定"]);
+});
+
+test("CoC 車卡進行中精簡已採用步驟並分隔每次擲骰", () => {
+  const output = renderCharacterSheet({
+    id: "sheet",
+    userId: "user",
+    display: "verbose",
+    mode: "sequential",
+    step: 2,
+    revision: 1,
+    records: [[], [
+      [
+        { value: 10, breakdown: "10[1+3+6]" },
+        { value: 11, breakdown: "11[1+4+6]" },
+      ],
+      [
+        { value: 11, breakdown: "11[4+1+6]" },
+        { value: 12, breakdown: "12[5+1+6]" },
+      ],
+    ], []],
+    chosen: [[
+      { value: 12, breakdown: "12[4+3+5]" },
+      { value: 8, breakdown: "8[2+3+3]" },
+      { value: 11, breakdown: "11[3+4+4]" },
+    ], undefined, undefined],
+    choosing: false,
+    done: false,
+  });
+
+  assert.equal(output, [
+    "第 1 步已採用：",
+    "12|8|11",
+    "本步共擲 2 次",
+    "",
+    "**【第二步｜三圍｜4 × (2D6+6)】**",
+    "第 1 次：",
+    "1# 10[1+3+6]\\*5 = 50",
+    "2# 11[1+4+6]\\*5 = 55",
+    "",
+    "第 2 次：",
+    "1# 11[4+1+6]\\*5 = 55",
+    "2# 12[5+1+6]\\*5 = 60",
+  ].join("\n"));
+});
+
+test("CoC 車卡精簡 display 同行顯示但仍公開每顆骰值", () => {
+  assert.deepEqual(formatCharacterCandidateValues([
+    { value: 10, breakdown: "10[1+3+6]" },
+    { value: 11, breakdown: "11[1+4+6]" },
+  ], "compact"), ["1# 10[1+3+6]\\*5 = 50｜2# 11[1+4+6]\\*5 = 55"]);
+});
+
+test("CoC 車卡最終結果固定使用三步單行摘要", () => {
+  const values = (...items: number[]) => items.map((value) => ({ value, breakdown: `${value}[骰值]` }));
+  const output = renderCharacterSheet({
+    id: "sheet",
+    userId: "user",
+    display: "verbose",
+    mode: "sequential",
+    step: 3,
+    revision: 1,
+    records: [[], [], []],
+    chosen: [
+      values(8, 11, 15, 9, 15, 10, 12),
+      values(9, 15, 9, 14),
+      values(11, 7),
+    ],
+    choosing: false,
+    done: true,
+  });
+
+  assert.equal(output, [
+    "**【CoC 7版｜最終候選骰組】**",
+    "",
+    "**【第一步｜五圍｜7 × 3D6】**",
+    "結果：8→40｜11→55｜15→75｜9→45｜15→75｜10→50｜12→60",
+    "",
+    "**【第二步｜三圍｜4 × (2D6+6)】**",
+    "結果：9→45｜15→75｜9→45｜14→70",
+    "",
+    "**【第三步｜幸運｜2 × 3D6】**",
+    "結果：11→55｜7→35",
+    "",
+    "請自行從三步候選值中依規格取 5／3／1 個填入角色卡；骰塔不替你分配屬性。",
+  ].join("\n"));
 });
 
 test("公開規則按鈕以 interaction followup 立即公開並停用", async () => {

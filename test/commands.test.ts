@@ -27,6 +27,8 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   assert.equal(ccHelp.options[0].required, true);
   const ccSc = cc.options.find((item: any) => item.name === "sc");
   assert.deepEqual(ccSc.options.map((item: any) => item.name), ["san", "loss"]);
+  const ccCreate = cc.options.find((item: any) => item.name === "create");
+  assert.deepEqual(ccCreate.options[0].choices.map((choice: any) => choice.value), ["compact", "verbose"]);
   assert.equal(COMMANDS.some((command) => command.name === "sc"), false);
 
   assert.match(BOT_HELP_HOME, /目前收錄的 TRPG 系統/u);

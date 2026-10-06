@@ -88,7 +88,9 @@ export const COMMANDS = [
           { type: INTEGER, name: "b_value", description: "B 數值", required: true, min_value: 0, max_value: 999 },
         ],
       },
-      { type: SUBCOMMAND, name: "create", description: "開啟 CoC 調查員基本屬性擲骰面板" },
+      { type: SUBCOMMAND, name: "create", description: "開啟 CoC 調查員基本屬性擲骰面板", options: [
+        { type: STRING, name: "display", description: "候選骰值的排版方式", required: false, choices: [{ name: "精簡（同行）", value: "compact" }, { name: "完整（逐行）", value: "verbose" }] },
+      ] },
       {
         type: SUBCOMMAND, name: "combat", description: "戰鬥面板", options: [
           { type: STRING, name: "action", description: "操作", required: false, choices: [{ name: "開始／查看", value: "start" }, { name: "下一回合", value: "next" }, { name: "結束", value: "end" }] },

@@ -274,7 +274,11 @@ export class DiscordHandlers {
         ].join("\n"), false);
         return;
       }
-      case "create": await this.features.startCharacterSheet(interaction, context.userId); return;
+      case "create": await this.features.startCharacterSheet(
+        interaction,
+        context.userId,
+        nestedOption<"compact" | "verbose">(sub, "display") ?? "verbose",
+      ); return;
       case "combat": {
         const action = nestedOption<"start" | "next" | "end">(sub, "action") ?? "start";
         await this.reply(interaction, await this.trpg.combat(context.guildId, context.channelId, context.userId, action), false);

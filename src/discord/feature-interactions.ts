@@ -68,6 +68,7 @@ export const CHARACTER_STEP_LABELS = [
 export type CharacterSheet = {
   id: string;
   userId: string;
+  display: "compact" | "verbose";
   mode?: "once" | "sequential";
   step: 1 | 2 | 3;
   revision: number;
@@ -190,11 +191,16 @@ export class FeatureInteractions {
     return true;
   }
 
-  async startCharacterSheet(interaction: FeatureInteraction, userId: string): Promise<void> {
+  async startCharacterSheet(
+    interaction: FeatureInteraction,
+    userId: string,
+    display: "compact" | "verbose" = "verbose",
+  ): Promise<void> {
     const id = randomUUID().replaceAll("-", "").slice(0, 16);
     const sheet: CharacterSheet = {
       id,
       userId,
+      display,
       step: 1,
       revision: 0,
       records: [[], [], []],
@@ -495,45 +501,49 @@ function rollCharacterStep(step: 1 | 2 | 3): CharacterCandidate[] {
   });
 }
 
-function renderCharacterSheet(sheet: CharacterSheet): string {
+export function renderCharacterSheet(sheet: CharacterSheet): string {
   if (!sheet.mode) return "**【CoC 7版｜調查員基本屬性】**\n請選擇擲骰模式。";
   if (sheet.done) {
     const lines = ["**【CoC 7版｜最終候選骰組】**"];
     sheet.chosen.forEach((chosen, index) => {
       lines.push("", `**【${CHARACTER_STEP_LABELS[index]}】**`);
-      const recordIndex = sheet.records[index].findIndex((record) => record === chosen);
-      if (sheet.mode === "sequential" && recordIndex >= 0) lines.push(`採用第 ${recordIndex + 1}/${sheet.records[index].length} 次擲骰`);
-      if (chosen) lines.push(...formatCharacterCandidateValues(chosen));
-      else lines.push("結果：—");
+      lines.push(chosen
+        ? `結果：${chosen.map((candidate) => `${candidate.value}→${candidate.value * 5}`).join("｜")}`
+        : "結果：—");
     });
     lines.push("", "請自行從三步候選值中依規格取 5／3／1 個填入角色卡；骰塔不替你分配屬性。");
     return lines.join("\n");
   }
-  const lines = [`**【${CHARACTER_STEP_LABELS[sheet.step - 1]}】**`];
+  const lines: string[] = [];
   sheet.chosen.forEach((chosen, index) => {
-    if (chosen) lines.push(`第 ${index + 1} 步已採用：`, ...formatCharacterCandidateValues(chosen));
+    if (chosen) lines.push(`第 ${index + 1} 步已採用：`, chosen.map((candidate) => candidate.value).join("|"));
   });
   const records = sheet.records[sheet.step - 1];
+  lines.push(`本步共擲 ${records.length} 次`, "", `**【${CHARACTER_STEP_LABELS[sheet.step - 1]}】**`);
   if (records.length === 0) lines.push("尚未擲骰。");
   else {
-    lines.push(`本步共擲 ${records.length} 次：`);
     const visibleOffset = Math.max(0, records.length - 3);
     records.slice(visibleOffset).forEach((record, index) => {
-      lines.push(`第 ${visibleOffset + index + 1} 次：`, ...formatCharacterCandidateValues(record));
+      if (index > 0) lines.push("");
+      lines.push(`第 ${visibleOffset + index + 1} 次：`, ...formatCharacterCandidateValues(record, sheet.display));
     });
-    if (visibleOffset > 0) lines.push(`前 ${visibleOffset} 次仍保留，可從下拉選單選取；面板只展開最近 3 次。`);
+    if (visibleOffset > 0) lines.push("", `前 ${visibleOffset} 次仍保留，可從下拉選單選取；面板只展開最近 3 次。`);
   }
   if (sheet.choosing) {
     const selected = sheet.pendingRecordIndex ?? Math.max(0, records.length - 1);
-    lines.push(`目前選擇：第 ${selected + 1}/${records.length} 次。請使用下拉選單選擇紀錄，再按下方的「確定」；未改選時預設最後一次。`);
+    lines.push("", `目前選擇：第 ${selected + 1}/${records.length} 次。請使用下拉選單選擇紀錄，再按下方的「確定」；未改選時預設最後一次。`);
   }
   return lines.join("\n");
 }
 
-export function formatCharacterCandidateValues(values: CharacterCandidate[]): string[] {
-  return values.map((candidate, index) => (
+export function formatCharacterCandidateValues(
+  values: CharacterCandidate[],
+  display: "compact" | "verbose" = "verbose",
+): string[] {
+  const formatted = values.map((candidate, index) => (
     `${index + 1}# ${candidate.breakdown}\\*5 = ${candidate.value * 5}`
   ));
+  return display === "compact" ? [formatted.join("｜")] : formatted;
 }
 
 export function characterComponents(sheet: CharacterSheet): unknown[] {
