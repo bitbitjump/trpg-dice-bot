@@ -106,6 +106,12 @@ test("拒絕錯誤的修飾詞順序", () => {
   assert.throws(() => rollExpression({ expression: "4d6kh3rr<=1" }), /修飾詞順序/u);
 });
 
-test("限制執行次數", () => {
-  assert.throws(() => rollExpression({ expression: "1d6", times: 21 }), /執行次數/u);
+test("大型骰池 777d6 可正常使用", () => {
+  const result = rollExpression({ expression: "777d6" }, new SequenceRandomSource(Array(777).fill(6)));
+  assert.equal(result.results[0]!.value, 4_662);
+});
+
+test("多次擲骰結果之間不插入空行", () => {
+  const result = rollExpression({ expression: "1d6", times: 3, comment: "測試" }, new SequenceRandomSource([1, 2, 3]));
+  assert.equal(result.text, "**測試**\n1# 1[1]\n2# 2[2]\n3# 3[3]");
 });

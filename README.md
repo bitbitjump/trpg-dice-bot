@@ -11,11 +11,14 @@
 - `!` 最大值爆骰、`!<條件>` 條件爆骰
 - `> >= < <= == !=` 成功數及括號總值比較
 - compact／verbose 顯示及所有骰值歷史
-- RNG、骰數、骰面、鏈長、執行次數及表達式長度硬上限
+- 支援大型骰池（例如 `777d6`）與大型骰面；只保留避免單次請求耗盡程序資源的極端安全護欄
 - `/table import` 多行訊息匯入 session
 - `#1`、`#1-5` 範圍與 `@dice` 驗證
 - `/table roll`、`list`、`show`、`delete`
 - `/privacy` 直接查看資料保存方式
+- CoC 7版 `/cc check`、`/sc`、技能成長、一般對抗、車卡擲骰面板
+- `/help coc` 載入規則詞條 CSV，支援分類、別名、近似搜尋、KP 資料隔離與公開按鈕
+- `/trpg session`、CoC 狀態／資源、持有物、recap 白板、分流 Thread 與 `/save` JSON 備份
 - guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫
 - Discord Gateway 斷線重連、session resume 及 rate-limit 基本處理
 - Render 免費主機喚醒頁與 `/healthz` 上線狀態
@@ -49,6 +52,7 @@ test/                      Node 內建測試
    - Send Messages
    - Attach Files
    - Read Message History
+   - Create Private Threads、Manage Threads、Send Messages in Threads（團務分流）
 4. 複製 `.env.example` 為 `.env`，填入：
 
    ```dotenv

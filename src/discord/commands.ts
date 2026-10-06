@@ -1,79 +1,154 @@
+const SUBCOMMAND = 1;
+const SUBCOMMAND_GROUP = 2;
 const STRING = 3;
 const INTEGER = 4;
 const BOOLEAN = 5;
-const SUBCOMMAND = 1;
+const USER = 6;
+const CHANNEL = 7;
+
+const playerOption = { type: USER, name: "player", description: "玩家；省略時為自己", required: false };
+const baselineOptions = [
+  { type: INTEGER, name: "current", description: "尚未建立資料時的目前值", required: false, min_value: 0 },
+  { type: INTEGER, name: "max", description: "尚未建立資料時的最大值", required: false, min_value: 1 },
+];
 
 export const COMMANDS = [
+  { name: "r", description: "公開擲骰", options: rollOptions() },
+  { name: "sr", description: "暗骰；結果只有你看得到", options: rollOptions() },
   {
-    name: "r",
-    description: "公開擲骰",
-    options: rollOptions(),
-  },
-  {
-    name: "sr",
-    description: "暗骰；結果只有你看得到",
-    options: rollOptions(),
-  },
-  {
-    name: "table",
-    description: "管理及使用自訂骰表",
+    name: "cc",
+    description: "Call of Cthulhu 7版工具",
     options: [
       {
-        type: SUBCOMMAND,
-        name: "import",
-        description: "開始多行訊息匯入",
-        options: [
-          { type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 },
-          { type: BOOLEAN, name: "replace", description: "明確覆寫同名骰表", required: false },
+        type: SUBCOMMAND, name: "check", description: "一般百分骰檢定", options: [
+          { type: INTEGER, name: "value", description: "技能或屬性值", required: true, min_value: 0, max_value: 999 },
+          { type: STRING, name: "name", description: "檢定名稱", required: true, max_length: 100 },
+        ],
+      },
+      { type: SUBCOMMAND, name: "status", description: "查看目前團務的調查員狀態", options: [playerOption] },
+      {
+        type: SUBCOMMAND, name: "hp", description: "HP 傷害或恢復", options: [
+          { type: STRING, name: "action", description: "操作", required: true, choices: [{ name: "傷害", value: "damage" }, { name: "恢復", value: "heal" }] },
+          { type: INTEGER, name: "amount", description: "數值", required: true, min_value: 1 }, playerOption, ...baselineOptions,
         ],
       },
       {
-        type: SUBCOMMAND,
-        name: "roll",
-        description: "擲自訂骰表",
-        options: [
-          { type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 },
-          { type: INTEGER, name: "times", description: "執行次數（1-20）", required: false, min_value: 1, max_value: 20 },
+        type: SUBCOMMAND, name: "mp", description: "MP 消耗或恢復", options: [
+          { type: STRING, name: "action", description: "操作", required: true, choices: [{ name: "消耗", value: "spend" }, { name: "恢復", value: "restore" }] },
+          { type: INTEGER, name: "amount", description: "數值", required: true, min_value: 1 }, playerOption, ...baselineOptions,
+          { type: INTEGER, name: "hp_current", description: "MP 超支且 HP 未建立時的目前 HP", required: false, min_value: 0 },
+          { type: INTEGER, name: "hp_max", description: "MP 超支且 HP 未建立時的最大 HP", required: false, min_value: 1 },
         ],
       },
-      { type: SUBCOMMAND, name: "list", description: "列出此伺服器的骰表" },
       {
-        type: SUBCOMMAND,
-        name: "show",
-        description: "查看骰表摘要與條目",
-        options: [{ type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 }],
+        type: SUBCOMMAND, name: "luck", description: "Luck 花費或聚會後回復", options: [
+          { type: STRING, name: "action", description: "操作", required: true, choices: [{ name: "花費", value: "spend" }, { name: "回復檢定", value: "recover" }] },
+          { type: INTEGER, name: "amount", description: "花費數值", required: false, min_value: 1 }, playerOption,
+          { type: INTEGER, name: "current", description: "尚未建立資料時的目前 Luck", required: false, min_value: 0 },
+        ],
+      },
+      { type: SUBCOMMAND, name: "item", description: "新增或覆寫自己的持有物", options: [{ type: STRING, name: "name", description: "持有物名稱", required: true, max_length: 100 }] },
+      {
+        type: SUBCOMMAND, name: "growth", description: "技能成長檢定", options: [
+          { type: INTEGER, name: "value", description: "目前技能值", required: true, min_value: 0, max_value: 999 },
+          { type: STRING, name: "name", description: "技能名稱", required: true, max_length: 100 },
+        ],
       },
       {
-        type: SUBCOMMAND,
-        name: "delete",
-        description: "刪除骰表（需要管理伺服器權限）",
-        options: [
-          { type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 },
-          { type: BOOLEAN, name: "confirm", description: "確認刪除", required: true },
+        type: SUBCOMMAND, name: "time", description: "推進遊戲內相對時間", options: [
+          { type: STRING, name: "unit", description: "單位", required: true, choices: [{ name: "天", value: "day" }, { name: "小時", value: "hour" }, { name: "分鐘", value: "minute" }] },
+          { type: INTEGER, name: "amount", description: "正整數", required: true, min_value: 1 },
+        ],
+      },
+      ...["buff", "hbuff"].map((name) => ({
+        type: SUBCOMMAND, name, description: name === "hbuff" ? "建立 KP 秘密持續效果" : "建立持續效果", options: [
+          { type: STRING, name: "expression", description: "例如 -1d4、+1", required: true, max_length: 100 },
+          { ...playerOption, required: true },
+          { type: STRING, name: "resource", description: "作用資源", required: false, choices: ["HP", "MP", "SAN", "Luck", "none"].map((value) => ({ name: value === "none" ? "無" : value, value })) },
+          { type: STRING, name: "note", description: "效果備註", required: false, max_length: 200 },
+          { type: INTEGER, name: "every", description: "每幾回合觸發", required: false, min_value: 1 },
+        ],
+      })),
+      {
+        type: SUBCOMMAND, name: "opposed", description: "一般對抗檢定", options: [
+          { type: STRING, name: "a_name", description: "A 名稱", required: true, max_length: 100 },
+          { type: INTEGER, name: "a_value", description: "A 數值", required: true, min_value: 0, max_value: 999 },
+          { type: STRING, name: "b_name", description: "B 名稱", required: true, max_length: 100 },
+          { type: INTEGER, name: "b_value", description: "B 數值", required: true, min_value: 0, max_value: 999 },
+        ],
+      },
+      { type: SUBCOMMAND, name: "create", description: "開啟 CoC 調查員基本屬性擲骰面板" },
+      {
+        type: SUBCOMMAND, name: "combat", description: "戰鬥面板", options: [
+          { type: STRING, name: "action", description: "操作", required: false, choices: [{ name: "開始／查看", value: "start" }, { name: "下一回合", value: "next" }, { name: "結束", value: "end" }] },
+        ],
+      },
+      { type: SUBCOMMAND, name: "chase", description: "建立或查看追逐面板" },
+      { type: SUBCOMMAND, name: "npc", description: "建立場景用臨時 NPC", options: [{ type: STRING, name: "name", description: "NPC 名稱", required: true, max_length: 100 }] },
+    ],
+  },
+  {
+    name: "sc", description: "CoC 理智檢定", options: [
+      { type: INTEGER, name: "san", description: "檢定前目前 SAN", required: true, min_value: 0, max_value: 999 },
+      { type: STRING, name: "loss", description: "成功損失/失敗損失，例如 0/1d6", required: true, max_length: 100 },
+    ],
+  },
+  {
+    name: "help", description: "查詢 TRPG 規則詞條", options: [
+      { type: STRING, name: "system", description: "規則系統", required: true, choices: [{ name: "Call of Cthulhu 7版", value: "coc" }] },
+      { type: STRING, name: "term", description: "詞條、別名或分類", required: false, max_length: 100 },
+    ],
+  },
+  {
+    name: "trpg", description: "跨系統團務工具", options: [
+      {
+        type: SUBCOMMAND_GROUP, name: "session", description: "團務設定", options: [
+          { type: SUBCOMMAND, name: "start", description: "在目前頻道開始 CoC 團務", options: [{ type: STRING, name: "players", description: "玩家 mentions 或 ID，以空白分隔", required: true, max_length: 1_000 }] },
+          { type: SUBCOMMAND, name: "end", description: "顯示並確認結束目前團務" },
+        ],
+      },
+      {
+        type: SUBCOMMAND_GROUP, name: "note", description: "團務白板筆記", options: [
+          { type: SUBCOMMAND, name: "recap", description: "擷取你接下來 5 分鐘內的下一則多行筆記" },
+          { type: SUBCOMMAND, name: "last", description: "顯示目前頻道所有玩家的白板筆記" },
         ],
       },
     ],
   },
+  { name: "save", description: "把來源頻道的 Bot 管理資料匯出成 JSON 備份", options: [{ type: CHANNEL, name: "channel", description: "要備份的來源頻道", required: true }] },
   {
-    name: "privacy",
-    description: "查看機器人的資料保存與隱私說明",
+    name: "thread", description: "建立或合併團務分流 Thread", options: [
+      { type: STRING, name: "action", description: "建立時用 create，合併到目前位置用 here", required: true, choices: [{ name: "建立分流", value: "create" }, { name: "合併到這裡", value: "here" }] },
+      { type: STRING, name: "players", description: "建立分流時的玩家 mentions 或 ID", required: false, max_length: 1_000 },
+      { type: STRING, name: "title", description: "Thread 標題", required: false, max_length: 100 },
+    ],
   },
+  {
+    name: "table", description: "管理及使用自訂骰表", options: [
+      { type: SUBCOMMAND, name: "import", description: "開始多行訊息匯入", options: [
+        { type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 },
+        { type: BOOLEAN, name: "replace", description: "明確覆寫同名骰表", required: false },
+      ] },
+      { type: SUBCOMMAND, name: "roll", description: "擲自訂骰表", options: [
+        { type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 },
+        { type: INTEGER, name: "times", description: "執行次數", required: false, min_value: 1 },
+      ] },
+      { type: SUBCOMMAND, name: "list", description: "列出此伺服器的骰表" },
+      { type: SUBCOMMAND, name: "show", description: "查看骰表摘要與條目", options: [{ type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 }] },
+      { type: SUBCOMMAND, name: "delete", description: "刪除骰表（需要管理伺服器權限）", options: [
+        { type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 },
+        { type: BOOLEAN, name: "confirm", description: "確認刪除", required: true },
+      ] },
+    ],
+  },
+  { name: "privacy", description: "查看機器人的資料保存與隱私說明" },
 ];
 
 function rollOptions(): unknown[] {
   return [
-    { type: STRING, name: "expression", description: "例如 4d6kh3、1d6!、10d6>=5", required: true, max_length: 500 },
-    { type: INTEGER, name: "times", description: "執行次數（1-20）", required: false, min_value: 1, max_value: 20 },
-    {
-      type: STRING,
-      name: "display",
-      description: "顯示方式",
-      required: false,
-      choices: [
-        { name: "精簡", value: "compact" },
-        { name: "完整", value: "verbose" },
-      ],
-    },
+    { type: STRING, name: "expression", description: "例如 777d6、4d6kh3、1d6!、10d6>=5", required: true, max_length: 500 },
+    { type: INTEGER, name: "times", description: "執行次數", required: false, min_value: 1 },
+    { type: STRING, name: "display", description: "顯示方式", required: false, choices: [{ name: "精簡", value: "compact" }, { name: "完整", value: "verbose" }] },
     { type: STRING, name: "comment", description: "擲骰原因或標籤", required: false, max_length: 200 },
   ];
 }

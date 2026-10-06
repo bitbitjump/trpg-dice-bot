@@ -1,4 +1,5 @@
 .env
-data/
+data/*
+!data/coc_規則書詞條.csv
 *.log
 node_modules/

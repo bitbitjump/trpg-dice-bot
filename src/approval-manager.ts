@@ -12,6 +12,7 @@ import {
 
 const MANAGE_GUILD = 0x20n;
 const ADMINISTRATOR = 0x8n;
+const BOT_PERMISSIONS = "360777354256";
 const RECORD_PATTERN = /BOT_APPROVAL:v1:(pending|approved|denied):(\d+):(\d+)/u;
 
 export type DiscordUser = { id: string; username: string; global_name?: string | null };
@@ -330,7 +331,7 @@ export class ApprovalManager {
   private installUrl(guildId: string): string {
     const query = new URLSearchParams({
       client_id: this.applicationId,
-      permissions: "101392",
+      permissions: BOT_PERMISSIONS,
       integration_type: "0",
       scope: "bot applications.commands",
       guild_id: guildId,

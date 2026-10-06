@@ -87,11 +87,13 @@ export type Limits = {
 };
 
 export const DEFAULT_LIMITS: Limits = {
-  maxDicePerPool: 100,
-  maxSides: 1_000_000,
+  // These are emergency process-safety ceilings, not game-facing limits. They
+  // deliberately sit far above practical Discord use (for example 777d6).
+  maxDicePerPool: 100_000,
+  maxSides: 281_474_976_710_655,
   maxAstDepth: 32,
-  maxRngCalls: 10_000,
-  maxChainLength: 1_000,
-  maxTimes: 20,
+  maxRngCalls: 1_000_000,
+  maxChainLength: 100_000,
+  maxTimes: 10_000,
   maxExpressionLength: 500,
 };

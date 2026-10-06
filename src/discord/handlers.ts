@@ -1,22 +1,28 @@
+import { parseDiceExpression } from "../parser.ts";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
+import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from "../coc/checks.ts";
+import { CocHelpIndex, formatHelpEntry, isDelayedStatBlock } from "../coc/help.ts";
 import { parseDiceTable } from "../tables/table-parser.ts";
 import { ImportSessionStore } from "../tables/import-sessions.ts";
 import type { StoredDiceTable, TableStore } from "../tables/table-store.ts";
-import { replyInteraction, sendChannelMessage } from "./rest.ts";
+import type { TrpgService } from "../trpg/service.ts";
+import {
+  addThreadMember,
+  createPrivateThread,
+  replyInteraction,
+  replyInteractionData,
+  sendChannelAttachment,
+  sendChannelMessage,
+} from "./rest.ts";
 import type { ApprovalManager } from "../approval-manager.ts";
 import type { UsageMonitor } from "../usage-monitor.ts";
+import { FeatureInteractions, type FeatureInteraction } from "./feature-interactions.ts";
 
 type CommandOption = { name: string; type: number; value?: string | number | boolean; options?: CommandOption[] };
-type Interaction = {
-  id: string;
-  token: string;
-  type: number;
-  guild_id?: string;
-  channel_id?: string;
+type Interaction = FeatureInteraction & {
+  data?: { name?: string; options?: CommandOption[]; custom_id?: string; values?: string[]; components?: any[] };
   member?: { user?: { id: string }; permissions?: string };
   user?: { id: string };
-  data?: { name?: string; options?: CommandOption[]; custom_id?: string };
-  message?: { id: string; content: string };
 };
 type Message = {
   guild_id?: string;
@@ -32,13 +38,28 @@ export class DiscordHandlers {
   private readonly token: string;
   private readonly applicationId: string;
   private readonly tables: TableStore;
+  private readonly trpg: TrpgService;
+  private readonly help: CocHelpIndex;
+  private readonly features: FeatureInteractions;
   private readonly approvals?: ApprovalManager;
   private readonly usage?: UsageMonitor;
 
-  constructor(token: string, applicationId: string, tables: TableStore, approvals?: ApprovalManager, usage?: UsageMonitor) {
+  constructor(
+    token: string,
+    applicationId: string,
+    tables: TableStore,
+    trpg: TrpgService,
+    help: CocHelpIndex,
+    features: FeatureInteractions,
+    approvals?: ApprovalManager,
+    usage?: UsageMonitor,
+  ) {
     this.token = token;
     this.applicationId = applicationId;
     this.tables = tables;
+    this.trpg = trpg;
+    this.help = help;
+    this.features = features;
     this.approvals = approvals;
     this.usage = usage;
   }
@@ -48,48 +69,50 @@ export class DiscordHandlers {
     if (eventName === "MESSAGE_CREATE") await this.handleMessage(data as Message);
     if (eventName === "GUILD_CREATE" && this.approvals) {
       const guildId = (data as { id?: string }).id;
-      if (guildId && await this.approvals.rejectUnauthorizedGuild(guildId)) {
-        console.warn(`已退出未核准伺服器 ${guildId}`);
-      }
+      if (guildId && await this.approvals.rejectUnauthorizedGuild(guildId)) console.warn(`已退出未核准伺服器 ${guildId}`);
     }
   }
 
   private async handleInteraction(interaction: Interaction): Promise<void> {
-    if (this.approvals && await this.approvals.handleComponent(interaction)) return;
-    if (interaction.type !== 2 || !interaction.data?.name) return;
     try {
+      if (this.approvals && await this.approvals.handleComponent(interaction)) return;
+      if (await this.features.handle(interaction)) return;
+      if (interaction.type !== 2 || !interaction.data?.name) return;
       this.usage?.noteChannel(interaction.channel_id);
       if (interaction.guild_id && this.approvals && !await this.approvals.isGuildApproved(interaction.guild_id)) {
         await this.reply(interaction, "此伺服器尚未取得機器人擁有者許可。", true);
         return;
       }
       if (await this.usage?.check(interaction.channel_id)) return;
-      if (interaction.data.name === "r" || interaction.data.name === "sr") {
-        await this.handleRoll(interaction, interaction.data.name === "sr");
-        return;
-      }
-      if (interaction.data.name === "table") {
-        await this.handleTable(interaction);
-        return;
-      }
-      if (interaction.data.name === "privacy") {
-        await this.reply(
-          interaction,
-          [
+      switch (interaction.data.name) {
+        case "r": await this.handleRoll(interaction, false); return;
+        case "sr": await this.handleRoll(interaction, true); return;
+        case "table": await this.handleTable(interaction); return;
+        case "cc": await this.handleCc(interaction); return;
+        case "sc": await this.handleSc(interaction); return;
+        case "help": await this.handleHelp(interaction); return;
+        case "trpg": await this.handleTrpg(interaction); return;
+        case "save": await this.handleSave(interaction); return;
+        case "thread": await this.handleThread(interaction); return;
+        case "privacy":
+          await this.reply(interaction, [
             "**資料與隱私**",
-            "- 不保存一般擲骰、暗骰、聊天內容或操作紀錄。",
-            "- 自訂骰表只保存在你目前 Discord 伺服器自己的隱藏資料頻道。",
+            "- 不保存一般擲骰、暗骰、聊天內容、Help 查詢或操作紀錄。",
+            "- 自訂骰表、團務狀態、玩家主動提交的 recap 與持有物，只保存在目前 Discord 伺服器自己的隱藏資料頻道。",
             "- 不把伺服器資料集中傳回 Bot 擁有者、GitHub 或 Render 檔案系統。",
-            "- `/table import` 只在管理員開啟的 5 分鐘 session 內讀取同一使用者、同一頻道的訊息。",
-          ].join("\n"),
-          true,
-        );
-        return;
+            "- 只有 `/table import` 與 `/trpg note recap` 開啟的 5 分鐘視窗會讀取同一使用者、同一頻道的下一則訊息。",
+            "- 團務結束會刪除 session 狀態，但 recap、持有物與玩家主動產生的備份會保留。",
+          ].join("\n"), true);
+          return;
+        default: await this.reply(interaction, "不支援此指令。", true);
       }
-      await this.reply(interaction, "不支援此指令。", true);
     } catch (error) {
       console.error("指令執行失敗", error instanceof Error ? error.name : "UnknownError");
-      await this.reply(interaction, `執行失敗：${userFacingError(error)}`, true);
+      try {
+        await this.reply(interaction, `執行失敗：${userFacingError(error)}`, true);
+      } catch {
+        // Interaction 可能已被 defer；原始錯誤已以不含內容的型別記錄。
+      }
     }
   }
 
@@ -102,95 +125,346 @@ export class DiscordHandlers {
       display: option<"compact" | "verbose">(interaction, "display") ?? "compact",
       comment: option<string>(interaction, "comment"),
     });
-    const marker = secret ? "🔒 **暗骰**\n" : "";
-    await this.reply(interaction, `${marker}${batch.text}`, secret);
+    await this.reply(interaction, `${secret ? "🔒 **暗骰**\n" : ""}${batch.text}`, secret);
+  }
+
+  private async handleCc(interaction: Interaction): Promise<void> {
+    const context = guildContext(interaction);
+    const sub = interaction.data?.options?.[0];
+    if (!sub) throw new Error("缺少 cc 子指令");
+    switch (sub.name) {
+      case "check": {
+        const value = requiredNested<number>(sub, "value");
+        const label = requiredNested<string>(sub, "name");
+        const result = runCocCheck(value);
+        await this.reply(interaction, [
+          `**${escapeMarkdown(label)} ${value}**`,
+          `1D100 = ${padPercentile(result.roll)}`,
+          `**${result.level}**`,
+          `一般：${result.regular}｜困難：${result.hard}｜極難：${result.extreme}`,
+        ].join("\n"), false);
+        return;
+      }
+      case "status": {
+        const target = nestedOption<string>(sub, "player");
+        const text = await this.trpg.formatStatus(context.guildId, context.channelId, target, context.userId);
+        await this.reply(interaction, text, Boolean(target));
+        return;
+      }
+      case "hp": {
+        const action = requiredNested<"damage" | "heal">(sub, "action");
+        const amount = requiredNested<number>(sub, "amount");
+        const target = nestedOption<string>(sub, "player") ?? context.userId;
+        const current = nestedOption<number>(sub, "current");
+        const maximum = nestedOption<number>(sub, "max");
+        const baseline = current === undefined || maximum === undefined ? undefined : { current, max: maximum };
+        const text = action === "damage"
+          ? await this.trpg.damageHp(context.guildId, context.channelId, context.userId, target, amount, baseline)
+          : await this.trpg.healHp(context.guildId, context.channelId, context.userId, target, amount, baseline);
+        await this.reply(interaction, text, false);
+        return;
+      }
+      case "mp": {
+        const action = requiredNested<"spend" | "restore">(sub, "action");
+        const amount = requiredNested<number>(sub, "amount");
+        const target = nestedOption<string>(sub, "player") ?? context.userId;
+        const current = nestedOption<number>(sub, "current");
+        const maximum = nestedOption<number>(sub, "max");
+        const hpCurrent = nestedOption<number>(sub, "hp_current");
+        const hpMax = nestedOption<number>(sub, "hp_max");
+        const baseline = current === undefined || maximum === undefined ? undefined : { current, max: maximum, hpCurrent, hpMax };
+        const text = action === "spend"
+          ? await this.trpg.spendMp(context.guildId, context.channelId, context.userId, target, amount, baseline)
+          : await this.trpg.restoreMp(context.guildId, context.channelId, context.userId, target, amount, baseline);
+        await this.reply(interaction, text, false);
+        return;
+      }
+      case "luck": {
+        const action = requiredNested<"spend" | "recover">(sub, "action");
+        const target = nestedOption<string>(sub, "player") ?? context.userId;
+        const current = nestedOption<number>(sub, "current");
+        if (action === "spend") {
+          const amount = nestedOption<number>(sub, "amount");
+          if (amount === undefined) throw new Error("花費 Luck 時必須提供 amount");
+          await this.reply(interaction, await this.trpg.spendLuck(context.guildId, context.channelId, context.userId, target, amount, current), false);
+        } else {
+          const session = await this.trpg.getSession(context.guildId, context.channelId);
+          const savedLuck = session?.players.find((player) => player.userId === target)?.luckCurrent;
+          const referenceLuck = savedLuck ?? current;
+          if (referenceLuck === undefined) throw new Error("Luck 尚未建立；請在 current 提供目前 Luck");
+          const check = rollNumber("1d100");
+          const recovery = check > referenceLuck ? rollNumber("1d10") : undefined;
+          await this.reply(interaction, await this.trpg.recoverLuck(context.guildId, context.channelId, context.userId, target, check, recovery, current), false);
+        }
+        return;
+      }
+      case "item": {
+        const session = await this.trpg.getSession(context.guildId, context.channelId);
+        if (!session?.playerUserIds.includes(context.userId)) throw new Error("你必須先登記為目前團務玩家");
+        await this.features.showItemModal(interaction, context.guildId, context.channelId, context.userId, requiredNested<string>(sub, "name"));
+        return;
+      }
+      case "growth": {
+        const value = requiredNested<number>(sub, "value");
+        const name = requiredNested<string>(sub, "name");
+        if (["克蘇魯神話", "信用評級"].includes(name.normalize("NFKC").trim())) throw new Error(`${name} 不取得一般技能成長標記`);
+        const check = rollNumber("1d100");
+        const success = check > value || check >= 96;
+        const lines = [`**${escapeMarkdown(name)} ${value}**`, `成長檢定：1D100 = ${padPercentile(check)}`];
+        if (!success) lines.push(`${check} <= ${value} → 未成長`, `技能值維持 ${value}`);
+        else {
+          const increase = rollNumber("1d10");
+          const next = value + increase;
+          lines.push("成長成功", `成長值：1D10 = ${increase}`, `技能：${value} → ${next}`);
+          if (value < 90 && next >= 90) {
+            const sanDice = [rollNumber("1d6"), rollNumber("1d6")];
+            const sanReward = sanDice[0]! + sanDice[1]!;
+            lines.push("技能達到 90% 以上", `SAN 獎勵：2D6 = [${sanDice.join(", ")}] = ${sanReward}`);
+            const applied = await this.trpg.addSanReward(context.guildId, context.channelId, context.userId, sanReward);
+            lines.push(applied ? `SAN：${applied.oldValue} → ${applied.newValue}` : `目前 SAN 未知，狀態面板未自動建立；請記錄 SAN +${sanReward}。`);
+          }
+        }
+        await this.reply(interaction, lines.join("\n"), false);
+        return;
+      }
+      case "time": {
+        const unit = requiredNested<"day" | "hour" | "minute">(sub, "unit");
+        const amount = requiredNested<number>(sub, "amount");
+        const multiplier = unit === "day" ? 1_440 : unit === "hour" ? 60 : 1;
+        await this.reply(interaction, await this.trpg.advanceTime(context.guildId, context.channelId, context.userId, amount * multiplier), false);
+        return;
+      }
+      case "buff":
+      case "hbuff": {
+        const expression = requiredNested<string>(sub, "expression");
+        parseDiceExpression(expression);
+        const target = requiredNested<string>(sub, "player");
+        const resourceValue = nestedOption<string>(sub, "resource");
+        const buff = await this.trpg.addBuff(context.guildId, context.channelId, context.userId, target, {
+          expression,
+          resource: resourceValue && resourceValue !== "none" ? resourceValue as "HP" | "MP" | "SAN" | "Luck" : undefined,
+          note: nestedOption<string>(sub, "note") ?? "",
+          everyRounds: nestedOption<number>(sub, "every") ?? 1,
+          hidden: sub.name === "hbuff",
+        });
+        await this.reply(interaction, sub.name === "hbuff" ? `已建立 KP 秘密狀態（ID ${buff.id.slice(0, 8)}）。` : `已為 <@${target}> 建立效果：${buff.note || "未命名"}｜${buff.expression}｜每 ${buff.everyRounds} 回合`, sub.name === "hbuff");
+        return;
+      }
+      case "opposed": {
+        const aName = requiredNested<string>(sub, "a_name");
+        const aValue = requiredNested<number>(sub, "a_value");
+        const bName = requiredNested<string>(sub, "b_name");
+        const bValue = requiredNested<number>(sub, "b_value");
+        const a = runCocCheck(aValue);
+        const b = runCocCheck(bValue);
+        const winner = opposedWinner(a.level, aValue, b.level, bValue);
+        await this.reply(interaction, [
+          "**【一般對抗檢定】**",
+          `${escapeMarkdown(aName)} ${aValue}｜1D100 = ${padPercentile(a.roll)}｜${a.level}`,
+          `${escapeMarkdown(bName)} ${bValue}｜1D100 = ${padPercentile(b.roll)}｜${b.level}`,
+          winner === 0 ? "結果：平手，交由具體規則／KP 裁定" : `結果：${winner === 1 ? escapeMarkdown(aName) : escapeMarkdown(bName)} 勝`,
+        ].join("\n"), false);
+        return;
+      }
+      case "create": await this.features.startCharacterSheet(interaction, context.userId); return;
+      case "combat": {
+        const action = nestedOption<"start" | "next" | "end">(sub, "action") ?? "start";
+        await this.reply(interaction, await this.trpg.combat(context.guildId, context.channelId, context.userId, action), false);
+        return;
+      }
+      case "chase": await this.reply(interaction, await this.trpg.chase(context.guildId, context.channelId, context.userId), false); return;
+      case "npc": await this.reply(interaction, await this.trpg.addNpc(context.guildId, context.channelId, context.userId, requiredNested<string>(sub, "name")), false); return;
+      default: throw new Error(`不支援 /cc ${sub.name}`);
+    }
+  }
+
+  private async handleSc(interaction: Interaction): Promise<void> {
+    const san = option<number>(interaction, "san");
+    const pair = option<string>(interaction, "loss");
+    if (san === undefined || !pair) throw new Error("缺少 SAN 或損失式");
+    const [successLoss, failureLoss] = validateSanLossPair(pair);
+    const result = runSanCheck(san, successLoss, failureLoss);
+    const lines = [
+      `SAN 檢定：1D100 = ${padPercentile(result.check.roll)} / 目前 SAN ${san} → ${result.check.level}`,
+      result.usedMaximum
+        ? `SAN 損失：大失敗 → 最大值 ${result.loss}`
+        : `SAN 損失：${result.lossExpression}${result.lossRollText ? ` = ${result.lossRollText}` : ""} → ${result.loss}`,
+      `SAN：${san} → ${result.remainingSan}`,
+    ];
+    if (result.temporaryInsanityThreshold) lines.push("單次損失 5 點以上，已達臨時性瘋狂判定門檻；仍需進行 INT 檢定。");
+    if (result.permanentInsanity) lines.push("SAN 已歸零：永久性瘋狂。");
+    const userId = actorId(interaction);
+    if (interaction.guild_id && interaction.channel_id) {
+      await this.trpg.applySanResult(interaction.guild_id, interaction.channel_id, userId, san, result.remainingSan, result.loss);
+    }
+    if (result.temporaryInsanityThreshold && interaction.channel_id) {
+      await replyInteractionData(interaction, {
+        content: lines.join("\n"),
+        components: this.features.sanSymptomComponents(userId, interaction.channel_id),
+      });
+    } else {
+      await this.reply(interaction, lines.join("\n"), false);
+    }
+  }
+
+  private async handleHelp(interaction: Interaction): Promise<void> {
+    if (option<string>(interaction, "system") !== "coc") throw new Error("目前只載入 CoC 7版詞條");
+    const result = this.help.search(option<string>(interaction, "term"));
+    if (result.type === "home") {
+      await this.reply(interaction, `**CoC 7版規則查詢**\n主要分類：${result.categories.join("、")}\n請使用 \`/help coc <詞條或分類>\` 繼續縮小範圍。`, true);
+      return;
+    }
+    if (result.type === "category") {
+      const lines = [`**CoC｜${escapeMarkdown(result.label)}**`];
+      if (result.categories.length) lines.push(`子分類：${result.categories.join("、")}`);
+      if (result.entries.length) lines.push(`可查詞條：${result.entries.join("、")}`);
+      lines.push("請直接搜尋更具體的詞條；一次只展開一條規則，避免刷頻。");
+      await this.reply(interaction, lines.join("\n"), true);
+      return;
+    }
+    if (result.type === "candidates") {
+      await this.reply(interaction, `沒有完全相同的詞條。你是不是想查：${result.candidates.join("、")}`, true);
+      return;
+    }
+    if (result.type === "missing") {
+      await this.reply(interaction, "找不到這個 CoC 詞條；骰塔不會自行生成不存在的規則。", true);
+      return;
+    }
+    const userId = actorId(interaction);
+    const canSeeKp = await this.trpg.canViewKpReference(interaction.guild_id, interaction.channel_id, userId);
+    const includeKp = canSeeKp && !isDelayedStatBlock(result.entry);
+    await replyInteractionData(interaction, {
+      content: formatHelpEntry(result.entry, includeKp).slice(0, 1_950),
+      flags: 64,
+      components: interaction.channel_id ? this.features.helpComponents(result.entry, userId, interaction.channel_id, canSeeKp) : [],
+    });
+  }
+
+  private async handleTrpg(interaction: Interaction): Promise<void> {
+    const context = guildContext(interaction);
+    const group = interaction.data?.options?.[0];
+    const sub = group?.options?.[0];
+    if (!group || !sub) throw new Error("缺少 trpg 子指令");
+    if (group.name === "session" && sub.name === "start") {
+      const players = parseUserIds(requiredNested<string>(sub, "players"));
+      const session = await this.trpg.startSession(context.guildId, context.channelId, context.userId, players);
+      await this.reply(interaction, `已在目前頻道開始 CoC 團務。\nKP：<@${context.userId}>\n玩家：${session.playerUserIds.map((id) => `<@${id}>`).join("、") || "—"}\n玩家資源會在第一次實際使用時建立，未知值顯示 —。`, false);
+      return;
+    }
+    if (group.name === "session" && sub.name === "end") {
+      const session = await this.trpg.getSession(context.guildId, context.channelId);
+      if (!session) throw new Error("目前此範圍沒有進行中的團務");
+      if (session.kpUserId !== context.userId) throw new Error("只有目前團務 KP 可以結束團務");
+      await replyInteractionData(interaction, {
+        content: [
+          "**【結束團務確認】**",
+          "會刪除：session status、Combat／Chase、buff／hbuff、近期資源紀錄、本次成長標記與 active 分流狀態。",
+          "會保留：recap 白板、玩家持有物、已由 /save 產生的備份附件。",
+          "若要保留目前狀態快照，請先取消並使用 /save。",
+        ].join("\n"),
+        components: this.features.sessionEndComponents(context.guildId, context.channelId, context.userId),
+      });
+      return;
+    }
+    if (group.name === "note" && sub.name === "recap") {
+      const replaced = this.features.startNoteCapture(context.guildId, context.channelId, context.userId);
+      await this.reply(interaction, `${replaced ? "已取代你先前尚未完成的筆記擷取。\n" : ""}請在 5 分鐘內於此頻道貼上下一則多行筆記；輸入 cancel 可取消。收到內文後，骰塔會提供按鈕讓你補上標題與上次團務時間。`, true);
+      return;
+    }
+    if (group.name === "note" && sub.name === "last") {
+      await this.reply(interaction, await this.trpg.formatNotes(context.guildId, context.channelId), false);
+      return;
+    }
+    throw new Error(`不支援 /trpg ${group.name} ${sub.name}`);
+  }
+
+  private async handleSave(interaction: Interaction): Promise<void> {
+    const context = guildContext(interaction);
+    this.requireManageGuild(interaction);
+    const sourceChannelId = option<string>(interaction, "channel");
+    if (!sourceChannelId) throw new Error("缺少來源頻道");
+    const backup = await this.trpg.createBackup(context.guildId, sourceChannelId, sourceChannelId);
+    await sendChannelAttachment(
+      this.token,
+      context.channelId,
+      `已建立 <#${sourceChannelId}> 的 Bot 資料備份。\n來源：<#${sourceChannelId}>`,
+      `trpg-bot-backup-${sourceChannelId}.json`,
+      `${JSON.stringify(backup, null, 2)}\n`,
+    );
+    await this.reply(interaction, "備份已貼到目前頻道；來源資料沒有被修改或刪除。", true);
+  }
+
+  private async handleThread(interaction: Interaction): Promise<void> {
+    const context = guildContext(interaction);
+    const action = option<"create" | "here">(interaction, "action");
+    const session = await this.trpg.getSession(context.guildId, context.channelId);
+    if (!session || session.kpUserId !== context.userId) throw new Error("只有目前團務 KP 可以操作分流");
+    if (action === "create") {
+      const players = parseUserIds(option<string>(interaction, "players") ?? "");
+      if (players.length === 0) throw new Error("建立分流時必須提供至少一名玩家");
+      if (players.some((id) => !session.playerUserIds.includes(id))) throw new Error("分流玩家必須是目前團務已登記玩家");
+      const title = (option<string>(interaction, "title") ?? "團務分流").slice(0, 100);
+      const thread = await createPrivateThread(this.token, context.channelId, title);
+      await this.trpg.createThreadSnapshot(context.guildId, context.channelId, thread.id, context.userId, players);
+      for (const userId of players) await addThreadMember(this.token, thread.id, userId);
+      await this.reply(interaction, `已建立分流 <#${thread.id}>，並複製指定玩家目前的 Bot 狀態與持有物；一般聊天與擲骰歷史沒有被複製。`, false);
+      return;
+    }
+    const merged = await this.trpg.mergeSingleThread(context.guildId, context.channelId, context.userId);
+    await this.reply(interaction, `分流資料已合併到目前 scope。\n更新：${merged.updated.map((id) => `<@${id}>`).join("、") || "—"}\n新增：${merged.added.map((id) => `<@${id}>`).join("、") || "—"}`, false);
   }
 
   private async handleTable(interaction: Interaction): Promise<void> {
-    const guildId = interaction.guild_id;
-    const channelId = interaction.channel_id;
-    const userId = interaction.member?.user?.id ?? interaction.user?.id;
-    if (!guildId || !channelId || !userId) throw new Error("自訂骰表只能在 Discord 伺服器頻道中使用");
+    const { guildId, channelId, userId } = guildContext(interaction);
     const subcommand = interaction.data?.options?.[0];
     if (!subcommand) throw new Error("缺少 table 子指令");
-
     switch (subcommand.name) {
       case "import": {
         this.requireManageGuild(interaction);
-        const name = nestedOption<string>(subcommand, "name");
-        if (!name) throw new Error("缺少骰表名稱");
+        const name = requiredNested<string>(subcommand, "name");
         const replace = nestedOption<boolean>(subcommand, "replace") ?? false;
         this.sessions.create({ guildId, channelId, userId, name, replace });
-        await this.reply(
-          interaction,
-          [
-            `已開始匯入「${escapeMarkdown(name)}」。`,
-            "請在 **5 分鐘內**於此頻道貼上一則多行訊息；輸入 `cancel` 可取消。",
-            "格式：",
-            "```text",
-            "@dice 1d100",
-            "#1 效果 A",
-            "#2-5 效果 B",
-            "#6-100 效果 C",
-            "```",
-          ].join("\n"),
-          true,
-        );
+        await this.reply(interaction, [`已開始匯入「${escapeMarkdown(name)}」。`, "請在 5 分鐘內於此頻道貼上一則多行訊息；輸入 cancel 可取消。", "```text", "@dice 1d100", "#1 效果 A", "#2-5 效果 B", "#6-100 效果 C", "```"].join("\n"), true);
         return;
       }
-
       case "roll": {
-        const name = nestedOption<string>(subcommand, "name");
-        if (!name) throw new Error("缺少骰表名稱");
+        const name = requiredNested<string>(subcommand, "name");
         const table = await this.tables.get(guildId, name);
         if (!table) throw new Error(`找不到骰表「${name}」`);
         const times = nestedOption<number>(subcommand, "times") ?? 1;
         const lines = [`**${escapeMarkdown(table.displayName)}**`];
         for (let index = 0; index < times; index += 1) {
-          const roll = rollExpression({ expression: table.diceExpression });
-          const value = roll.results[0]!.value;
+          const value = rollExpression({ expression: table.diceExpression }).results[0]!.value;
           if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("骰表骰式未產生整數");
           const entry = table.entries.find((candidate) => value >= candidate.start && value <= candidate.end);
           if (!entry) throw new Error(`骰表沒有涵蓋結果 ${value}`);
           const range = entry.start === entry.end ? `#${value}` : `#${value}（範圍 ${entry.start}-${entry.end}）`;
-          lines.push("", `${index + 1}# ${table.diceExpression} = ${value}`, range, sanitizeTableContent(entry.content));
+          lines.push(`${index + 1}# ${table.diceExpression} = ${value}`, range, sanitizeTableContent(entry.content));
         }
         await this.reply(interaction, lines.join("\n"), false);
         return;
       }
-
       case "list": {
         const tables = await this.tables.list(guildId);
-        const content = tables.length === 0
-          ? "此伺服器尚未建立骰表。"
-          : ["此伺服器的骰表：", ...tables.map((table) => `- ${escapeMarkdown(table.displayName)}（${table.diceExpression}，${table.entries.length} 條）`)].join("\n");
-        await this.reply(interaction, content, true);
+        await this.reply(interaction, tables.length === 0 ? "此伺服器尚未建立骰表。" : ["此伺服器的骰表：", ...tables.map((table) => `- ${escapeMarkdown(table.displayName)}（${table.diceExpression}，${table.entries.length} 條）`)].join("\n"), true);
         return;
       }
-
       case "show": {
-        const name = nestedOption<string>(subcommand, "name");
-        if (!name) throw new Error("缺少骰表名稱");
+        const name = requiredNested<string>(subcommand, "name");
         const table = await this.tables.get(guildId, name);
         if (!table) throw new Error(`找不到骰表「${name}」`);
         await this.reply(interaction, renderTable(table), true);
         return;
       }
-
       case "delete": {
         this.requireManageGuild(interaction);
-        const name = nestedOption<string>(subcommand, "name");
-        const confirmed = nestedOption<boolean>(subcommand, "confirm");
-        if (!name) throw new Error("缺少骰表名稱");
-        if (!confirmed) throw new Error("你尚未確認刪除；請將 confirm 設為 true");
-        const deleted = await this.tables.delete(guildId, name);
-        if (!deleted) throw new Error(`找不到骰表「${name}」`);
+        const name = requiredNested<string>(subcommand, "name");
+        if (!nestedOption<boolean>(subcommand, "confirm")) throw new Error("你尚未確認刪除；請將 confirm 設為 true");
+        if (!await this.tables.delete(guildId, name)) throw new Error(`找不到骰表「${name}」`);
         await this.reply(interaction, `已刪除骰表「${escapeMarkdown(name)}」。`, true);
         return;
       }
-
-      default:
-        throw new Error(`不支援 /table ${subcommand.name}`);
+      default: throw new Error(`不支援 /table ${subcommand.name}`);
     }
   }
 
@@ -198,6 +472,7 @@ export class DiscordHandlers {
     if (message.author.bot || !message.guild_id) return;
     this.usage?.noteChannel(message.channel_id);
     if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
+    if (await this.features.captureNoteMessage(message)) return;
     const session = this.sessions.get(message.guild_id, message.channel_id, message.author.id);
     if (!session) return;
     if (message.content.trim().toLocaleLowerCase() === "cancel") {
@@ -205,28 +480,19 @@ export class DiscordHandlers {
       await sendChannelMessage(this.token, message.channel_id, `已取消匯入「${escapeMarkdown(session.name)}」。`);
       return;
     }
-
     try {
       const parsed = parseDiceTable(message.content, { commandName: session.name });
       const saved = await this.tables.save(session.guildId, session.userId, parsed, session.replace);
       this.sessions.cancel(session.guildId, session.channelId, session.userId);
-      await sendChannelMessage(
-        this.token,
-        message.channel_id,
-        [
-          `${saved.replaced ? "已覆寫" : "已匯入"}「${escapeMarkdown(saved.table.displayName)}」`,
-          `骰式：${saved.table.diceExpression}`,
-          `範圍：${saved.table.minResult}-${saved.table.maxResult}`,
-          `條目：${saved.table.entries.length}`,
-          `覆蓋值：${saved.table.maxResult - saved.table.minResult + 1}/${saved.table.maxResult - saved.table.minResult + 1}`,
-        ].join("\n"),
-      );
+      await sendChannelMessage(this.token, message.channel_id, [
+        `${saved.replaced ? "已覆寫" : "已匯入"}「${escapeMarkdown(saved.table.displayName)}」`,
+        `骰式：${saved.table.diceExpression}`,
+        `範圍：${saved.table.minResult}-${saved.table.maxResult}`,
+        `條目：${saved.table.entries.length}`,
+        `覆蓋值：${saved.table.maxResult - saved.table.minResult + 1}/${saved.table.maxResult - saved.table.minResult + 1}`,
+      ].join("\n"));
     } catch (error) {
-      await sendChannelMessage(
-        this.token,
-        message.channel_id,
-        `匯入失敗：${userFacingError(error)}\n資料尚未儲存；請修正後在 session 到期前重新貼上。`,
-      );
+      await sendChannelMessage(this.token, message.channel_id, `匯入失敗：${userFacingError(error)}\n資料尚未儲存；請修正後在 session 到期前重新貼上。`);
     }
   }
 
@@ -236,13 +502,22 @@ export class DiscordHandlers {
   }
 
   private async reply(interaction: Interaction, content: string, ephemeral: boolean): Promise<void> {
-    await replyInteraction(
-      this.applicationId,
-      interaction,
-      splitDiscordMessage(content),
-      ephemeral,
-    );
+    await replyInteraction(this.applicationId, interaction, splitDiscordMessage(content), ephemeral);
   }
+}
+
+function guildContext(interaction: Interaction): { guildId: string; channelId: string; userId: string } {
+  const guildId = interaction.guild_id;
+  const channelId = interaction.channel_id;
+  const userId = actorId(interaction);
+  if (!guildId || !channelId || !userId) throw new Error("此功能只能在 Discord 伺服器頻道中使用");
+  return { guildId, channelId, userId };
+}
+
+function actorId(interaction: Interaction): string {
+  const id = interaction.member?.user?.id ?? interaction.user?.id;
+  if (!id) throw new Error("找不到 Discord 使用者");
+  return id;
 }
 
 function option<T>(interaction: Interaction, name: string): T | undefined {
@@ -253,22 +528,24 @@ function nestedOption<T>(subcommand: CommandOption, name: string): T | undefined
   return subcommand.options?.find((item) => item.name === name)?.value as T | undefined;
 }
 
+function requiredNested<T>(subcommand: CommandOption, name: string): T {
+  const value = nestedOption<T>(subcommand, name);
+  if (value === undefined || value === "") throw new Error(`缺少 ${name}`);
+  return value;
+}
+
+function parseUserIds(value: string): string[] {
+  return [...new Set([...value.matchAll(/(?:<@!?(\d+)>|\b(\d{15,22})\b)/gu)].map((match) => match[1] ?? match[2]!).filter(Boolean))];
+}
+
 function renderTable(table: StoredDiceTable): string {
   const previewLimit = 50;
-  const lines = [
-    `**${escapeMarkdown(table.displayName)}**`,
-    `骰式：${table.diceExpression}`,
-    `範圍：${table.minResult}-${table.maxResult}`,
-    `條目：${table.entries.length}`,
-    "",
-  ];
+  const lines = [`**${escapeMarkdown(table.displayName)}**`, `骰式：${table.diceExpression}`, `範圍：${table.minResult}-${table.maxResult}`, `條目：${table.entries.length}`];
   for (const entry of table.entries.slice(0, previewLimit)) {
     const label = entry.start === entry.end ? `#${entry.start}` : `#${entry.start}-${entry.end}`;
     lines.push(`${label} ${sanitizeTableContent(entry.content)}`);
   }
-  if (table.entries.length > previewLimit) {
-    lines.push("", `尚有 ${table.entries.length - previewLimit} 條未顯示，避免大量訊息洗版。`);
-  }
+  if (table.entries.length > previewLimit) lines.push(`尚有 ${table.entries.length - previewLimit} 條未顯示，避免大量訊息洗版。`);
   return lines.join("\n");
 }
 
@@ -281,6 +558,24 @@ function escapeMarkdown(value: string): string {
 }
 
 function userFacingError(error: unknown): string {
-  if (error instanceof Error) return error.message.slice(0, 1_500);
-  return "未知錯誤";
+  return error instanceof Error ? error.message.slice(0, 1_500) : "未知錯誤";
+}
+
+function rollNumber(expression: string): number {
+  const value = rollExpression({ expression }).results[0]?.value;
+  if (typeof value !== "number") throw new Error(`${expression} 未產生數字`);
+  return value;
+}
+
+function padPercentile(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function opposedWinner(aLevel: string, aValue: number, bLevel: string, bValue: number): 0 | 1 | 2 {
+  const rank = new Map([["大失敗", 0], ["失敗", 1], ["一般成功", 2], ["困難成功", 3], ["極難成功", 4], ["大成功", 5]]);
+  const a = rank.get(aLevel) ?? 0;
+  const b = rank.get(bLevel) ?? 0;
+  if (a !== b) return a > b ? 1 : 2;
+  if (aValue !== bValue) return aValue > bValue ? 1 : 2;
+  return 0;
 }

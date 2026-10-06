@@ -64,6 +64,28 @@ export async function replyInteraction(
   }
 }
 
+export async function replyInteractionData(
+  interaction: { id: string; token: string },
+  data: Record<string, unknown>,
+): Promise<void> {
+  await discordRequest(`/interactions/${interaction.id}/${interaction.token}/callback`, {
+    method: "POST",
+    body: { type: 4, data: { ...data, allowed_mentions: { parse: [] } } },
+  });
+}
+
+export async function showInteractionModal(
+  interaction: { id: string; token: string },
+  customId: string,
+  title: string,
+  components: unknown[],
+): Promise<void> {
+  await discordRequest(`/interactions/${interaction.id}/${interaction.token}/callback`, {
+    method: "POST",
+    body: { type: 9, data: { custom_id: customId, title, components } },
+  });
+}
+
 export async function sendChannelMessage(token: string, channelId: string, content: string): Promise<void> {
   await discordRequest(`/channels/${channelId}/messages`, {
     token,
@@ -107,6 +129,52 @@ export async function deferComponentUpdate(
     method: "POST",
     body: { type: 6 },
   });
+}
+
+export async function editDiscordMessage<T = { id: string }>(
+  token: string,
+  channelId: string,
+  messageId: string,
+  body: Record<string, unknown>,
+): Promise<T> {
+  return discordRequest(`/channels/${channelId}/messages/${messageId}`, { token, method: "PATCH", body });
+}
+
+export async function createPrivateThread(
+  token: string,
+  channelId: string,
+  name: string,
+): Promise<{ id: string }> {
+  return discordRequest(`/channels/${channelId}/threads`, {
+    token,
+    method: "POST",
+    body: { name, type: 12, invitable: false, auto_archive_duration: 1_440 },
+  });
+}
+
+export async function addThreadMember(token: string, threadId: string, userId: string): Promise<void> {
+  await discordRequest(`/channels/${threadId}/thread-members/${userId}`, { token, method: "PUT" });
+}
+
+export async function sendChannelAttachment(
+  token: string,
+  channelId: string,
+  content: string,
+  filename: string,
+  data: string,
+): Promise<void> {
+  const form = new FormData();
+  form.set("payload_json", JSON.stringify({ content, allowed_mentions: { parse: [] } }));
+  form.set("files[0]", new Blob([data], { type: "application/json" }), filename);
+  const response = await fetch(`${API_BASE}/channels/${channelId}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bot ${token}` },
+    body: form,
+  });
+  if (!response.ok) {
+    const details = await response.text();
+    throw new Error(`Discord 附件傳送失敗 ${response.status}：${details.slice(0, 500)}`);
+  }
 }
 
 export async function updateDeferredComponentMessage(

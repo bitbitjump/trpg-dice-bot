@@ -29,7 +29,7 @@ export function rollExpression(
   const ast = parseDiceExpression(request.expression, limits);
   const results = Array.from({ length: times }, () => evaluateAst(ast, random, limits));
   const lines: string[] = [];
-  if (request.comment?.trim()) lines.push(`**${escapeDiscordMarkdown(request.comment.trim())}**`, "");
+  if (request.comment?.trim()) lines.push(`**${escapeDiscordMarkdown(request.comment.trim())}**`);
   results.forEach((result, index) => {
     lines.push(`${index + 1}# ${result.compact}`);
     if (request.display === "verbose" && result.verbose.length > 0) {
@@ -38,7 +38,6 @@ export function rollExpression(
       if (result.stats.rerolls > 0) lines.push(`重骰 ${result.stats.rerolls} 次`);
       if (result.stats.explosions > 0) lines.push(`爆骰 ${result.stats.explosions} 次`);
     }
-    if (index < results.length - 1) lines.push("");
   });
   return { expression: request.expression, results, text: lines.join("\n") };
 }
