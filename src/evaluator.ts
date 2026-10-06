@@ -37,11 +37,10 @@ export function evaluateAst(
   };
   const result = evaluateNode(ast, context);
   const finalValue = result.kind === "boolean" ? (result.value ? "成功" : "失敗") : formatNumber(result.value as number);
-  const needsFinal = ast.type !== "dice" && ast.type !== "literal";
   return {
     value: result.value,
     kind: result.kind,
-    compact: needsFinal ? `${result.render} = ${finalValue}` : result.render,
+    compact: `${result.render} = ${finalValue}`,
     verbose: result.verbose,
     stats: { ...context.stats },
   };

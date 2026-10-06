@@ -10,7 +10,7 @@ test("kh 顯示被捨棄的骰值並完成算術", () => {
     new SequenceRandomSource([6, 4, 2, 1]),
   );
   assert.equal(result.results[0]!.value, 60);
-  assert.equal(result.text, "1# 12[6+4+2+~~1~~]*5 = 60");
+  assert.equal(result.text, "12[6+4+2+~~1~~]*5 = 60");
 });
 
 test("骰池比較計算逐骰成功數", () => {
@@ -19,7 +19,7 @@ test("骰池比較計算逐骰成功數", () => {
     new SequenceRandomSource([6, 5, 4, 2, 6, 1, 3, 5, 2, 4]),
   );
   assert.equal(result.results[0]!.value, 4);
-  assert.match(result.text, /^1# 4 successes\[/u);
+  assert.match(result.text, /^4 successes\[/u);
 });
 
 test("括號後的比較判斷整體總值", () => {
@@ -90,7 +90,7 @@ test("kl 穩定保留最低骰", () => {
     new SequenceRandomSource([2, 5, 2, 6]),
   );
   assert.equal(result.results[0]!.value, 4);
-  assert.equal(result.text, "1# 4[2+~~5~~+2+~~6~~]");
+  assert.equal(result.text, "4[2+~~5~~+2+~~6~~] = 4");
 });
 
 test("條件爆骰只在符合門檻時觸發", () => {
@@ -113,5 +113,10 @@ test("大型骰池 777d6 可正常使用", () => {
 
 test("多次擲骰結果之間不插入空行", () => {
   const result = rollExpression({ expression: "1d6", times: 3, comment: "測試" }, new SequenceRandomSource([1, 2, 3]));
-  assert.equal(result.text, "**測試**\n1# 1[1]\n2# 2[2]\n3# 3[3]");
+  assert.equal(result.text, "**測試**\n1# 1[1] = 1\n2# 2[2] = 2\n3# 3[3] = 3");
+});
+
+test("單次擲骰省略 1# 並顯示等號與總值", () => {
+  const result = rollExpression({ expression: "2d6" }, new SequenceRandomSource([4, 4]));
+  assert.equal(result.text, "8[4+4] = 8");
 });
