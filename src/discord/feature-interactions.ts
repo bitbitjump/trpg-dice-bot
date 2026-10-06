@@ -65,7 +65,7 @@ export const CHARACTER_STEP_LABELS = [
   "第三步｜幸運｜2 × 3D6",
 ] as const;
 
-type CharacterSheet = {
+export type CharacterSheet = {
   id: string;
   userId: string;
   mode?: "once" | "sequential";
@@ -404,9 +404,11 @@ export class FeatureInteractions {
     } else if (action === "confirm") {
       if (sheet.records[sheet.step - 1].length === 0) throw new Error("本步尚未擲骰");
       sheet.choosing = true;
-    } else if (action === "select") {
-      const selected = Number(interaction.data?.values?.[0]);
+    } else if (action === "select" || action === "accept-default") {
       const records = sheet.records[sheet.step - 1];
+      const selected = action === "accept-default"
+        ? records.length - 1
+        : Number(interaction.data?.values?.[0]);
       if (!Number.isSafeInteger(selected) || !records[selected]) throw new Error("選擇的擲骰紀錄無效");
       sheet.chosen[sheet.step - 1] = records[selected];
       sheet.choosing = false;
@@ -513,7 +515,7 @@ function renderCharacterSheet(sheet: CharacterSheet): string {
     });
     if (visibleOffset > 0) lines.push(`前 ${visibleOffset} 次仍保留，可從下拉選單選取；面板只展開最近 3 次。`);
   }
-  if (sheet.choosing) lines.push("請從下拉選單選擇要採用的那一次完整骰組。預設建議最後一次。");
+  if (sheet.choosing) lines.push("可從下拉選單選擇其他紀錄；直接按「確定採用最後一次」會採用預設的最後一次。");
   return lines.join("\n");
 }
 
@@ -523,7 +525,7 @@ export function formatCharacterCandidateValues(values: CharacterCandidate[]): st
   ));
 }
 
-function characterComponents(sheet: CharacterSheet): unknown[] {
+export function characterComponents(sheet: CharacterSheet): unknown[] {
   if (sheet.done) return [];
   const id = (action: string) => `cocchar:${sheet.id}:${action}:${sheet.revision}`;
   if (!sheet.mode) return [{ type: 1, components: [
@@ -533,17 +535,25 @@ function characterComponents(sheet: CharacterSheet): unknown[] {
   if (sheet.choosing) {
     const records = sheet.records[sheet.step - 1];
     const offset = Math.max(0, records.length - 25);
-    return [{ type: 1, components: [{
-      type: 3,
-      custom_id: id("select"),
-      placeholder: `選擇第 n/${records.length} 次擲骰`,
-      options: records.slice(offset).map((record, index) => ({
-        label: `第 ${offset + index + 1}/${records.length} 次`,
-        description: record.map((candidate) => candidate.value).join("｜").slice(0, 100),
-        value: String(offset + index),
-        default: offset + index === records.length - 1,
-      })),
-    }] }];
+    return [
+      { type: 1, components: [{
+        type: 3,
+        custom_id: id("select"),
+        placeholder: `選擇第 n/${records.length} 次擲骰`,
+        options: records.slice(offset).map((record, index) => ({
+          label: `第 ${offset + index + 1}/${records.length} 次`,
+          description: record.map((candidate) => candidate.value).join("｜").slice(0, 100),
+          value: String(offset + index),
+          default: offset + index === records.length - 1,
+        })),
+      }] },
+      { type: 1, components: [{
+        type: 2,
+        style: 3,
+        label: "確定採用最後一次",
+        custom_id: id("accept-default"),
+      }] },
+    ];
   }
   const hasRoll = sheet.records[sheet.step - 1].length > 0;
   const buttons: unknown[] = hasRoll

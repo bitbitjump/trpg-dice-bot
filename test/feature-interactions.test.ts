@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CocHelpIndex } from "../src/coc/help.ts";
-import { CHARACTER_STEP_LABELS, FeatureInteractions, formatCharacterCandidateValues } from "../src/discord/feature-interactions.ts";
+import { CHARACTER_STEP_LABELS, FeatureInteractions, characterComponents, formatCharacterCandidateValues } from "../src/discord/feature-interactions.ts";
 
 test("CoC 車卡候選值顯示完整乘法算式而非箭頭", () => {
   assert.deepEqual(formatCharacterCandidateValues([
@@ -19,6 +19,25 @@ test("CoC 車卡三步標題標明五圍、三圍與幸運", () => {
     "第二步｜三圍｜4 × (2D6+6)",
     "第三步｜幸運｜2 × 3D6",
   ]);
+});
+
+test("CoC 車卡下拉選單提供採用預設最後一次的確定按鈕", () => {
+  const candidate = { value: 8, breakdown: "8[3+3+2]" };
+  const components = characterComponents({
+    id: "sheet",
+    userId: "user",
+    mode: "sequential",
+    step: 1,
+    revision: 3,
+    records: [[[candidate], [candidate]], [], []],
+    chosen: [undefined, undefined, undefined],
+    choosing: true,
+    done: false,
+  }) as any[];
+
+  assert.equal(components[0].components[0].options[1].default, true);
+  assert.equal(components[1].components[0].label, "確定採用最後一次");
+  assert.match(components[1].components[0].custom_id, /:accept-default:3$/u);
 });
 
 test("公開規則按鈕以 interaction followup 立即公開並停用", async () => {
