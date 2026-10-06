@@ -474,7 +474,8 @@ function renderCharacterSheet(sheet: CharacterSheet): string {
       lines.push("", `**【${labels[index]}】**`);
       const recordIndex = sheet.records[index].findIndex((record) => record === chosen);
       if (sheet.mode === "sequential" && recordIndex >= 0) lines.push(`採用第 ${recordIndex + 1}/${sheet.records[index].length} 次擲骰`);
-      lines.push(`結果：${chosen?.map((value) => `${value}→${value * 5}`).join("｜") ?? "—"}`);
+      if (chosen) lines.push(...formatCharacterCandidateValues(chosen));
+      else lines.push("結果：—");
     });
     lines.push("", "請自行從三步候選值中依規格取 5／3／1 個填入角色卡；骰塔不替你分配屬性。");
     return lines.join("\n");
@@ -494,6 +495,10 @@ function renderCharacterSheet(sheet: CharacterSheet): string {
   }
   if (sheet.choosing) lines.push("請從下拉選單選擇要採用的那一次完整骰組。預設建議最後一次。");
   return lines.join("\n");
+}
+
+export function formatCharacterCandidateValues(values: number[]): string[] {
+  return values.map((value, index) => `${index + 1}# ${value}\\*5 = ${value * 5}`);
 }
 
 function characterComponents(sheet: CharacterSheet): unknown[] {
