@@ -28,6 +28,7 @@ const webServer = startWebServer({
   displayName: config.botDisplayName,
   getGatewayStatus: () => gateway.status(),
   approvals,
+  tables,
 });
 
 if (config.registerCommandsOnStart) {

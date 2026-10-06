@@ -12,7 +12,7 @@ services:
       - key: NODE_VERSION
         value: 24.11.0
       - key: BOT_DISPLAY_NAME
-        value: TRPG 骰子機器人
+        value: 骰塔
       - key: REGISTER_COMMANDS_ON_START
         value: "true"
       - key: DISCORD_TOKEN

@@ -37,7 +37,7 @@ export function loadConfig(): BotConfig {
     publicUrl: publicUrl.replace(/\/$/u, ""),
     guildId: process.env.DISCORD_GUILD_ID?.trim() || undefined,
     port: parsePort(process.env.PORT),
-    botDisplayName: process.env.BOT_DISPLAY_NAME?.trim() || "TRPG 骰子機器人",
+    botDisplayName: process.env.BOT_DISPLAY_NAME?.trim() || "骰塔",
     registerCommandsOnStart: parseBoolean(process.env.REGISTER_COMMANDS_ON_START, true),
     renderApiKey: process.env.RENDER_API_KEY?.trim() || undefined,
     renderServiceId: process.env.RENDER_SERVICE_ID?.trim() || undefined,

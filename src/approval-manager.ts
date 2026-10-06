@@ -13,8 +13,14 @@ const MANAGE_GUILD = 0x20n;
 const ADMINISTRATOR = 0x8n;
 const RECORD_PATTERN = /BOT_APPROVAL:v1:(pending|approved|denied):(\d+):(\d+)/u;
 
-type DiscordUser = { id: string; username: string; global_name?: string | null };
-type DiscordGuild = { id: string; name: string; owner?: boolean; permissions?: string };
+export type DiscordUser = { id: string; username: string; global_name?: string | null };
+export type DiscordGuild = { id: string; name: string; owner?: boolean; permissions?: string };
+export type OAuthMode = "install" | "manage";
+export type ManagementSession = {
+  userId: string;
+  userName: string;
+  guilds: Array<{ id: string; name: string }>;
+};
 type ApprovalStatus = "pending" | "approved" | "denied";
 type ApprovalMessage = { id: string; channel_id?: string; content: string };
 type ComponentInteraction = {
@@ -70,8 +76,8 @@ export class ApprovalManager {
     }
   }
 
-  oauthStartUrl(): string {
-    const state = this.sign({ kind: "oauth", exp: Date.now() + 10 * 60_000 });
+  oauthStartUrl(mode: OAuthMode = "install"): string {
+    const state = this.sign({ kind: "oauth", mode, exp: Date.now() + 10 * 60_000 });
     const query = new URLSearchParams({
       response_type: "code",
       client_id: this.applicationId,
@@ -83,8 +89,11 @@ export class ApprovalManager {
     return `https://discord.com/oauth2/authorize?${query}`;
   }
 
-  async exchangeOAuth(code: string, state: string): Promise<{ user: DiscordUser; guilds: DiscordGuild[] }> {
-    this.verify(state, "oauth");
+  async exchangeOAuth(
+    code: string,
+    state: string,
+  ): Promise<{ user: DiscordUser; guilds: DiscordGuild[]; mode: OAuthMode }> {
+    const statePayload = this.verify(state, "oauth") as SignedPayload & { mode?: OAuthMode };
     const body = new URLSearchParams({
       client_id: this.applicationId,
       client_secret: this.clientSecret,
@@ -107,7 +116,57 @@ export class ApprovalManager {
     if (!userResponse.ok || !guildsResponse.ok) throw new Error("無法讀取 Discord 使用者或伺服器清單");
     const user = await userResponse.json() as DiscordUser;
     const guilds = (await guildsResponse.json() as DiscordGuild[]).filter(canManageGuild);
-    return { user, guilds };
+    return { user, guilds, mode: statePayload.mode === "manage" ? "manage" : "install" };
+  }
+
+  createManagementSession(user: DiscordUser, guilds: DiscordGuild[]): string {
+    return this.sign({
+      kind: "management-session",
+      exp: Date.now() + 60 * 60_000,
+      userId: user.id,
+      userName: user.global_name || user.username,
+      guilds: guilds.slice(0, 100).map(({ id, name }) => ({ id, name: name.slice(0, 100) })),
+    });
+  }
+
+  readManagementSession(token: string): ManagementSession {
+    const payload = this.verify(token, "management-session") as SignedPayload & ManagementSession;
+    if (!/^\d+$/u.test(payload.userId) || !Array.isArray(payload.guilds)) {
+      throw new Error("管理登入資料無效，請重新登入");
+    }
+    const guilds = payload.guilds.filter(
+      (guild): guild is { id: string; name: string } => Boolean(guild)
+        && typeof guild.id === "string"
+        && /^\d+$/u.test(guild.id)
+        && typeof guild.name === "string",
+    );
+    return { userId: payload.userId, userName: String(payload.userName || "Discord 使用者"), guilds };
+  }
+
+  createTableActionToken(session: ManagementSession, guildId: string, tableName: string): string {
+    if (!session.guilds.some((guild) => guild.id === guildId)) throw new Error("你沒有管理此伺服器的權限");
+    return this.sign({
+      kind: "table-delete",
+      exp: Date.now() + 15 * 60_000,
+      userId: session.userId,
+      guildId,
+      tableName,
+    });
+  }
+
+  verifyTableAction(session: ManagementSession, token: string): { guildId: string; tableName: string } {
+    const payload = this.verify(token, "table-delete") as SignedPayload & {
+      userId: string;
+      guildId: string;
+      tableName: string;
+    };
+    if (payload.userId !== session.userId || !session.guilds.some((guild) => guild.id === payload.guildId)) {
+      throw new Error("你沒有管理此伺服器的權限");
+    }
+    if (typeof payload.tableName !== "string" || payload.tableName.length === 0) {
+      throw new Error("骰表名稱無效");
+    }
+    return { guildId: payload.guildId, tableName: payload.tableName };
   }
 
   requestToken(user: DiscordUser, guild: DiscordGuild): string {

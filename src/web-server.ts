@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { ApprovalManager } from "./approval-manager.ts";
+import type { ApprovalManager, ManagementSession, OAuthMode } from "./approval-manager.ts";
+import type { StoredDiceTable, TableStore } from "./tables/table-store.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 
@@ -9,6 +10,7 @@ export type WebServerOptions = {
   displayName: string;
   getGatewayStatus: () => GatewayStatus;
   approvals?: ApprovalManager;
+  tables?: TableStore;
 };
 
 export function startWebServer(options: WebServerOptions) {
@@ -52,7 +54,8 @@ async function handleRequest(
         return;
       }
       if (request.method === "GET" && url.pathname === "/oauth/start" && options.approvals) {
-        const location = options.approvals.oauthStartUrl();
+        const mode: OAuthMode = url.searchParams.get("mode") === "manage" ? "manage" : "install";
+        const location = options.approvals.oauthStartUrl(mode);
         const oauthState = new URL(location).searchParams.get("state") ?? "";
         response.writeHead(302, {
           Location: location,
@@ -69,6 +72,19 @@ async function handleRequest(
         const cookieState = readCookie(request.headers.cookie, "oauth_state");
         if (!cookieState || cookieState !== state) throw new Error("登入狀態驗證失敗，請返回首頁重新申請");
         const result = await options.approvals.exchangeOAuth(code, state);
+        if (result.mode === "manage") {
+          const session = options.approvals.createManagementSession(result.user, result.guilds);
+          response.writeHead(303, {
+            Location: "/manage",
+            "Set-Cookie": [
+              "oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/oauth; Max-Age=0",
+              `manage_session=${encodeURIComponent(session)}; HttpOnly; Secure; SameSite=Strict; Path=/manage; Max-Age=3600`,
+            ],
+            "Cache-Control": "no-store",
+          });
+          response.end();
+          return;
+        }
         response.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Set-Cookie": "oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/oauth; Max-Age=0",
@@ -101,6 +117,63 @@ async function handleRequest(
         response.end(JSON.stringify(status));
         return;
       }
+      if (request.method === "GET" && url.pathname === "/manage" && options.approvals && options.tables) {
+        const session = managementSession(request, options.approvals);
+        session.guilds = (await Promise.all(session.guilds.map(async (guild) =>
+          await options.approvals!.isGuildApproved(guild.id) ? guild : undefined
+        ))).filter((guild): guild is { id: string; name: string } => guild !== undefined);
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        response.end(renderManagementHome(options.displayName, session));
+        return;
+      }
+      if (request.method === "GET" && url.pathname === "/manage/guild" && options.approvals && options.tables) {
+        const session = managementSession(request, options.approvals);
+        const guild = managedGuild(session, url.searchParams.get("guild"));
+        if (!await options.approvals.isGuildApproved(guild.id)) throw new Error("骰塔尚未獲准加入此伺服器");
+        const tables = await options.tables.list(guild.id);
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        response.end(renderGuildManagement(options.displayName, session, guild, tables, options.approvals, url.searchParams));
+        return;
+      }
+      if (request.method === "GET" && url.pathname === "/manage/table.json" && options.approvals && options.tables) {
+        const session = managementSession(request, options.approvals);
+        const guild = managedGuild(session, url.searchParams.get("guild"));
+        if (!await options.approvals.isGuildApproved(guild.id)) throw new Error("骰塔尚未獲准加入此伺服器");
+        const name = url.searchParams.get("name") ?? "";
+        const table = await options.tables.get(guild.id, name);
+        if (!table) throw new Error("找不到這份骰表");
+        const filename = `${safeFilename(table.displayName)}.json`;
+        response.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+          "Cache-Control": "no-store",
+        });
+        response.end(`${JSON.stringify(table, null, 2)}\n`);
+        return;
+      }
+      if (request.method === "POST" && url.pathname === "/manage/table/delete" && options.approvals && options.tables) {
+        const session = managementSession(request, options.approvals);
+        const body = new URLSearchParams(await readBody(request));
+        const actionToken = body.get("action_token") ?? "";
+        const action = options.approvals.verifyTableAction(session, actionToken);
+        if (!await options.approvals.isGuildApproved(action.guildId)) throw new Error("骰塔尚未獲准加入此伺服器");
+        await options.tables.delete(action.guildId, action.tableName);
+        response.writeHead(303, {
+          Location: `/manage/guild?guild=${encodeURIComponent(action.guildId)}&deleted=1`,
+          "Cache-Control": "no-store",
+        });
+        response.end();
+        return;
+      }
+      if (request.method === "POST" && url.pathname === "/manage/logout") {
+        response.writeHead(303, {
+          Location: "/",
+          "Set-Cookie": "manage_session=; HttpOnly; Secure; SameSite=Strict; Path=/manage; Max-Age=0",
+          "Cache-Control": "no-store",
+        });
+        response.end();
+        return;
+      }
       response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
       response.end("找不到此頁面");
     } catch (error) {
@@ -125,17 +198,19 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
     main{width:min(36rem,100%);padding:2rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}
     h1{margin:0 0 1rem;font-size:1.6rem}#state{padding:1rem;border-radius:.7rem;background:#30333c}.ready{color:#78e08f}.waiting{color:#ffd36a}
     small,.help{color:#b8bbc6;line-height:1.7}.help{margin-top:1.25rem;padding-top:1rem;border-top:1px solid #3a3d46}
-    code{color:#fff;background:#30333c;padding:.15rem .35rem;border-radius:.3rem}.invite{display:block;margin-top:1rem;padding:.85rem 1rem;border-radius:.65rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-weight:700}.invite:hover{background:#4752c4}
+    code{color:#fff;background:#30333c;padding:.15rem .35rem;border-radius:.3rem}.invite{display:block;margin-top:1rem;padding:.85rem 1rem;border-radius:.65rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-weight:700}.invite.secondary{background:#3a3d46}.invite:hover{filter:brightness(1.12)}
   </style>
 </head>
 <body>
   <main>
     <h1>${title}喚醒器</h1>
+    <p>寫給自己和朋朋玩的 TRPG 機器人，非友人還請不要打擾我，因為我沒錢。</p>
     <p id="state" class="waiting">主機醒了，正在登入 Discord……</p>
     <small>看到「已上線」後就能回到 Discord 使用指令。免費主機閒置後會再次休眠；下次開啟這個網址即可喚醒。</small>
     <p class="help"><strong>骰子指令</strong><br>
       使用 <code>/r</code> 公開擲骰、<code>/sr</code> 暗骰，或用 <code>/table import</code> 匯入自訂骰表。每個伺服器的骰表只保存在該伺服器自己的隱藏資料頻道。
       <a class="invite" href="${inviteUrl}">申請加入我的伺服器</a>
+      ${approvalEnabled ? '<a class="invite secondary" href="/oauth/start?mode=manage">使用 Discord 登入並管理伺服器骰表</a>' : ""}
     </p>
   </main>
   <script>
@@ -198,6 +273,57 @@ function renderStatusPage(displayName: string, token: string): string {
     </script>`);
 }
 
+function renderManagementHome(displayName: string, session: ManagementSession): string {
+  const guilds = session.guilds.length === 0
+    ? "<p>找不到你有管理權限的 Discord 伺服器。</p>"
+    : session.guilds.map((guild) => `<a class="card" href="/manage/guild?guild=${encodeURIComponent(guild.id)}">
+        <strong>${escapeHtml(guild.name)}</strong><small>伺服器 ID：${escapeHtml(guild.id)}</small>
+      </a>`).join("\n");
+  return page(displayName, `
+    <h1>管理伺服器骰表</h1>
+    <p>登入身分：${escapeHtml(session.userName)}（<code>${escapeHtml(session.userId)}</code>）</p>
+    <p class="help">只列出你目前擁有「管理伺服器」或管理者權限，而且已獲准安裝骰塔的伺服器。</p>
+    <div class="cards">${guilds}</div>
+    <form method="post" action="/manage/logout"><button class="invite secondary" type="submit">登出管理頁</button></form>`);
+}
+
+function renderGuildManagement(
+  displayName: string,
+  session: ManagementSession,
+  guild: { id: string; name: string },
+  tables: StoredDiceTable[],
+  approvals: ApprovalManager,
+  query: URLSearchParams,
+): string {
+  const notice = query.get("deleted") === "1" ? '<p class="success">骰表已刪除。</p>' : "";
+  const contents = tables.length === 0
+    ? "<p>這個伺服器目前沒有保存任何自訂骰表。</p>"
+    : tables.map((table) => {
+      const entries = table.entries.map((entry) => {
+        const range = entry.start === entry.end ? String(entry.start) : `${entry.start}-${entry.end}`;
+        return `<li><code>#${range}</code> ${escapeHtml(entry.content)}</li>`;
+      }).join("");
+      const actionToken = approvals.createTableActionToken(session, guild.id, table.displayName);
+      return `<section class="table-card">
+        <h2>${escapeHtml(table.displayName)}</h2>
+        <p>骰式：<code>${escapeHtml(table.diceExpression)}</code>｜範圍：${table.minResult}-${table.maxResult}</p>
+        <details><summary>查看 ${table.entries.length} 個條目</summary><ol>${entries}</ol></details>
+        <div class="actions">
+          <a class="button secondary" href="/manage/table.json?guild=${encodeURIComponent(guild.id)}&name=${encodeURIComponent(table.displayName)}">下載 JSON</a>
+          <form method="post" action="/manage/table/delete" onsubmit="return confirm('確定要刪除這份骰表嗎？此操作無法復原。')">
+            <input type="hidden" name="action_token" value="${escapeHtml(actionToken)}">
+            <button class="button danger" type="submit">刪除骰表</button>
+          </form>
+        </div>
+      </section>`;
+    }).join("\n");
+  return page(displayName, `
+    <a class="back" href="/manage">← 返回伺服器清單</a>
+    <h1>${escapeHtml(guild.name)}</h1>
+    <p class="help">這裡顯示的資料直接來自本伺服器自己的隱藏 <code>dice-bot-data</code> 頻道；網站與 Render 不另存副本。</p>
+    ${notice}${contents}`);
+}
+
 function renderNotice(title: string, message: string): string {
   return page(title, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><a class="invite" href="/">返回首頁</a>`);
 }
@@ -208,7 +334,7 @@ function page(title: string, content: string): string {
 }
 
 function sharedCss(): string {
-  return `:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;background:#17181c;color:#f5f5f5}main{width:min(36rem,100%);padding:2rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}h1{margin:0 0 1rem;font-size:1.6rem}#state{padding:1rem;border-radius:.7rem;background:#30333c}.ready{color:#78e08f}.waiting{color:#ffd36a}.denied{color:#ff7675}small,.help{color:#b8bbc6;line-height:1.7}.help{margin-top:1.25rem;padding-top:1rem;border-top:1px solid #3a3d46}code{color:#fff;background:#30333c;padding:.15rem .35rem;border-radius:.3rem}.invite{display:block;width:100%;border:0;margin-top:1rem;padding:.85rem 1rem;border-radius:.65rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-weight:700;cursor:pointer}.invite:hover{background:#4752c4}`;
+  return `:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;background:#17181c;color:#f5f5f5}main{width:min(46rem,100%);padding:2rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}h1{margin:0 0 1rem;font-size:1.6rem}h2{font-size:1.15rem;margin:.2rem 0}#state{padding:1rem;border-radius:.7rem;background:#30333c}.ready,.success{color:#78e08f}.waiting{color:#ffd36a}.denied{color:#ff7675}small,.help{color:#b8bbc6;line-height:1.7}.help{margin-top:1.25rem;padding-top:1rem;border-top:1px solid #3a3d46}code{color:#fff;background:#30333c;padding:.15rem .35rem;border-radius:.3rem}.invite,.button{display:block;width:100%;border:0;margin-top:1rem;padding:.85rem 1rem;border-radius:.65rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-weight:700;cursor:pointer}.secondary{background:#3a3d46}.danger{background:#b23b48}.invite:hover,.button:hover{filter:brightness(1.12)}.cards{display:grid;gap:.75rem;margin-top:1rem}.card,.table-card{display:block;padding:1rem;border:1px solid #3a3d46;border-radius:.7rem;background:#2b2e35;color:#fff;text-decoration:none}.card small{display:block;margin-top:.35rem}.table-card{margin-top:1rem}.table-card ol{padding-left:1.6rem;line-height:1.65}.actions{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}.actions form{margin:0}.actions .button{margin-top:1rem}.back{color:#aeb8ff;text-decoration:none}@media(max-width:34rem){.actions{grid-template-columns:1fr}}`;
 }
 
 async function readBody(request: IncomingMessage): Promise<string> {
@@ -229,6 +355,23 @@ function readCookie(header: string | undefined, name: string): string | undefine
     if (key === name) return decodeURIComponent(rest.join("="));
   }
   return undefined;
+}
+
+function managementSession(request: IncomingMessage, approvals: ApprovalManager): ManagementSession {
+  const token = readCookie(request.headers.cookie, "manage_session");
+  if (!token) throw new Error("請先使用 Discord 登入管理頁");
+  return approvals.readManagementSession(token);
+}
+
+function managedGuild(session: ManagementSession, guildId: string | null): { id: string; name: string } {
+  const guild = session.guilds.find((candidate) => candidate.id === guildId);
+  if (!guild) throw new Error("你沒有管理此伺服器的權限");
+  return guild;
+}
+
+function safeFilename(value: string): string {
+  const cleaned = value.replace(/[<>:"/\\|?*\u0000-\u001f]/gu, "_").trim();
+  return (cleaned || "dice-table").slice(0, 100);
 }
 
 function applySecurityHeaders(response: ServerResponse): void {
