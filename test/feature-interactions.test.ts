@@ -3,9 +3,11 @@ import test from "node:test";
 import { formatCharacterCandidateValues } from "../src/discord/feature-interactions.ts";
 
 test("CoC 車卡候選值顯示完整乘法算式而非箭頭", () => {
-  assert.deepEqual(formatCharacterCandidateValues([8, 11, 15]), [
-    "1# 8\\*5 = 40",
-    "2# 11\\*5 = 55",
-    "3# 15\\*5 = 75",
+  assert.deepEqual(formatCharacterCandidateValues([
+    { value: 8, breakdown: "8[3+3+2]" },
+    { value: 9, breakdown: "(3[1+2]+6)" },
+  ]), [
+    "1# 8[3+3+2]\\*5 = 40",
+    "2# (3[1+2]+6)\\*5 = 45",
   ]);
 });

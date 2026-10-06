@@ -53,14 +53,19 @@ type SanAction = {
 type TimedAction = (HelpAction | SessionEndAction | ItemAction | NoteAction | SanAction) & { expiresAt: number };
 type NoteCapture = { userId: string; guildId: string; channelId: string; expiresAt: number };
 
+export type CharacterCandidate = {
+  value: number;
+  breakdown: string;
+};
+
 type CharacterSheet = {
   id: string;
   userId: string;
   mode?: "once" | "sequential";
   step: 1 | 2 | 3;
   revision: number;
-  records: [number[][], number[][], number[][]];
-  chosen: [number[] | undefined, number[] | undefined, number[] | undefined];
+  records: [CharacterCandidate[][], CharacterCandidate[][], CharacterCandidate[][]];
+  chosen: [CharacterCandidate[] | undefined, CharacterCandidate[] | undefined, CharacterCandidate[] | undefined];
   choosing: boolean;
   done: boolean;
 };
@@ -456,12 +461,17 @@ function modalValue(interaction: FeatureInteraction, customId: string): string |
   return undefined;
 }
 
-function rollCharacterStep(step: 1 | 2 | 3): number[] {
+function rollCharacterStep(step: 1 | 2 | 3): CharacterCandidate[] {
   const expression = step === 2 ? "2d6+6" : "3d6";
   const times = step === 1 ? 7 : step === 2 ? 4 : 2;
   return rollExpression({ expression, times }).results.map((result) => {
     if (typeof result.value !== "number") throw new Error("車卡骰式未產生數字");
-    return result.value;
+    const equalsAt = result.compact.lastIndexOf(" = ");
+    const rolled = equalsAt >= 0 ? result.compact.slice(0, equalsAt) : result.compact;
+    return {
+      value: result.value,
+      breakdown: step === 2 ? `(${rolled})` : rolled,
+    };
   });
 }
 
@@ -483,22 +493,26 @@ function renderCharacterSheet(sheet: CharacterSheet): string {
   const labels = ["7 × 3D6", "4 × (2D6+6)", "2 × 3D6"];
   const lines = [`**【CoC 車卡｜第 ${sheet.step} 步：${labels[sheet.step - 1]}】**`];
   sheet.chosen.forEach((chosen, index) => {
-    if (chosen) lines.push(`第 ${index + 1} 步採用：${chosen.join("｜")}`);
+    if (chosen) lines.push(`第 ${index + 1} 步已採用：`, ...formatCharacterCandidateValues(chosen));
   });
   const records = sheet.records[sheet.step - 1];
   if (records.length === 0) lines.push("尚未擲骰。");
   else {
     lines.push(`本步共擲 ${records.length} 次：`);
-    const offset = Math.max(0, records.length - 25);
-    records.slice(offset).forEach((record, index) => lines.push(`${offset + index + 1}. ${record.join("｜")}`));
-    if (offset > 0) lines.push(`前 ${offset} 次仍保留，但因 Discord 選單上限未在面板展開。`);
+    const visibleOffset = Math.max(0, records.length - 3);
+    records.slice(visibleOffset).forEach((record, index) => {
+      lines.push(`第 ${visibleOffset + index + 1} 次：`, ...formatCharacterCandidateValues(record));
+    });
+    if (visibleOffset > 0) lines.push(`前 ${visibleOffset} 次仍保留，可從下拉選單選取；面板只展開最近 3 次。`);
   }
   if (sheet.choosing) lines.push("請從下拉選單選擇要採用的那一次完整骰組。預設建議最後一次。");
   return lines.join("\n");
 }
 
-export function formatCharacterCandidateValues(values: number[]): string[] {
-  return values.map((value, index) => `${index + 1}# ${value}\\*5 = ${value * 5}`);
+export function formatCharacterCandidateValues(values: CharacterCandidate[]): string[] {
+  return values.map((candidate, index) => (
+    `${index + 1}# ${candidate.breakdown}\\*5 = ${candidate.value * 5}`
+  ));
 }
 
 function characterComponents(sheet: CharacterSheet): unknown[] {
@@ -517,7 +531,7 @@ function characterComponents(sheet: CharacterSheet): unknown[] {
       placeholder: `選擇第 n/${records.length} 次擲骰`,
       options: records.slice(offset).map((record, index) => ({
         label: `第 ${offset + index + 1}/${records.length} 次`,
-        description: record.join("｜").slice(0, 100),
+        description: record.map((candidate) => candidate.value).join("｜").slice(0, 100),
         value: String(offset + index),
         default: offset + index === records.length - 1,
       })),
