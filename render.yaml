@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: trpg-dice-bot
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install --omit=dev
+    startCommand: node src/main.ts
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 24.11.0
+      - key: BOT_DISPLAY_NAME
+        value: TRPG 骰子機器人
+      - key: REGISTER_COMMANDS_ON_START
+        value: "true"
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DISCORD_APPLICATION_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_OWNER_USER_ID
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: RENDER_API_KEY
+        sync: false
+      - key: RENDER_SERVICE_ID
+        sync: false

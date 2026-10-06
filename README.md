@@ -1,0 +1,164 @@
+# TRPG Discord 骰子機器人
+
+可直接執行的零第三方依賴 TypeScript 實作。需要 Node.js 24 以上；不需要 npm 安裝套件。
+
+## 已實作功能
+
+- `/r` 公開骰、`/sr` ephemeral 暗骰
+- `NdM`、`dM`、`+ - * /`、一元正負號、巢狀括號及複數骰池
+- `kh`、`kl`
+- `r` 單次重骰、`rr` 持續重骰
+- `!` 最大值爆骰、`!<條件>` 條件爆骰
+- `> >= < <= == !=` 成功數及括號總值比較
+- compact／verbose 顯示及所有骰值歷史
+- RNG、骰數、骰面、鏈長、執行次數及表達式長度硬上限
+- `/table import` 多行訊息匯入 session
+- `#1`、`#1-5` 範圍與 `@dice` 驗證
+- `/table roll`、`list`、`show`、`delete`
+- `/privacy` 直接查看資料保存方式
+- guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫
+- Discord Gateway 斷線重連、session resume 及 rate-limit 基本處理
+- Render 免費主機喚醒頁與 `/healthz` 上線狀態
+- Discord OAuth 管理員身分驗證、擁有者私訊核准與核准前禁止安裝
+- Render 80% 私訊警告、95% 頻道通知與自動暫停
+- 可直接由 GitHub Repo 使用 `render.yaml` 部署
+
+## 專案結構
+
+```text
+src/
+  lexer.ts                 Tokenizer
+  parser.ts                遞迴下降 parser 與 AST
+  evaluator.ts             骰式求值、完整 trace、資源限制
+  engine.ts                批次執行及 Discord 文字格式
+  discord/                 Gateway、REST、Slash Command 與事件處理
+  tables/                  骰表解析、匯入 session、持久化
+test/                      Node 內建測試
+```
+
+## Discord 準備
+
+1. 在 Discord Developer Portal 建立 Application 及 Bot。
+2. 在 Bot 頁面開啟 **Message Content Intent**。只有 `/table import` 建立有效 session 後，程式才會解析對應使用者在對應頻道的下一則訊息。
+3. 邀請 Bot 時授予下列能力：
+   - `bot`
+   - `applications.commands`
+   - Manage Channels（首次匯入時建立該伺服器的隱藏資料頻道）
+   - View Channels
+   - Send Messages
+   - Attach Files
+   - Read Message History
+4. 複製 `.env.example` 為 `.env`，填入：
+
+   ```dotenv
+   DISCORD_TOKEN=你的_Bot_Token
+   DISCORD_APPLICATION_ID=你的_Application_ID
+   DISCORD_CLIENT_SECRET=你的_OAuth2_Client_Secret
+   DISCORD_OWNER_USER_ID=你的_Discord_使用者_ID
+   PUBLIC_URL=https://你的服務.onrender.com
+   DISCORD_GUILD_ID=測試伺服器_ID
+   PORT=10000
+   BOT_DISPLAY_NAME=TRPG 骰子機器人
+   REGISTER_COMMANDS_ON_START=true
+   RENDER_API_KEY=你的_Render_API_Key
+   RENDER_SERVICE_ID=你的_Render_Service_ID
+   ```
+
+   `DISCORD_GUILD_ID` 建議在開發期設定，guild commands 幾乎立即更新。正式全域註冊時移除此變數。
+
+請勿提交 `.env`；它已列入 `.gitignore`。
+
+## 免費部署：GitHub + Render
+
+1. 把本專案提交到一個 GitHub Repo。GitHub 只保存程式碼，不保存任何伺服器或使用者資料。
+2. 在 Render 選擇 **New → Blueprint**，連接該 Repo。Render 會讀取根目錄的 `render.yaml`。
+3. 建立時填入兩個 Secret：
+   - `DISCORD_TOKEN`
+   - `DISCORD_APPLICATION_ID`
+   - `DISCORD_CLIENT_SECRET`
+   - `DISCORD_OWNER_USER_ID`
+   - `PUBLIC_URL`
+   - `RENDER_API_KEY`
+   - `RENDER_SERVICE_ID`
+4. 套用 Blueprint。`REGISTER_COMMANDS_ON_START=true` 會在每次冷啟動時同步 Slash Commands，不需要 Render Shell。
+5. 部署完成後，開啟 Render 提供的 `.onrender.com` 網址。頁面會顯示主機啟動中或 Discord Bot 已上線，並提供邀請按鈕。
+
+在 Discord Developer Portal 的 OAuth2 Redirects 加入 `PUBLIC_URL/oauth/callback`。申請人會先以 Discord 登入；網頁只列出其擁有管理權限的伺服器。機器人擁有者本人可完成首次安裝，其他人則必須等待擁有者在 Discord 私訊中按「同意」。
+
+若設定 Render API Key，機器人每 5 分鐘及執行指令前檢查自身服務的當月執行時間。約 600 小時（80%）時私訊擁有者，約 712.5 小時（95%）時通知最後使用頻道並呼叫 Render Suspend API。`.github/workflows/resume-render.yml` 會於每月 1 日嘗試重新啟動服務；需在 GitHub Actions Secrets 設定同名 `RENDER_API_KEY` 與 `RENDER_SERVICE_ID`。
+
+這個設定不使用付費保活。Render 免費 Web Service 閒置後會休眠；下次開啟喚醒頁即重新啟動。免費方案的時數、流量與冷啟動限制仍以 [Render 官方說明](https://render.com/docs/free) 為準。
+
+## 執行
+
+先註冊指令：
+
+```powershell
+node src/register-commands.ts
+```
+
+啟動 Bot：
+
+```powershell
+node src/main.ts
+```
+
+執行測試：
+
+```powershell
+node --test
+```
+
+## 使用範例
+
+```text
+/r expression:4d6kh3*5
+/r expression:4d6rr<=1 display:verbose
+/r expression:1d6!
+/r expression:10d6>=5
+/r expression:(4d6kh3+2)>=15
+/sr expression:1d20+5
+```
+
+匯入骰表：
+
+```text
+/table import name:狂野法表
+```
+
+接著由同一使用者在同一頻道貼上：
+
+```text
+@dice 1d100
+#1 效果 A
+#2-5 效果 B
+#6-100 效果 C
+```
+
+使用：
+
+```text
+/table roll name:狂野法表
+```
+
+## 資料保存與隱私
+
+- GitHub Repo 與 Render 檔案系統不保存任何伺服器骰表。
+- 某個 guild 首次成功匯入骰表時，Bot 會在該 guild 建立 `dice-bot-data` 隱藏文字頻道。
+- 頻道覆寫預設拒絕 `@everyone` 查看，只允許 Bot 讀寫；Discord 伺服器擁有者仍保有自己伺服器資料的最終控制權。
+- 骰表以 JSON 附件版本存在自己的 guild，其他 guild 無法查詢。
+- Bot 不持久化一般擲骰、暗骰結果、聊天內容或使用者操作紀錄。
+- 骰表資料不保存建立者 ID、更新者 ID、操作時間或匯入行號。
+- 成功寫入新版骰表後，Bot 會移除自己先前的舊版資料訊息，不保留操作版本歷史。
+- `/table import` 只有在管理員開啟 5 分鐘 session 後，才會讀取該使用者在同一 guild、同一頻道的訊息；成功或取消後立即停止等待。
+- 本機單元測試仍使用 `data/` JSON adapter，但正式入口 `src/main.ts` 不會使用它。
+
+## 安全說明
+
+- 骰式不使用 `eval` 或動態程式執行。
+- 正式擲骰使用 `node:crypto.randomInt`。
+- 使用者無法指定 seed。
+- Discord 訊息停用 allowed mentions；骰表中的 `@everyone`、`@here` 也會被中和。
+- `import`、`delete` 要求 Discord 的 Manage Guild 權限。
+- 骰表解析失敗時不寫入資料，匯入 session 仍保留到逾時，供使用者修正後重貼。
+- Render 日誌不輸出骰值、暗骰、匯入原文或 Discord 訊息內容。
