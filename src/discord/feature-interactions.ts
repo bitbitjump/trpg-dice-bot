@@ -74,6 +74,7 @@ export type CharacterSheet = {
   records: [CharacterCandidate[][], CharacterCandidate[][], CharacterCandidate[][]];
   chosen: [CharacterCandidate[] | undefined, CharacterCandidate[] | undefined, CharacterCandidate[] | undefined];
   choosing: boolean;
+  pendingRecordIndex?: number;
   done: boolean;
 };
 
@@ -401,17 +402,23 @@ export class FeatureInteractions {
     } else if (action === "roll") {
       sheet.records[sheet.step - 1].push(rollCharacterStep(sheet.step));
       sheet.choosing = false;
+      sheet.pendingRecordIndex = undefined;
     } else if (action === "confirm") {
       if (sheet.records[sheet.step - 1].length === 0) throw new Error("本步尚未擲骰");
       sheet.choosing = true;
-    } else if (action === "select" || action === "accept-default") {
+      sheet.pendingRecordIndex = sheet.records[sheet.step - 1].length - 1;
+    } else if (action === "select") {
       const records = sheet.records[sheet.step - 1];
-      const selected = action === "accept-default"
-        ? records.length - 1
-        : Number(interaction.data?.values?.[0]);
+      const selected = Number(interaction.data?.values?.[0]);
+      if (!Number.isSafeInteger(selected) || !records[selected]) throw new Error("選擇的擲骰紀錄無效");
+      sheet.pendingRecordIndex = selected;
+    } else if (action === "accept-selection") {
+      const records = sheet.records[sheet.step - 1];
+      const selected = sheet.pendingRecordIndex ?? records.length - 1;
       if (!Number.isSafeInteger(selected) || !records[selected]) throw new Error("選擇的擲骰紀錄無效");
       sheet.chosen[sheet.step - 1] = records[selected];
       sheet.choosing = false;
+      sheet.pendingRecordIndex = undefined;
       if (sheet.step === 3) sheet.done = true;
       else sheet.step = (sheet.step + 1) as 2 | 3;
     } else if (action === "back") {
@@ -427,6 +434,7 @@ export class FeatureInteractions {
         sheet.chosen[2] = undefined;
       }
       sheet.choosing = false;
+      sheet.pendingRecordIndex = undefined;
     }
     sheet.revision += 1;
     await updateDeferredComponentMessage(this.applicationId, interaction, renderCharacterSheet(sheet), characterComponents(sheet));
@@ -515,7 +523,10 @@ function renderCharacterSheet(sheet: CharacterSheet): string {
     });
     if (visibleOffset > 0) lines.push(`前 ${visibleOffset} 次仍保留，可從下拉選單選取；面板只展開最近 3 次。`);
   }
-  if (sheet.choosing) lines.push("可從下拉選單選擇其他紀錄；直接按「確定採用最後一次」會採用預設的最後一次。");
+  if (sheet.choosing) {
+    const selected = sheet.pendingRecordIndex ?? Math.max(0, records.length - 1);
+    lines.push(`目前選擇：第 ${selected + 1}/${records.length} 次。請使用下拉選單選擇紀錄，再按下方的「確定」；未改選時預設最後一次。`);
+  }
   return lines.join("\n");
 }
 
@@ -535,6 +546,7 @@ export function characterComponents(sheet: CharacterSheet): unknown[] {
   if (sheet.choosing) {
     const records = sheet.records[sheet.step - 1];
     const offset = Math.max(0, records.length - 25);
+    const selected = sheet.pendingRecordIndex ?? records.length - 1;
     return [
       { type: 1, components: [{
         type: 3,
@@ -544,14 +556,14 @@ export function characterComponents(sheet: CharacterSheet): unknown[] {
           label: `第 ${offset + index + 1}/${records.length} 次`,
           description: record.map((candidate) => candidate.value).join("｜").slice(0, 100),
           value: String(offset + index),
-          default: offset + index === records.length - 1,
+          default: offset + index === selected,
         })),
       }] },
       { type: 1, components: [{
         type: 2,
         style: 3,
-        label: "確定採用最後一次",
-        custom_id: id("accept-default"),
+        label: "確定",
+        custom_id: id("accept-selection"),
       }] },
     ];
   }

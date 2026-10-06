@@ -21,7 +21,7 @@ test("CoC 車卡三步標題標明五圍、三圍與幸運", () => {
   ]);
 });
 
-test("CoC 車卡下拉選單提供採用預設最後一次的確定按鈕", () => {
+test("CoC 車卡下拉選單下方提供獨立確定按鈕", () => {
   const candidate = { value: 8, breakdown: "8[3+3+2]" };
   const components = characterComponents({
     id: "sheet",
@@ -32,12 +32,14 @@ test("CoC 車卡下拉選單提供採用預設最後一次的確定按鈕", () =
     records: [[[candidate], [candidate]], [], []],
     chosen: [undefined, undefined, undefined],
     choosing: true,
+    pendingRecordIndex: 1,
     done: false,
   }) as any[];
 
   assert.equal(components[0].components[0].options[1].default, true);
-  assert.equal(components[1].components[0].label, "確定採用最後一次");
-  assert.match(components[1].components[0].custom_id, /:accept-default:3$/u);
+  assert.equal(components[1].components[0].type, 2);
+  assert.equal(components[1].components[0].label, "確定");
+  assert.match(components[1].components[0].custom_id, /:accept-selection:3$/u);
 });
 
 test("公開規則按鈕以 interaction followup 立即公開並停用", async () => {
