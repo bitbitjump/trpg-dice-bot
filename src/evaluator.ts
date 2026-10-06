@@ -84,10 +84,11 @@ function evaluateNode(node: AstNode, context: EvaluationContext): InternalResult
           break;
       }
       if (!Number.isFinite(value)) throw new DiceEvaluationError("運算結果超出可處理範圍");
+      const renderedOperator = node.operator === "*" ? "\\*" : node.operator;
       return {
         value,
         kind: "number",
-        render: `${left.render}${node.operator}${right.render}`,
+        render: `${left.render}${renderedOperator}${right.render}`,
         verbose: [...left.verbose, ...right.verbose],
       };
     }

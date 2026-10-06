@@ -10,7 +10,15 @@ test("kh 顯示被捨棄的骰值並完成算術", () => {
     new SequenceRandomSource([6, 4, 2, 1]),
   );
   assert.equal(result.results[0]!.value, 60);
-  assert.equal(result.text, "12[6+4+2+~~1~~]*5 = 60");
+  assert.equal(result.text, "12[6+4+2+~~1~~]\\*5 = 60");
+});
+
+test("乘號在 Discord 輸出中不會觸發 Markdown 斜體", () => {
+  const result = rollExpression(
+    { expression: "4d6kh3*5", times: 2 },
+    new SequenceRandomSource([6, 4, 2, 1, 5, 4, 3, 2]),
+  );
+  assert.equal(result.text, "1# 12[6+4+2+~~1~~]\\*5 = 60\n2# 12[5+4+3+~~2~~]\\*5 = 60");
 });
 
 test("骰池比較計算逐骰成功數", () => {
