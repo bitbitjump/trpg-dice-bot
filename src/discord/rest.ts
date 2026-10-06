@@ -100,16 +100,27 @@ export async function leaveGuild(token: string, guildId: string): Promise<void> 
   await discordRequest(`/users/@me/guilds/${guildId}`, { token, method: "DELETE" });
 }
 
-export async function updateComponentMessage(
+export async function deferComponentUpdate(
   interaction: { id: string; token: string },
-  content: string,
-  components: unknown[],
 ): Promise<void> {
   await discordRequest(`/interactions/${interaction.id}/${interaction.token}/callback`, {
     method: "POST",
+    body: { type: 6 },
+  });
+}
+
+export async function updateDeferredComponentMessage(
+  applicationId: string,
+  interaction: { token: string },
+  content: string,
+  components: unknown[],
+): Promise<void> {
+  await discordRequest(`/webhooks/${applicationId}/${interaction.token}/messages/@original`, {
+    method: "PATCH",
     body: {
-      type: 7,
-      data: { content, components, allowed_mentions: { parse: [] } },
+      content,
+      components,
+      allowed_mentions: { parse: [] },
     },
   });
 }

@@ -1,12 +1,13 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   createDm,
+  deferComponentUpdate,
   discordRequest,
   getDiscordMessage,
   leaveGuild,
   listDiscordMessages,
   sendDiscordMessage,
-  updateComponentMessage,
+  updateDeferredComponentMessage,
 } from "./discord/rest.ts";
 
 const MANAGE_GUILD = 0x20n;
@@ -266,6 +267,7 @@ export class ApprovalManager {
       });
       return true;
     }
+    await deferComponentUpdate(interaction);
     const status: ApprovalStatus = parsed.action === "approve" ? "approved" : "denied";
     if (status === "approved") {
       this.approvedGuilds.add(parsed.guildId);
@@ -275,11 +277,23 @@ export class ApprovalManager {
     const updated = message.content
       .replace("狀態：等待你的決定", status === "approved" ? "狀態：✅ 已同意" : "狀態：❌ 已拒絕")
       .replace(RECORD_PATTERN, `BOT_APPROVAL:v1:${status}:${parsed.userId}:${parsed.guildId}`);
-    await updateComponentMessage(interaction, updated, [{
+    await updateDeferredComponentMessage(this.applicationId, interaction, updated, [{
       type: 1,
       components: [
-        { type: 2, style: 3, label: "同意", custom_id: customId, disabled: true },
-        { type: 2, style: 4, label: "不同意", custom_id: customId, disabled: true },
+        {
+          type: 2,
+          style: 3,
+          label: "同意",
+          custom_id: this.buttonId("approve", parsed.userId, parsed.guildId),
+          disabled: true,
+        },
+        {
+          type: 2,
+          style: 4,
+          label: "不同意",
+          custom_id: this.buttonId("deny", parsed.userId, parsed.guildId),
+          disabled: true,
+        },
       ],
     }]);
     return true;
