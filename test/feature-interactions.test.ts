@@ -42,6 +42,23 @@ test("CoC 車卡下拉選單下方提供獨立確定按鈕", () => {
   assert.match(components[1].components[0].custom_id, /:accept-selection:3$/u);
 });
 
+test("CoC 車卡已有骰值時先顯示重骰、再顯示確定", () => {
+  const candidate = { value: 8, breakdown: "8[3+3+2]" };
+  const components = characterComponents({
+    id: "sheet",
+    userId: "user",
+    mode: "sequential",
+    step: 1,
+    revision: 1,
+    records: [[[candidate]], [], []],
+    chosen: [undefined, undefined, undefined],
+    choosing: false,
+    done: false,
+  }) as any[];
+
+  assert.deepEqual(components[0].components.map((button: any) => button.label), ["重骰", "確定"]);
+});
+
 test("公開規則按鈕以 interaction followup 立即公開並停用", async () => {
   const originalFetch = globalThis.fetch;
   const requests: Array<{ url: string; method: string; body?: any }> = [];

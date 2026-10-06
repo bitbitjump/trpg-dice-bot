@@ -569,7 +569,7 @@ export function characterComponents(sheet: CharacterSheet): unknown[] {
   }
   const hasRoll = sheet.records[sheet.step - 1].length > 0;
   const buttons: unknown[] = hasRoll
-    ? [{ type: 2, style: 3, label: "確定", custom_id: id("confirm") }, { type: 2, style: 1, label: "重骰", custom_id: id("roll") }]
+    ? [{ type: 2, style: 1, label: "重骰", custom_id: id("roll") }, { type: 2, style: 3, label: "確定", custom_id: id("confirm") }]
     : [{ type: 2, style: 1, label: sheet.step === 1 ? "7 3D6" : sheet.step === 2 ? "4 2D6+6" : "2 3D6", custom_id: id("roll") }];
   if (sheet.step > 1) buttons.push({ type: 2, style: 2, label: "回上一步", custom_id: id("back") });
   return [{ type: 1, components: buttons }];
