@@ -1,0 +1,47 @@
+export const BOT_HELP_HOME = [
+  "**【骰塔｜TRPG 機器人】**",
+  "寫給自己和朋友使用的 TRPG 骰子與團務工具。",
+  "",
+  "**目前收錄的 TRPG 系統**",
+  "- Call of Cthulhu 7版（CoC 7版）：使用 `/cc`；理智檢定使用 `/sc`。",
+  "",
+  "使用 `/help robot` 查看全域指令。",
+  "使用 `/cc help robot` 查看 CoC 指令。",
+  "使用 `/cc help term:<詞條>` 查詢 CoC 規則。",
+].join("\n");
+
+export const BOT_HELP_ROBOT = [
+  "**【骰塔｜全域指令】**",
+  "- `/r`：公開擲骰。",
+  "- `/sr`：只讓自己看見的暗骰。",
+  "- `/table`：匯入、查看、使用及刪除伺服器自訂骰表。",
+  "- `/trpg`：開始／結束團務及管理 recap 筆記。",
+  "- `/save`：備份指定頻道的 Bot 管理資料。",
+  "- `/thread`：建立或合併團務分流。",
+  "- `/privacy`：查看資料保存與隱私說明。",
+  "- `/help`：查看機器人與已收錄系統。",
+  "",
+  "**系統入口**",
+  "- CoC 7版：`/cc`；理智檢定：`/sc`。",
+  "- 使用 `/cc help robot` 查看 CoC 專用指令。",
+].join("\n");
+
+export const COC_HELP_ROBOT = [
+  "**【CoC 7版｜可用指令】**",
+  "- `/cc help term:<詞條>`：查詢規則、別名或分類。",
+  "- `/cc check`：一般百分骰檢定。",
+  "- `/sc`：理智檢定與 SAN 損失。",
+  "- `/cc create`：調查員基本屬性擲骰。",
+  "- `/cc status`：查看調查員目前狀態。",
+  "- `/cc hp`、`/cc mp`、`/cc luck`：管理資源。",
+  "- `/cc item`：新增或覆寫自己的持有物。",
+  "- `/cc growth`：技能成長檢定。",
+  "- `/cc opposed`：一般對抗檢定。",
+  "- `/cc buff`、`/cc hbuff`：建立公開／KP 秘密持續效果。",
+  "- `/cc time`：推進遊戲內相對時間。",
+  "- `/cc combat`：開始、查看、推進或結束戰鬥。",
+  "- `/cc chase`：建立或查看追逐面板。",
+  "- `/cc npc`：建立場景用臨時 NPC。",
+  "",
+  "輸入 `/cc help term:<詞條>` 可查詢已收錄的 CoC 規則。",
+].join("\n");

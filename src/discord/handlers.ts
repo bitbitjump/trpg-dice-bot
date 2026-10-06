@@ -17,6 +17,7 @@ import {
 import type { ApprovalManager } from "../approval-manager.ts";
 import type { UsageMonitor } from "../usage-monitor.ts";
 import { FeatureInteractions, type FeatureInteraction } from "./feature-interactions.ts";
+import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT } from "./help-pages.ts";
 
 type CommandOption = { name: string; type: number; value?: string | number | boolean; options?: CommandOption[] };
 type Interaction = FeatureInteraction & {
@@ -143,6 +144,10 @@ export class DiscordHandlers {
           `**${result.level}**`,
           `一般：${result.regular}｜困難：${result.hard}｜極難：${result.extreme}`,
         ].join("\n"), false);
+        return;
+      }
+      case "help": {
+        await this.handleCocHelp(interaction, requiredNested<string>(sub, "term"));
         return;
       }
       case "status": {
@@ -308,10 +313,26 @@ export class DiscordHandlers {
   }
 
   private async handleHelp(interaction: Interaction): Promise<void> {
-    if (option<string>(interaction, "system") !== "coc") throw new Error("目前只載入 CoC 7版詞條");
-    const result = this.help.search(option<string>(interaction, "term"));
+    const topic = option<string>(interaction, "topic")?.trim().toLocaleLowerCase();
+    if (!topic) {
+      await this.reply(interaction, BOT_HELP_HOME, true);
+      return;
+    }
+    if (topic === "robot") {
+      await this.reply(interaction, BOT_HELP_ROBOT, true);
+      return;
+    }
+    throw new Error("不支援這個 Help 主題");
+  }
+
+  private async handleCocHelp(interaction: Interaction, term: string): Promise<void> {
+    if (term.trim().toLocaleLowerCase() === "robot") {
+      await this.reply(interaction, COC_HELP_ROBOT, true);
+      return;
+    }
+    const result = this.help.search(term);
     if (result.type === "home") {
-      await this.reply(interaction, `**CoC 7版規則查詢**\n主要分類：${result.categories.join("、")}\n請使用 \`/help coc <詞條或分類>\` 繼續縮小範圍。`, true);
+      await this.reply(interaction, `**CoC 7版規則查詢**\n主要分類：${result.categories.join("、")}\n請使用 \`/cc help term:<詞條或分類>\` 繼續縮小範圍。`, true);
       return;
     }
     if (result.type === "category") {

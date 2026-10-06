@@ -9,6 +9,7 @@ import {
   replyInteractionData,
   sendChannelMessage,
   sendDiscordMessage,
+  sendInteractionFollowup,
   showInteractionModal,
   updateDeferredComponentMessage,
 } from "./rest.ts";
@@ -57,6 +58,12 @@ export type CharacterCandidate = {
   value: number;
   breakdown: string;
 };
+
+export const CHARACTER_STEP_LABELS = [
+  "第一步｜五圍｜7 × 3D6",
+  "第二步｜三圍｜4 × (2D6+6)",
+  "第三步｜幸運｜2 × 3D6",
+] as const;
 
 type CharacterSheet = {
   id: string;
@@ -231,7 +238,7 @@ export class FeatureInteractions {
       if (!entry) throw new Error("規則詞條已不存在");
       await deferComponentUpdate(interaction);
       for (const chunk of splitDiscordMessage(formatPublicHelpEntry(entry))) {
-        await sendChannelMessage(this.token, action.channelId, chunk);
+        await sendInteractionFollowup(this.applicationId, interaction.token, chunk);
       }
       action.published = true;
       await updateDeferredComponentMessage(this.applicationId, interaction, interaction.message?.content ?? formatPublicHelpEntry(entry), [{
@@ -468,9 +475,12 @@ function rollCharacterStep(step: 1 | 2 | 3): CharacterCandidate[] {
     if (typeof result.value !== "number") throw new Error("車卡骰式未產生數字");
     const equalsAt = result.compact.lastIndexOf(" = ");
     const rolled = equalsAt >= 0 ? result.compact.slice(0, equalsAt) : result.compact;
+    const diceBody = /^-?\d+\[(.*)\](?:\+6)?$/u.exec(rolled)?.[1];
     return {
       value: result.value,
-      breakdown: step === 2 ? `(${rolled})` : rolled,
+      breakdown: diceBody === undefined
+        ? rolled
+        : `${result.value}[${diceBody}${step === 2 ? "+6" : ""}]`,
     };
   });
 }
@@ -478,10 +488,9 @@ function rollCharacterStep(step: 1 | 2 | 3): CharacterCandidate[] {
 function renderCharacterSheet(sheet: CharacterSheet): string {
   if (!sheet.mode) return "**【CoC 7版｜調查員基本屬性】**\n請選擇擲骰模式。";
   if (sheet.done) {
-    const labels = ["第一步｜7 × 3D6", "第二步｜4 × (2D6+6)", "第三步｜2 × 3D6"];
     const lines = ["**【CoC 7版｜最終候選骰組】**"];
     sheet.chosen.forEach((chosen, index) => {
-      lines.push("", `**【${labels[index]}】**`);
+      lines.push("", `**【${CHARACTER_STEP_LABELS[index]}】**`);
       const recordIndex = sheet.records[index].findIndex((record) => record === chosen);
       if (sheet.mode === "sequential" && recordIndex >= 0) lines.push(`採用第 ${recordIndex + 1}/${sheet.records[index].length} 次擲骰`);
       if (chosen) lines.push(...formatCharacterCandidateValues(chosen));
@@ -490,8 +499,7 @@ function renderCharacterSheet(sheet: CharacterSheet): string {
     lines.push("", "請自行從三步候選值中依規格取 5／3／1 個填入角色卡；骰塔不替你分配屬性。");
     return lines.join("\n");
   }
-  const labels = ["7 × 3D6", "4 × (2D6+6)", "2 × 3D6"];
-  const lines = [`**【CoC 車卡｜第 ${sheet.step} 步：${labels[sheet.step - 1]}】**`];
+  const lines = [`**【${CHARACTER_STEP_LABELS[sheet.step - 1]}】**`];
   sheet.chosen.forEach((chosen, index) => {
     if (chosen) lines.push(`第 ${index + 1} 步已採用：`, ...formatCharacterCandidateValues(chosen));
   });

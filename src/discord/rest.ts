@@ -74,6 +74,18 @@ export async function replyInteractionData(
   });
 }
 
+export async function sendInteractionFollowup(
+  applicationId: string,
+  interactionToken: string,
+  content: string,
+  ephemeral = false,
+): Promise<void> {
+  await discordRequest(`/webhooks/${applicationId}/${interactionToken}`, {
+    method: "POST",
+    body: messageData(content, ephemeral),
+  });
+}
+
 export async function showInteractionModal(
   interaction: { id: string; token: string },
   customId: string,

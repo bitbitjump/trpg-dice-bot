@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { COMMANDS } from "../src/discord/commands.ts";
+import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT } from "../src/discord/help-pages.ts";
 
 test("新版 Slash Commands 結構符合 Discord 的選項數與 required 排序", () => {
   assert.deepEqual(COMMANDS.map((command) => command.name), ["r", "sr", "cc", "sc", "help", "trpg", "save", "thread", "table", "privacy"]);
@@ -13,6 +14,21 @@ test("擲骰次數在 Discord 指令介面不再設 20 次上限", () => {
     const times = command.options?.find((item: any) => item.name === "times") as any;
     assert.equal(times.max_value, undefined);
   }
+});
+
+test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
+  const help = COMMANDS.find((command) => command.name === "help")! as any;
+  assert.equal(help.options[0].name, "topic");
+  assert.equal(help.options[0].required, false);
+
+  const cc = COMMANDS.find((command) => command.name === "cc")! as any;
+  const ccHelp = cc.options.find((item: any) => item.name === "help");
+  assert.equal(ccHelp.options[0].name, "term");
+  assert.equal(ccHelp.options[0].required, true);
+
+  assert.match(BOT_HELP_HOME, /目前收錄的 TRPG 系統/u);
+  assert.match(BOT_HELP_ROBOT, /全域指令/u);
+  assert.match(COC_HELP_ROBOT, /\/cc help/u);
 });
 
 function validateOptions(path: string, options: any[]): void {

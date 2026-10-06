@@ -25,6 +25,11 @@ export const COMMANDS = [
           { type: STRING, name: "name", description: "檢定名稱", required: true, max_length: 100 },
         ],
       },
+      {
+        type: SUBCOMMAND, name: "help", description: "查詢 CoC 規則或指令說明", options: [
+          { type: STRING, name: "term", description: "規則詞條、別名、分類；輸入 robot 查看指令", required: true, max_length: 100 },
+        ],
+      },
       { type: SUBCOMMAND, name: "status", description: "查看目前團務的調查員狀態", options: [playerOption] },
       {
         type: SUBCOMMAND, name: "hp", description: "HP 傷害或恢復", options: [
@@ -94,9 +99,8 @@ export const COMMANDS = [
     ],
   },
   {
-    name: "help", description: "查詢 TRPG 規則詞條", options: [
-      { type: STRING, name: "system", description: "規則系統", required: true, choices: [{ name: "Call of Cthulhu 7版", value: "coc" }] },
-      { type: STRING, name: "term", description: "詞條、別名或分類", required: false, max_length: 100 },
+    name: "help", description: "查看骰塔功能與已收錄的 TRPG 系統", options: [
+      { type: STRING, name: "topic", description: "輸入 robot 查看全域指令", required: false, choices: [{ name: "機器人全域指令", value: "robot" }] },
     ],
   },
   {
