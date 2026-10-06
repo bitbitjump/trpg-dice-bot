@@ -507,9 +507,12 @@ export function renderCharacterSheet(sheet: CharacterSheet): string {
     const lines = ["**【CoC 7版｜最終候選骰組】**"];
     sheet.chosen.forEach((chosen, index) => {
       lines.push("", `**【${CHARACTER_STEP_LABELS[index]}】**`);
-      lines.push(chosen
-        ? `結果：${chosen.map((candidate) => `${candidate.value}→${candidate.value * 5}`).join("｜")}`
-        : "結果：—");
+      if (!chosen) lines.push("結果：—");
+      else if (sheet.display === "compact") {
+        lines.push(`結果：${chosen.map((candidate) => `${candidate.value}→${candidate.value * 5}`).join("｜")}`);
+      } else {
+        lines.push(...formatCharacterCandidateValues(chosen, "verbose"));
+      }
     });
     lines.push("", "請自行從三步候選值中依規格取 5／3／1 個填入角色卡；骰塔不替你分配屬性。");
     return lines.join("\n");

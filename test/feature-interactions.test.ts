@@ -111,12 +111,12 @@ test("CoC 車卡精簡 display 同行顯示但仍公開每顆骰值", () => {
   ], "compact"), ["1# 10[1+3+6]\\*5 = 50｜2# 11[1+4+6]\\*5 = 55"]);
 });
 
-test("CoC 車卡最終結果固定使用三步單行摘要", () => {
+test("CoC 車卡最終精簡結果使用三步單行摘要", () => {
   const values = (...items: number[]) => items.map((value) => ({ value, breakdown: `${value}[骰值]` }));
   const output = renderCharacterSheet({
     id: "sheet",
     userId: "user",
-    display: "verbose",
+    display: "compact",
     mode: "sequential",
     step: 3,
     revision: 1,
@@ -141,6 +141,41 @@ test("CoC 車卡最終結果固定使用三步單行摘要", () => {
     "",
     "**【第三步｜幸運｜2 × 3D6】**",
     "結果：11→55｜7→35",
+    "",
+    "請自行從三步候選值中依規格取 5／3／1 個填入角色卡；骰塔不替你分配屬性。",
+  ].join("\n"));
+});
+
+test("CoC 車卡最終完整結果逐行顯示每顆骰值", () => {
+  const output = renderCharacterSheet({
+    id: "sheet",
+    userId: "user",
+    display: "verbose",
+    mode: "once",
+    step: 3,
+    revision: 1,
+    records: [[], [], []],
+    chosen: [
+      [{ value: 13, breakdown: "13[4+4+5]" }, { value: 8, breakdown: "8[4+3+1]" }],
+      [{ value: 14, breakdown: "14[6+2+6]" }],
+      [{ value: 7, breakdown: "7[2+2+3]" }],
+    ],
+    choosing: false,
+    done: true,
+  });
+
+  assert.equal(output, [
+    "**【CoC 7版｜最終候選骰組】**",
+    "",
+    "**【第一步｜五圍｜7 × 3D6】**",
+    "1# 13[4+4+5]\\*5 = 65",
+    "2# 8[4+3+1]\\*5 = 40",
+    "",
+    "**【第二步｜三圍｜4 × (2D6+6)】**",
+    "1# 14[6+2+6]\\*5 = 70",
+    "",
+    "**【第三步｜幸運｜2 × 3D6】**",
+    "1# 7[2+2+3]\\*5 = 35",
     "",
     "請自行從三步候選值中依規格取 5／3／1 個填入角色卡；骰塔不替你分配屬性。",
   ].join("\n"));
