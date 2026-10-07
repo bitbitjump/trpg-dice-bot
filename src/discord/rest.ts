@@ -3,10 +3,18 @@ export const DISCORD_USER_AGENT = "DiscordBot (https://github.com/bitbitjump/trp
 
 export async function discordRequest<T>(
   path: string,
-  options: { token?: string; method?: string; body?: unknown; attempts?: number; retryDelayMs?: number } = {},
+  options: {
+    token?: string;
+    method?: string;
+    body?: unknown;
+    attempts?: number;
+    retryDelayMs?: number;
+    timeoutMs?: number;
+  } = {},
 ): Promise<T> {
   const attempts = Math.max(1, options.attempts ?? 3);
   const retryDelayMs = Math.max(0, options.retryDelayMs ?? 500);
+  const timeoutMs = Math.max(1, options.timeoutMs ?? 10_000);
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     let response: Response;
     try {
@@ -18,6 +26,7 @@ export async function discordRequest<T>(
           ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       if (attempt + 1 >= attempts) throw error;

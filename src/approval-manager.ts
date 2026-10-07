@@ -415,6 +415,7 @@ async function discordOAuthJson<T>(path: string, init: RequestInit): Promise<T> 
       response = await fetch(`https://discord.com/api/v10${path}`, {
         ...init,
         headers,
+        signal: init.signal ?? AbortSignal.timeout(10_000),
       });
     } catch (error) {
       if (attempt === 2) throw new Error("暫時無法連線 Discord，請稍候 1–2 分鐘後從首頁重新登入", { cause: error });
