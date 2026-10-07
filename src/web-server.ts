@@ -272,11 +272,11 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
   <title>${title}｜TRPG Discord 機器人</title>
   <style>
     :root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;background:#17181c;color:#f5f5f5}
-    main{width:min(36rem,100%);padding:2rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}
-    h1{margin:0 0 1rem;font-size:1.6rem}#state{padding:1rem;border-radius:.7rem;background:#30333c}.ready{color:#78e08f}.waiting{color:#ffd36a}
-    small,.help{color:#b8bbc6;line-height:1.7}.help{margin-top:1.25rem;padding-top:1rem;border-top:1px solid #3a3d46}
-    code{color:#fff;background:#30333c;padding:.15rem .35rem;border-radius:.3rem}.invite{display:block;margin-top:1rem;padding:.85rem 1rem;border-radius:.65rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-weight:700}.invite.secondary{background:#3a3d46}.invite:hover{filter:brightness(1.12)}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:.65rem;background:#17181c;color:#f5f5f5}
+    main{width:min(40rem,100%);padding:1.15rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}
+    h1{margin:0 0 .5rem;font-size:1.5rem}p{margin:.55rem 0;line-height:1.45}#state{padding:.65rem .75rem;border-radius:.6rem;background:#30333c}.ready{color:#78e08f}.waiting{color:#ffd36a}
+    small{display:block;color:#b8bbc6;line-height:1.45}.home-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem;margin-top:.8rem;padding-top:.8rem;border-top:1px solid #3a3d46}
+    .invite{display:grid;place-items:center;min-height:2.8rem;padding:.55rem .4rem;border-radius:.55rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-size:.9rem;font-weight:700}.invite.secondary{background:#3a3d46}.invite:hover{filter:brightness(1.12)}
   </style>
 </head>
 <body>
@@ -285,12 +285,11 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
     <p>寫給自己和朋朋玩的 TRPG 機器人，非友人還請不要打擾我，因為我沒錢。</p>
     <p id="state" class="waiting">主機醒了，正在登入 Discord……</p>
     <small>看到「已上線」後就能回到 Discord 使用指令。免費主機閒置後會再次休眠；下次開啟這個網址即可喚醒。</small>
-    <p class="help"><strong>骰子與團務工具</strong><br>
-      使用 <code>/r</code> 公開擲骰、<code>/sr</code> 暗骰，或用 <code>/table</code> 管理自訂骰表。每個伺服器的骰表只保存在該伺服器自己的隱藏資料頻道。
-      <a class="invite secondary" href="/commands">查看所有機器人指令</a>
-      <a class="invite" href="${inviteUrl}">申請加入我的伺服器</a>
-      ${approvalEnabled ? '<a class="invite secondary" href="/oauth/start?mode=manage">使用 Discord 登入並管理伺服器骰表</a>' : ""}
-    </p>
+    <div class="home-actions">
+      <a class="invite secondary" href="/commands">指令說明</a>
+      <a class="invite" href="${inviteUrl}">申請加入</a>
+      ${approvalEnabled ? '<a class="invite secondary" href="/oauth/start?mode=manage">管理骰表</a>' : ""}
+    </div>
   </main>
   <script>
     const state = document.querySelector('#state');
@@ -450,8 +449,6 @@ function renderCommandsPage(displayName: string): string {
       ["/r", "公開擲骰；支援多次擲骰、精簡／完整顯示與註解"],
       ["/sr", "暗骰；只有使用者本人看得到結果"],
       ["/privacy", "查看資料保存與隱私說明"],
-    ]],
-    ["自訂骰表", [
       ["/table import", "從下一則多行訊息匯入或明確覆寫骰表"],
       ["/table roll", "擲指定的伺服器骰表"],
       ["/table list", "列出目前伺服器的骰表"],
@@ -479,25 +476,8 @@ function renderCommandsPage(displayName: string): string {
       ["/cc combat・chase・npc", "戰鬥、追逐與臨時 NPC 面板"],
     ]],
   ] as const;
-  const choices = groups.map(([title], index) => `<option value="${index}">${escapeHtml(title)}</option>`).join("");
-  const firstCommands = groups[0][1].map(([command], index) => `<option value="${index}">${escapeHtml(command)}</option>`).join("");
-  const catalog = JSON.stringify(groups).replace(/</gu, "\\u003c");
-  return page(displayName, `<h1>骰塔指令說明</h1><p class="help">Discord 的選項名稱與必填欄位會在輸入指令時自動顯示。請從下拉式選單選擇要查看的分類。</p>
-    <label class="select-label" for="command-category">指令分類</label>
-    <select id="command-category">${choices}</select>
-    <label class="select-label" for="command-name-select">指令</label>
-    <select id="command-name-select">${firstCommands}</select>
-    <section class="command-detail"><code id="selected-command">${escapeHtml(groups[0][1][0][0])}</code><p id="selected-description">${escapeHtml(groups[0][1][0][1])}</p></section>
-    <script>
-      const catalog=${catalog};
-      const category=document.querySelector('#command-category');
-      const command=document.querySelector('#command-name-select');
-      const selectedCommand=document.querySelector('#selected-command');
-      const selectedDescription=document.querySelector('#selected-description');
-      function showCommand(){const item=catalog[Number(category.value)][1][Number(command.value)];selectedCommand.textContent=item[0];selectedDescription.textContent=item[1]}
-      function showCategory(){command.replaceChildren(...catalog[Number(category.value)][1].map((item,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=item[0];return option}));showCommand()}
-      category.addEventListener('change',showCategory);command.addEventListener('change',showCommand);
-    </script>`);
+  const content = groups.map(([title, commands]) => `<details class="command-group"><summary>${escapeHtml(title)}</summary><div class="command-list">${commands.map(([command, description]) => `<div class="command"><code>${escapeHtml(command)}</code><span>${escapeHtml(description)}</span></div>`).join("")}</div></details>`).join("");
+  return page(displayName, `<h1>骰塔指令說明</h1><p class="help">點選分類即可展開或收合指令。</p>${content}`);
 }
 
 function renderNotice(title: string, message: string): string {
@@ -513,7 +493,7 @@ function page(title: string, content: string): string {
 }
 
 function sharedCss(): string {
-  return `:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:.65rem;background:#17181c;color:#f5f5f5}main{width:min(52rem,100%);padding:1.35rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}nav{display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:1rem;padding-bottom:.75rem;border-bottom:1px solid #3a3d46}nav a{color:#d7dcff;text-decoration:none;padding:.42rem .6rem;border-radius:.45rem;background:#30333c}h1{margin:0 0 .7rem;font-size:1.5rem}h2{font-size:1.15rem;margin:.2rem 0}#state{padding:.75rem;border-radius:.7rem;background:#30333c}.ready,.success{color:#78e08f}.waiting{color:#ffd36a}.denied,.error{color:#ff8b88}.error{padding:.7rem;border:1px solid #8d3c43;border-radius:.6rem;background:#3a252a}small,.help{color:#b8bbc6;line-height:1.5}.help{margin:.75rem 0;padding-top:.7rem;border-top:1px solid #3a3d46}code{color:#fff;background:#30333c;padding:.15rem .35rem;border-radius:.3rem}.invite,.button{display:block;width:100%;border:0;margin-top:.7rem;padding:.7rem .85rem;border-radius:.65rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-weight:700;cursor:pointer}.secondary{background:#3a3d46}.danger{background:#b23b48}.invite:hover,.button:hover{filter:brightness(1.12)}.cards{display:grid;gap:.6rem;margin-top:.75rem}.card,.table-card,.command-detail{display:block;padding:.8rem;border:1px solid #3a3d46;border-radius:.7rem;background:#2b2e35;color:#fff;text-decoration:none}.card small{display:block;margin-top:.25rem}.table-card,.command-detail{margin-top:.75rem}.command-detail p{margin:.65rem 0 0;line-height:1.5;color:#d4d6dc}.table-card ol{padding-left:1.6rem;line-height:1.55}.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}.actions form{margin:0}.actions .button{margin-top:.7rem}.back{color:#aeb8ff;text-decoration:none}.editor-form label,.select-label{display:block;margin-top:.7rem;font-weight:700}.editor-form input,.editor-form textarea,#command-category,#command-name-select{display:block;width:100%;margin-top:.35rem;padding:.68rem;border:1px solid #4a4d58;border-radius:.55rem;background:#191a1f;color:#fff;font:inherit}.editor-form textarea{min-height:24rem;resize:vertical;font-family:ui-monospace,"Cascadia Code",monospace;line-height:1.5}@media(max-width:40rem){main{padding:1rem}nav{font-size:.92rem}.actions{grid-template-columns:1fr}}`;
+  return `:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:.65rem;background:#17181c;color:#f5f5f5}main{width:min(52rem,100%);padding:1.35rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}nav{display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:1rem;padding-bottom:.75rem;border-bottom:1px solid #3a3d46}nav a{color:#d7dcff;text-decoration:none;padding:.42rem .6rem;border-radius:.45rem;background:#30333c}h1{margin:0 0 .7rem;font-size:1.5rem}h2{font-size:1.15rem;margin:.2rem 0}#state{padding:.75rem;border-radius:.7rem;background:#30333c}.ready,.success{color:#78e08f}.waiting{color:#ffd36a}.denied,.error{color:#ff8b88}.error{padding:.7rem;border:1px solid #8d3c43;border-radius:.6rem;background:#3a252a}small,.help{color:#b8bbc6;line-height:1.5}.help{margin:.75rem 0;padding-top:.7rem;border-top:1px solid #3a3d46}code{color:#fff;background:#30333c;padding:.15rem .35rem;border-radius:.3rem}.invite,.button{display:block;width:100%;border:0;margin-top:.7rem;padding:.7rem .85rem;border-radius:.65rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-weight:700;cursor:pointer}.secondary{background:#3a3d46}.danger{background:#b23b48}.invite:hover,.button:hover{filter:brightness(1.12)}.cards{display:grid;gap:.6rem;margin-top:.75rem}.card,.table-card{display:block;padding:.8rem;border:1px solid #3a3d46;border-radius:.7rem;background:#2b2e35;color:#fff;text-decoration:none}.card small{display:block;margin-top:.25rem}.table-card{margin-top:.75rem}.table-card ol{padding-left:1.6rem;line-height:1.55}.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}.actions form{margin:0}.actions .button{margin-top:.7rem}.back{color:#aeb8ff;text-decoration:none}.editor-form label{display:block;margin-top:.7rem;font-weight:700}.editor-form input,.editor-form textarea{display:block;width:100%;margin-top:.35rem;padding:.68rem;border:1px solid #4a4d58;border-radius:.55rem;background:#191a1f;color:#fff;font:inherit}.editor-form textarea{min-height:24rem;resize:vertical;font-family:ui-monospace,"Cascadia Code",monospace;line-height:1.5}.command-group{margin-top:.6rem;border:1px solid #3a3d46;border-radius:.65rem;background:#2b2e35;overflow:hidden}.command-group summary{padding:.75rem .85rem;background:#343741;font-weight:700;cursor:pointer;list-style-position:inside}.command-list{padding:0 .8rem .3rem}.command{display:grid;grid-template-columns:minmax(10rem,15rem) 1fr;gap:1rem;padding:.65rem 0;border-top:1px solid #3a3d46}.command span{color:#d4d6dc;line-height:1.45}@media(max-width:40rem){main{padding:1rem}nav{font-size:.92rem}.actions{grid-template-columns:1fr}.command{grid-template-columns:1fr;gap:.3rem}}`;
 }
 
 async function readBody(request: IncomingMessage, maxBytes = 16_384): Promise<string> {

@@ -89,10 +89,10 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   const commandsHtml = await commands.text();
   assert.match(commandsHtml, /\/cc create/u);
   assert.match(commandsHtml, /https:\/\/dice-tower-bitbitjump\.onrender\.com\//u);
-  assert.match(commandsHtml, /<select id="command-category">/u);
-  assert.match(commandsHtml, /<option value="3">Call of Cthulhu 7版<\/option>/u);
-  assert.match(commandsHtml, /<select id="command-name-select">/u);
-  assert.match(commandsHtml, /class="command-detail"/u);
+  assert.match(commandsHtml, /<details class="command-group"><summary>基本功能<\/summary>/u);
+  assert.match(commandsHtml, /<details class="command-group"><summary>跨系統團務<\/summary>/u);
+  assert.match(commandsHtml, /<details class="command-group"><summary>Call of Cthulhu 7版<\/summary>/u);
+  assert.doesNotMatch(commandsHtml, /command-category/u);
 
   const guild = await fetch(`${baseUrl}/manage/guild?guild=100`, { headers });
   const guildHtml = await guild.text();
