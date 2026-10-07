@@ -31,7 +31,7 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   assert.equal(healthBody.user, "Dice#0001");
 });
 
-test("管理 OAuth 回呼使用 Lax Cookie，允許手機跨站轉址後進入管理頁", async (context) => {
+test("管理 OAuth 回呼使用 Lax Cookie 與短效代碼，手機不收 Cookie 仍可進入管理頁", async (context) => {
   const approvals = {
     oauthStartUrl: () => "https://discord.test/oauth?state=signed-state",
     exchangeOAuth: async () => ({
@@ -40,6 +40,7 @@ test("管理 OAuth 回呼使用 Lax Cookie，允許手機跨站轉址後進入�
       guilds: [],
     }),
     createManagementSession: () => "signed-session",
+    readManagementSession: () => ({ userId: "42", userName: "friend", guilds: [] }),
   } as unknown as ApprovalManager;
   const server = startWebServer({
     port: 0,
@@ -61,9 +62,14 @@ test("管理 OAuth 回呼使用 Lax Cookie，允許手機跨站轉址後進入�
     },
   );
   assert.equal(response.status, 303);
-  assert.equal(response.headers.get("location"), "/manage");
+  const location = response.headers.get("location") ?? "";
+  assert.match(location, /^\/manage\?sid=[A-Za-z0-9_-]+$/u);
   const cookies = response.headers.get("set-cookie") ?? "";
   assert.match(cookies, /manage_session=signed-session/u);
   assert.match(cookies, /SameSite=Lax/u);
   assert.doesNotMatch(cookies, /SameSite=Strict/u);
+
+  const management = await fetch(`http://127.0.0.1:${address.port}${location}`);
+  assert.equal(management.status, 200);
+  assert.match(await management.text(), /管理伺服器骰表/u);
 });

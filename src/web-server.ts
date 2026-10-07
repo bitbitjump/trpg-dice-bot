@@ -1,8 +1,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { randomBytes } from "node:crypto";
 import type { ApprovalManager, ManagementSession, OAuthMode } from "./approval-manager.ts";
 import type { StoredDiceTable, TableStore } from "./tables/table-store.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
+type WebManagementSession = { token: string; expiresAt: number };
 
 export type WebServerOptions = {
   port: number;
@@ -15,8 +17,9 @@ export type WebServerOptions = {
 
 export function startWebServer(options: WebServerOptions) {
   const startedAt = Date.now();
+  const managementSessions = new Map<string, WebManagementSession>();
   const server = createServer((request, response) => {
-    void handleRequest(request, response, options, startedAt).catch((error) => {
+    void handleRequest(request, response, options, startedAt, managementSessions).catch((error) => {
       console.error("HTTP request 處理失敗", error instanceof Error ? error.message : "UnknownError");
       if (!response.headersSent) response.writeHead(500, { "Content-Type": "text/html; charset=utf-8" });
       response.end(renderNotice("發生錯誤", error instanceof Error ? error.message : "伺服器發生錯誤"));
@@ -33,6 +36,7 @@ async function handleRequest(
   response: ServerResponse,
   options: WebServerOptions,
   startedAt: number,
+  managementSessions: Map<string, WebManagementSession>,
 ): Promise<void> {
     try {
       applySecurityHeaders(response);
@@ -74,11 +78,14 @@ async function handleRequest(
         const result = await options.approvals.exchangeOAuth(code, state);
         if (result.mode === "manage") {
           const session = options.approvals.createManagementSession(result.user, result.guilds);
+          const sid = randomBytes(24).toString("base64url");
+          managementSessions.set(sid, { token: session, expiresAt: Date.now() + 60 * 60_000 });
+          removeExpiredManagementSessions(managementSessions);
           response.writeHead(303, {
-            Location: "/manage",
+            Location: `/manage?sid=${encodeURIComponent(sid)}`,
             "Set-Cookie": [
               "oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/oauth; Max-Age=0",
-              `manage_session=${encodeURIComponent(session)}; HttpOnly; Secure; SameSite=Lax; Path=/manage; Max-Age=3600`,
+              managementCookie(session),
             ],
             "Cache-Control": "no-store",
           });
@@ -118,25 +125,31 @@ async function handleRequest(
         return;
       }
       if (request.method === "GET" && url.pathname === "/manage" && options.approvals && options.tables) {
-        const session = managementSession(request, options.approvals);
+        const resolved = managementSession(request, options.approvals, managementSessions, url.searchParams.get("sid"));
+        const session = resolved.session;
         session.guilds = (await Promise.all(session.guilds.map(async (guild) =>
           await options.approvals!.isGuildApproved(guild.id) ? guild : undefined
         ))).filter((guild): guild is { id: string; name: string } => guild !== undefined);
-        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(renderManagementHome(options.displayName, session));
+        response.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Set-Cookie": managementCookie(resolved.token),
+        });
+        response.end(renderManagementHome(options.displayName, session, resolved.sid));
         return;
       }
       if (request.method === "GET" && url.pathname === "/manage/guild" && options.approvals && options.tables) {
-        const session = managementSession(request, options.approvals);
+        const resolved = managementSession(request, options.approvals, managementSessions, url.searchParams.get("sid"));
+        const session = resolved.session;
         const guild = managedGuild(session, url.searchParams.get("guild"));
         if (!await options.approvals.isGuildApproved(guild.id)) throw new Error("骰塔尚未獲准加入此伺服器");
         const tables = await options.tables.list(guild.id);
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(renderGuildManagement(options.displayName, session, guild, tables, options.approvals, url.searchParams));
+        response.end(renderGuildManagement(options.displayName, session, guild, tables, options.approvals, url.searchParams, resolved.sid));
         return;
       }
       if (request.method === "GET" && url.pathname === "/manage/table.json" && options.approvals && options.tables) {
-        const session = managementSession(request, options.approvals);
+        const { session } = managementSession(request, options.approvals, managementSessions, url.searchParams.get("sid"));
         const guild = managedGuild(session, url.searchParams.get("guild"));
         if (!await options.approvals.isGuildApproved(guild.id)) throw new Error("骰塔尚未獲准加入此伺服器");
         const name = url.searchParams.get("name") ?? "";
@@ -152,23 +165,27 @@ async function handleRequest(
         return;
       }
       if (request.method === "POST" && url.pathname === "/manage/table/delete" && options.approvals && options.tables) {
-        const session = managementSession(request, options.approvals);
         const body = new URLSearchParams(await readBody(request));
+        const resolved = managementSession(request, options.approvals, managementSessions, body.get("sid"));
+        const session = resolved.session;
         const actionToken = body.get("action_token") ?? "";
         const action = options.approvals.verifyTableAction(session, actionToken);
         if (!await options.approvals.isGuildApproved(action.guildId)) throw new Error("骰塔尚未獲准加入此伺服器");
         await options.tables.delete(action.guildId, action.tableName);
         response.writeHead(303, {
-          Location: `/manage/guild?guild=${encodeURIComponent(action.guildId)}&deleted=1`,
+          Location: `/manage/guild?guild=${encodeURIComponent(action.guildId)}&deleted=1${sidParameter(resolved.sid)}`,
           "Cache-Control": "no-store",
         });
         response.end();
         return;
       }
       if (request.method === "POST" && url.pathname === "/manage/logout") {
+        const body = new URLSearchParams(await readBody(request));
+        const sid = body.get("sid");
+        if (sid) managementSessions.delete(sid);
         response.writeHead(303, {
           Location: "/",
-          "Set-Cookie": "manage_session=; HttpOnly; Secure; SameSite=Lax; Path=/manage; Max-Age=0",
+          "Set-Cookie": "manage_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0",
           "Cache-Control": "no-store",
         });
         response.end();
@@ -273,10 +290,10 @@ function renderStatusPage(displayName: string, token: string): string {
     </script>`);
 }
 
-function renderManagementHome(displayName: string, session: ManagementSession): string {
+function renderManagementHome(displayName: string, session: ManagementSession, sid?: string): string {
   const guilds = session.guilds.length === 0
     ? "<p>找不到你已加入且已獲准使用骰塔的 Discord 伺服器。</p>"
-    : session.guilds.map((guild) => `<a class="card" href="/manage/guild?guild=${encodeURIComponent(guild.id)}">
+    : session.guilds.map((guild) => `<a class="card" href="/manage/guild?guild=${encodeURIComponent(guild.id)}${sidParameter(sid)}">
         <strong>${escapeHtml(guild.name)}</strong><small>伺服器 ID：${escapeHtml(guild.id)}</small>
       </a>`).join("\n");
   return page(displayName, `
@@ -284,7 +301,7 @@ function renderManagementHome(displayName: string, session: ManagementSession): 
     <p>登入身分：${escapeHtml(session.userName)}（<code>${escapeHtml(session.userId)}</code>）</p>
     <p class="help">只列出你目前已加入，而且已獲准安裝骰塔的伺服器；該伺服器成員皆可管理自己的骰表資料。</p>
     <div class="cards">${guilds}</div>
-    <form method="post" action="/manage/logout"><button class="invite secondary" type="submit">登出管理頁</button></form>`);
+    <form method="post" action="/manage/logout">${sidInput(sid)}<button class="invite secondary" type="submit">登出管理頁</button></form>`);
 }
 
 function renderGuildManagement(
@@ -294,6 +311,7 @@ function renderGuildManagement(
   tables: StoredDiceTable[],
   approvals: ApprovalManager,
   query: URLSearchParams,
+  sid?: string,
 ): string {
   const notice = query.get("deleted") === "1" ? '<p class="success">骰表已刪除。</p>' : "";
   const contents = tables.length === 0
@@ -309,23 +327,27 @@ function renderGuildManagement(
         <p>骰式：<code>${escapeHtml(table.diceExpression)}</code>｜範圍：${table.minResult}-${table.maxResult}</p>
         <details><summary>查看 ${table.entries.length} 個條目</summary><ol>${entries}</ol></details>
         <div class="actions">
-          <a class="button secondary" href="/manage/table.json?guild=${encodeURIComponent(guild.id)}&name=${encodeURIComponent(table.displayName)}">下載 JSON</a>
+          <a class="button secondary" href="/manage/table.json?guild=${encodeURIComponent(guild.id)}&name=${encodeURIComponent(table.displayName)}${sidParameter(sid)}">下載 JSON</a>
           <form method="post" action="/manage/table/delete" onsubmit="return confirm('確定要刪除這份骰表嗎？此操作無法復原。')">
             <input type="hidden" name="action_token" value="${escapeHtml(actionToken)}">
+            ${sidInput(sid)}
             <button class="button danger" type="submit">刪除骰表</button>
           </form>
         </div>
       </section>`;
     }).join("\n");
   return page(displayName, `
-    <a class="back" href="/manage">← 返回伺服器清單</a>
+    <a class="back" href="/manage${sid ? `?sid=${encodeURIComponent(sid)}` : ""}">← 返回伺服器清單</a>
     <h1>${escapeHtml(guild.name)}</h1>
     <p class="help">這裡顯示的資料直接來自本伺服器自己的隱藏 <code>dice-bot-data</code> 頻道；網站與 Render 不另存副本。</p>
     ${notice}${contents}`);
 }
 
 function renderNotice(title: string, message: string): string {
-  return page(title, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><a class="invite" href="/">返回首頁</a>`);
+  const login = message === "請先使用 Discord 登入管理頁"
+    ? '<a class="invite" href="/oauth/start?mode=manage">使用 Discord 登入管理頁</a>'
+    : "";
+  return page(title, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${login}<a class="invite secondary" href="/">返回首頁</a>`);
 }
 
 function page(title: string, content: string): string {
@@ -357,10 +379,44 @@ function readCookie(header: string | undefined, name: string): string | undefine
   return undefined;
 }
 
-function managementSession(request: IncomingMessage, approvals: ApprovalManager): ManagementSession {
-  const token = readCookie(request.headers.cookie, "manage_session");
+function managementSession(
+  request: IncomingMessage,
+  approvals: ApprovalManager,
+  sessions: Map<string, WebManagementSession>,
+  requestedSid: string | null,
+): { session: ManagementSession; token: string; sid?: string } {
+  let token = readCookie(request.headers.cookie, "manage_session");
+  let sid: string | undefined;
+  if (requestedSid) {
+    const stored = sessions.get(requestedSid);
+    if (stored && stored.expiresAt > Date.now()) {
+      token ??= stored.token;
+      sid = requestedSid;
+    } else {
+      sessions.delete(requestedSid);
+    }
+  }
   if (!token) throw new Error("請先使用 Discord 登入管理頁");
-  return approvals.readManagementSession(token);
+  return { session: approvals.readManagementSession(token), token, sid };
+}
+
+function managementCookie(token: string): string {
+  return `manage_session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=3600`;
+}
+
+function sidParameter(sid: string | undefined): string {
+  return sid ? `&sid=${encodeURIComponent(sid)}` : "";
+}
+
+function sidInput(sid: string | undefined): string {
+  return sid ? `<input type="hidden" name="sid" value="${escapeHtml(sid)}">` : "";
+}
+
+function removeExpiredManagementSessions(sessions: Map<string, WebManagementSession>): void {
+  const now = Date.now();
+  for (const [sid, session] of sessions) {
+    if (session.expiresAt <= now) sessions.delete(sid);
+  }
 }
 
 function managedGuild(session: ManagementSession, guildId: string | null): { id: string; name: string } {
