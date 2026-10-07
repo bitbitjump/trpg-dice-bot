@@ -26,6 +26,9 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   assert.match(html, /測試機器人｜TRPG Discord 機器人/u);
   assert.match(html, /client_id=123456789/u);
   assert.match(html, /home-actions\{display:grid;grid-template-columns:1fr/u);
+  assert.match(html, /隨機指令介紹/u);
+  assert.match(html, /dice-tower-command-tip/u);
+  assert.match(html, /commandTips\.length-1/u);
 
   const wake = await fetch(`${baseUrl}/api/wake`, { method: "POST" });
   assert.equal(wake.status, 202);

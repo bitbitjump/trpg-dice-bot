@@ -273,9 +273,9 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
   <style>
     :root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
     *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:.65rem;background:#17181c;color:#f5f5f5}
-    main{width:min(40rem,100%);padding:1.15rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}
+    main{width:min(40rem,100%);padding:1.35rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}
     h1{margin:0 0 .5rem;font-size:1.5rem}p{margin:.55rem 0;line-height:1.45}#state{padding:.65rem .75rem;border-radius:.6rem;background:#30333c}.ready{color:#78e08f}.waiting{color:#ffd36a}
-    small{display:block;color:#b8bbc6;line-height:1.45}.home-actions{display:grid;grid-template-columns:1fr;gap:.4rem;margin-top:.7rem;padding-top:.7rem;border-top:1px solid #3a3d46}
+    small{display:block;color:#b8bbc6;line-height:1.45}.command-spotlight{margin-top:.9rem;padding:.85rem;border:1px solid #3f4350;border-radius:.65rem;background:#2b2e35}.command-spotlight strong,.command-spotlight span{display:block}.command-spotlight code{display:inline-block;margin:.55rem 0 .35rem;padding:.25rem .45rem;border-radius:.35rem;background:#191a1f;color:#fff}.command-spotlight span{color:#d4d6dc;line-height:1.45}.command-spotlight a{display:inline-block;margin-top:.55rem;color:#aeb8ff;text-decoration:none;font-size:.9rem}.home-actions{display:grid;grid-template-columns:1fr;gap:.4rem;margin-top:.8rem;padding-top:.8rem;border-top:1px solid #3a3d46}
     .invite{display:grid;place-items:center;min-height:2.45rem;padding:.45rem .6rem;border-radius:.55rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-size:.92rem;font-weight:700}.invite.secondary{background:#3a3d46}.invite:hover{filter:brightness(1.12)}
   </style>
 </head>
@@ -285,6 +285,12 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
     <p>寫給自己和朋朋玩的 TRPG 機器人，非友人還請不要打擾我，因為我沒錢。</p>
     <p id="state" class="waiting">主機醒了，正在登入 Discord……</p>
     <small>看到「已上線」後就能回到 Discord 使用指令。免費主機閒置後會再次休眠；下次開啟這個網址即可喚醒。</small>
+    <section class="command-spotlight">
+      <strong>隨機指令介紹</strong>
+      <code id="spotlight-command">/r</code>
+      <span id="spotlight-description">公開擲骰，並顯示每一顆骰子的結果。</span>
+      <a href="/commands">查看完整指令說明 →</a>
+    </section>
     <div class="home-actions">
       <a class="invite secondary" href="/commands">指令說明</a>
       <a class="invite" href="${inviteUrl}">申請加入</a>
@@ -293,6 +299,28 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
   </main>
   <script>
     const state = document.querySelector('#state');
+    const commandTips = [
+      ['/r','公開擲骰；可設定次數、顯示方式與擲骰原因。'],
+      ['/sr','暗骰；完整結果只有你本人看得到。'],
+      ['/table roll','擲目前伺服器保存的自訂骰表。'],
+      ['/table import','用下一則多行訊息匯入自訂骰表。'],
+      ['/trpg session start','在目前頻道開始團務並登記玩家。'],
+      ['/trpg note recap','保存你的多行團務回顧筆記。'],
+      ['/cc check','進行 CoC 7版百分骰技能或屬性檢定。'],
+      ['/cc sc','進行理智檢定並計算 SAN 損失。'],
+      ['/cc create','開啟 CoC 調查員基本屬性擲骰面板。'],
+      ['/cc growth','進行 CoC 技能成長檢定。'],
+      ['/cc opposed','進行 CoC 一般對抗檢定。'],
+      ['/cc combat','開啟或操作 CoC 戰鬥面板。'],
+      ['/cc chase','建立或查看 CoC 追逐面板。'],
+      ['/privacy','查看骰塔的資料保存與隱私說明。']
+    ];
+    let previous = Number(sessionStorage.getItem('dice-tower-command-tip'));
+    let selected = Math.floor(Math.random()*commandTips.length);
+    if(Number.isInteger(previous)&&previous>=0&&previous<commandTips.length&&commandTips.length>1){selected=(previous+1+Math.floor(Math.random()*(commandTips.length-1)))%commandTips.length}
+    sessionStorage.setItem('dice-tower-command-tip',String(selected));
+    document.querySelector('#spotlight-command').textContent=commandTips[selected][0];
+    document.querySelector('#spotlight-description').textContent=commandTips[selected][1];
     fetch('/api/wake',{method:'POST',cache:'no-store'}).catch(()=>{});
     async function check(){
       try{
