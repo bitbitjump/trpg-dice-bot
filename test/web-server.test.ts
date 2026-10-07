@@ -29,6 +29,8 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   assert.match(html, /隨機指令介紹/u);
   assert.match(html, /dice-tower-command-tip/u);
   assert.match(html, /commandTips\.length-1/u);
+  assert.match(html, />查看完整指令說明<\/a>/u);
+  assert.doesNotMatch(html, /查看完整指令說明 →/u);
 
   const wake = await fetch(`${baseUrl}/api/wake`, { method: "POST" });
   assert.equal(wake.status, 202);

@@ -273,10 +273,10 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
   <style>
     :root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
     *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:.65rem;background:#17181c;color:#f5f5f5}
-    main{width:min(40rem,100%);padding:1.35rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}
-    h1{margin:0 0 .5rem;font-size:1.5rem}p{margin:.55rem 0;line-height:1.45}#state{padding:.65rem .75rem;border-radius:.6rem;background:#30333c}.ready{color:#78e08f}.waiting{color:#ffd36a}
-    small{display:block;color:#b8bbc6;line-height:1.45}.command-spotlight{margin-top:.9rem;padding:.85rem;border:1px solid #3f4350;border-radius:.65rem;background:#2b2e35}.command-spotlight strong,.command-spotlight span{display:block}.command-spotlight code{display:inline-block;margin:.55rem 0 .35rem;padding:.25rem .45rem;border-radius:.35rem;background:#191a1f;color:#fff}.command-spotlight span{color:#d4d6dc;line-height:1.45}.command-spotlight a{display:inline-block;margin-top:.55rem;color:#aeb8ff;text-decoration:none;font-size:.9rem}.home-actions{display:grid;grid-template-columns:1fr;gap:.4rem;margin-top:.8rem;padding-top:.8rem;border-top:1px solid #3a3d46}
-    .invite{display:grid;place-items:center;min-height:2.45rem;padding:.45rem .6rem;border-radius:.55rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-size:.92rem;font-weight:700}.invite.secondary{background:#3a3d46}.invite:hover{filter:brightness(1.12)}
+    main{width:min(40rem,100%);padding:1.75rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}
+    h1{margin:0 0 .65rem;font-size:1.5rem}p{margin:.7rem 0;line-height:1.5}#state{padding:.8rem .9rem;border-radius:.6rem;background:#30333c}.ready{color:#78e08f}.waiting{color:#ffd36a}
+    small{display:block;color:#b8bbc6;line-height:1.5}.command-spotlight{margin-top:1.1rem;padding:1.1rem;border:1px solid #3f4350;border-radius:.65rem;background:#2b2e35}.command-spotlight strong,.command-spotlight span{display:block}.command-spotlight code{display:inline-block;margin:.7rem 0 .45rem;padding:.3rem .5rem;border-radius:.35rem;background:#191a1f;color:#fff}.command-spotlight span{color:#d4d6dc;line-height:1.5}.command-spotlight a{display:inline-block;margin-top:.7rem;color:#aeb8ff;text-decoration:none;font-size:.9rem}.home-actions{display:grid;grid-template-columns:1fr;gap:.55rem;margin-top:1rem;padding-top:1rem;border-top:1px solid #3a3d46}
+    .invite{display:grid;place-items:center;min-height:2.75rem;padding:.55rem .7rem;border-radius:.55rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-size:.92rem;font-weight:700}.invite.secondary{background:#3a3d46}.invite:hover{filter:brightness(1.12)}
   </style>
 </head>
 <body>
@@ -289,7 +289,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       <strong>隨機指令介紹</strong>
       <code id="spotlight-command">/r</code>
       <span id="spotlight-description">公開擲骰，並顯示每一顆骰子的結果。</span>
-      <a href="/commands">查看完整指令說明 →</a>
+      <a href="/commands">查看完整指令說明</a>
     </section>
     <div class="home-actions">
       <a class="invite secondary" href="/commands">指令說明</a>
