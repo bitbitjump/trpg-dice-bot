@@ -8,7 +8,10 @@ import {
   listDiscordMessages,
   sendDiscordMessage,
   updateDeferredComponentMessage,
+  assertDiscordApiAvailable,
+  DiscordApiCircuitOpenError,
   DISCORD_USER_AGENT,
+  recordDiscordCloudflareBlock,
 } from "./discord/rest.ts";
 
 const MANAGE_GUILD = 0x20n;
@@ -410,6 +413,7 @@ async function discordOAuthJson<T>(path: string, init: RequestInit): Promise<T> 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     let response: Response;
     try {
+      assertDiscordApiAvailable();
       const headers = new Headers(init.headers);
       headers.set("User-Agent", DISCORD_USER_AGENT);
       response = await fetch(`https://discord.com/api/v10${path}`, {
@@ -418,11 +422,13 @@ async function discordOAuthJson<T>(path: string, init: RequestInit): Promise<T> 
         signal: init.signal ?? AbortSignal.timeout(10_000),
       });
     } catch (error) {
+      if (error instanceof DiscordApiCircuitOpenError) throw error;
       if (attempt === 2) throw new Error("暫時無法連線 Discord，請稍候 1–2 分鐘後從首頁重新登入", { cause: error });
       await new Promise((resolve) => setTimeout(resolve, (attempt + 1) * 1_000));
       continue;
     }
     const text = await response.text();
+    if (recordDiscordCloudflareBlock(response, text)) throw new DiscordApiCircuitOpenError();
     if (response.status === 429 || response.status >= 500) {
       if (attempt < 2) {
         const retryAfter = oauthRetryAfterMs(response, text, attempt);

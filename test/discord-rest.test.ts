@@ -35,3 +35,24 @@ test("Discord API 持續回傳 HTML 時提供可讀錯誤", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Cloudflare 封鎖頁會開啟熔斷且不再持續重試", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response("<!doctype html><title>Access denied | Cloudflare</title>", {
+      status: 429,
+      headers: { "Content-Type": "text/html; charset=UTF-8" },
+    });
+  };
+
+  try {
+    await assert.rejects(discordRequest("/blocked", { attempts: 3 }), /停止重試 30 分鐘/u);
+    assert.equal(calls, 1);
+    await assert.rejects(discordRequest("/still-blocked", { attempts: 3 }), /停止重試 30 分鐘/u);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

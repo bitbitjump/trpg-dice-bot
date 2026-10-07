@@ -34,7 +34,7 @@ test("其他登入者不能重用刪除 action token", () => {
   assert.throws(() => approvals.verifyTableAction(second, action), /不是此伺服器成員/u);
 });
 
-test("管理登入允許一般成員且限流重試保留 User-Agent，安裝仍限管理員", async () => {
+test("管理登入允許一般成員且標準限流會重試，安裝仍限管理員", async () => {
   const originalFetch = globalThis.fetch;
   let tokenCalls = 0;
   const userAgents: string[] = [];
@@ -44,7 +44,7 @@ test("管理登入允許一般成員且限流重試保留 User-Agent，安裝仍
     if (url.endsWith("/oauth2/token")) {
       tokenCalls += 1;
       if (tokenCalls === 1) {
-        return new Response("<!doctype html><title>Access denied</title>", {
+        return Response.json({ message: "rate limited", retry_after: 0 }, {
           status: 429,
           headers: { "Retry-After": "0" },
         });

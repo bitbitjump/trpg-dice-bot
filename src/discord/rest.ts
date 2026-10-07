@@ -1,5 +1,27 @@
 const API_BASE = "https://discord.com/api/v10";
 export const DISCORD_USER_AGENT = "DiscordBot (https://github.com/bitbitjump/trpg-dice-bot, 0.1.0)";
+const CLOUDFLARE_COOLDOWN_MS = 30 * 60_000;
+let discordApiBlockedUntil = 0;
+
+export class DiscordApiCircuitOpenError extends Error {
+  constructor() {
+    super("Discord 暫時封鎖 Render 共用連線；為避免延長封鎖，骰塔已停止重試 30 分鐘");
+    this.name = "DiscordApiCircuitOpenError";
+  }
+}
+
+export function assertDiscordApiAvailable(): void {
+  if (Date.now() < discordApiBlockedUntil) throw new DiscordApiCircuitOpenError();
+}
+
+export function recordDiscordCloudflareBlock(response: Response, body: string): boolean {
+  if (response.status !== 403 && response.status !== 429) return false;
+  const contentType = response.headers.get("Content-Type") ?? "";
+  if (!contentType.toLocaleLowerCase().includes("text/html") && !/<(?:!doctype|html|title)\b/iu.test(body)) return false;
+  if (!/cloudflare|access denied|restrict access/iu.test(body)) return false;
+  discordApiBlockedUntil = Date.now() + CLOUDFLARE_COOLDOWN_MS;
+  return true;
+}
 
 export async function discordRequest<T>(
   path: string,
@@ -18,6 +40,7 @@ export async function discordRequest<T>(
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     let response: Response;
     try {
+      assertDiscordApiAvailable();
       response = await fetch(`${API_BASE}${path}`, {
         method: options.method ?? "GET",
         headers: {
@@ -29,11 +52,16 @@ export async function discordRequest<T>(
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
+      if (error instanceof DiscordApiCircuitOpenError) throw error;
       if (attempt + 1 >= attempts) throw error;
       await waitBeforeRetry(retryDelayMs, attempt);
       continue;
     }
 
+    if (response.status === 403 || response.status === 429) {
+      const blockedBody = await response.clone().text();
+      if (recordDiscordCloudflareBlock(response, blockedBody)) throw new DiscordApiCircuitOpenError();
+    }
     if (response.status === 429 && attempt + 1 < attempts) {
       const rateLimit = safeJson(await response.text()) as { retry_after?: number } | undefined;
       const rawHeader = response.headers.get("Retry-After") ?? response.headers.get("X-RateLimit-Reset-After");
