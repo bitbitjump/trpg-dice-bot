@@ -13,7 +13,6 @@ export type BotConfig = {
   guildId?: string;
   port: number;
   botDisplayName: string;
-  registerCommandsOnStart: boolean;
   renderApiKey?: string;
   renderServiceId?: string;
 };
@@ -38,7 +37,6 @@ export function loadConfig(): BotConfig {
     guildId: process.env.DISCORD_GUILD_ID?.trim() || undefined,
     port: parsePort(process.env.PORT),
     botDisplayName: process.env.BOT_DISPLAY_NAME?.trim() || "骰塔",
-    registerCommandsOnStart: parseBoolean(process.env.REGISTER_COMMANDS_ON_START, true),
     renderApiKey: process.env.RENDER_API_KEY?.trim() || undefined,
     renderServiceId: process.env.RENDER_SERVICE_ID?.trim() || undefined,
   };
@@ -48,9 +46,4 @@ function parsePort(value: string | undefined): number {
   const port = Number(value || 10_000);
   if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) throw new Error("PORT 必須是有效連接埠");
   return port;
-}
-
-function parseBoolean(value: string | undefined, fallback: boolean): boolean {
-  if (value === undefined) return fallback;
-  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }

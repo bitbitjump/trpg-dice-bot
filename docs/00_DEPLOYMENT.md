@@ -187,7 +187,6 @@ Bot 尚未加入任何 guild 時，Discord 可能阻止它主動私訊擁有者�
 | `DISCORD_GUILD_ID` | 否 | 開發期測試 guild；正式環境移除 |
 | `PORT` | 否 | HTTP port，預設 10000 |
 | `BOT_DISPLAY_NAME` | 否 | 網頁顯示名稱 |
-| `REGISTER_COMMANDS_ON_START` | 否 | 啟動時同步 Slash Commands |
 | `RENDER_API_KEY` | 建議 | 查詢 Metrics 及暫停服務 |
 | `RENDER_SERVICE_ID` | 建議 | 目標 Render Service ID |
 

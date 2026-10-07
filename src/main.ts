@@ -1,8 +1,6 @@
 import { loadConfig } from "./config.ts";
-import { COMMANDS } from "./discord/commands.ts";
 import { DiscordGateway } from "./discord/gateway.ts";
 import { DiscordHandlers } from "./discord/handlers.ts";
-import { registerCommands } from "./discord/rest.ts";
 import { DiscordChannelTableStore } from "./tables/discord-channel-table-store.ts";
 import { startWebServer } from "./web-server.ts";
 import { ApprovalManager } from "./approval-manager.ts";
@@ -39,7 +37,7 @@ const webServer = startWebServer({
 });
 gateway.start();
 
-void initializeExternalServices().catch((error) => {
+void initializeBackgroundServices().catch((error) => {
   console.error("背景初始化失敗；Web 與 Gateway 會繼續運作", error);
 });
 
@@ -60,16 +58,10 @@ process.on("uncaughtException", (error) => {
   process.exitCode = 1;
 });
 
-async function initializeExternalServices(): Promise<void> {
-  const results = await Promise.allSettled([approvals.initialize(), usage.initialize()]);
-  for (const result of results) {
-    if (result.status === "rejected") console.error("外部服務初始化失敗", result.reason);
-  }
-  if (!config.registerCommandsOnStart) return;
-  try {
-    await registerCommands(config.token, config.applicationId, COMMANDS, config.guildId);
-    console.log(`Slash Commands 已註冊到${config.guildId ? `測試伺服器 ${config.guildId}` : "全域"}`);
-  } catch (error) {
-    console.error("Discord API 暫時無法註冊 Slash Commands；Bot 將先繼續上線並於下次啟動重試", error);
-  }
+async function initializeBackgroundServices(): Promise<void> {
+  // 冷啟動不得先呼叫 Discord REST：Render 共用出口若正被 Cloudflare 限制，
+  // 這些非必要請求會在使用者完成 OAuth 前就打開全域熔斷器。
+  // 核准紀錄會在真正需要驗證/建立申請時才讀取；Slash Commands 只由
+  // `npm run register` 明確同步，不在每次免費服務喚醒時重送。
+  await usage.initialize();
 }

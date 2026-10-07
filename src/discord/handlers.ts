@@ -36,6 +36,7 @@ const MANAGE_GUILD = 0x20n;
 
 export class DiscordHandlers {
   private readonly sessions = new ImportSessionStore();
+  private readonly initialGuildIds = new Set<string>();
   private readonly token: string;
   private readonly applicationId: string;
   private readonly tables: TableStore;
@@ -66,10 +67,22 @@ export class DiscordHandlers {
   }
 
   async dispatch(eventName: string, data: unknown): Promise<void> {
+    if (eventName === "READY") {
+      for (const guild of (data as { guilds?: Array<{ id?: string }> }).guilds ?? []) {
+        if (guild.id) this.initialGuildIds.add(guild.id);
+      }
+      return;
+    }
     if (eventName === "INTERACTION_CREATE") await this.handleInteraction(data as Interaction);
     if (eventName === "MESSAGE_CREATE") await this.handleMessage(data as Message);
     if (eventName === "GUILD_CREATE" && this.approvals) {
       const guildId = (data as { id?: string }).id;
+      // READY 後 Discord 會把本來就已加入的 guild 再送一次 GUILD_CREATE。
+      // 這不是新安裝，冷啟動時也不該因此讀私訊或呼叫任何 Discord REST。
+      if (guildId && this.initialGuildIds.delete(guildId)) {
+        console.log(`既有伺服器 ${guildId} 已從 Gateway 恢復；略過安裝核准 REST 檢查`);
+        return;
+      }
       if (guildId && await this.approvals.rejectUnauthorizedGuild(guildId)) console.warn(`已退出未核准伺服器 ${guildId}`);
     }
   }

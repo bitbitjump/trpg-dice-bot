@@ -13,8 +13,6 @@ services:
         value: 24.11.0
       - key: BOT_DISPLAY_NAME
         value: 骰塔
-      - key: REGISTER_COMMANDS_ON_START
-        value: "true"
       - key: DISCORD_TOKEN
         sync: false
       - key: DISCORD_APPLICATION_ID

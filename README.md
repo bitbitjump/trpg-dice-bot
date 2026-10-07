@@ -64,7 +64,6 @@ test/                      Node 內建測試
    DISCORD_GUILD_ID=測試伺服器_ID
    PORT=10000
    BOT_DISPLAY_NAME=TRPG 骰子機器人
-   REGISTER_COMMANDS_ON_START=true
    RENDER_API_KEY=你的_Render_API_Key
    RENDER_SERVICE_ID=你的_Render_Service_ID
    ```
@@ -84,7 +83,7 @@ test/                      Node 內建測試
    - `DISCORD_OWNER_USER_ID`
    - `RENDER_API_KEY`（選填；若要啟用 80%／95% 額度保護才需要）
    - `RENDER_SERVICE_ID`（選填；同上）
-4. 套用 Blueprint。`REGISTER_COMMANDS_ON_START=true` 會在每次冷啟動時同步 Slash Commands，不需要 Render Shell。
+4. 套用 Blueprint。Slash Commands 只需在指令結構有變更時明確執行一次 `npm run register`；冷啟動不會重複註冊，以免 Render 共用出口被 Discord 限制時搶先觸發封鎖。
 5. Render 會自動提供 `RENDER_EXTERNAL_URL`，不必手動填 `PUBLIC_URL`。部署完成後，開啟 Render 提供的 `.onrender.com` 網址；頁面會顯示主機啟動中或 Discord Bot 已上線，並提供邀請與管理按鈕。
 
 在 Discord Developer Portal 的 OAuth2 Redirects 加入 `PUBLIC_URL/oauth/callback`。申請人會先以 Discord 登入；網頁只列出其擁有管理權限的伺服器。機器人擁有者本人可完成首次安裝，其他人則必須等待擁有者在 Discord 私訊中按「同意」。
