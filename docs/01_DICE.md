@@ -520,7 +520,7 @@ type PoolResult = {
 
 - 未指定 `replace:true` 時不得直接覆寫。
 - Bot 回覆已存在錯誤，並提示使用者重新執行帶有覆寫選項的指令。
-- 覆寫權限限於具 `Manage Guild` 權限者；系統不保存建立者 ID，因此不使用「原建立者」作為判斷依據。
+- 覆寫可由該 guild 的任何成員執行；系統不保存建立者 ID，因此不使用「原建立者」作為判斷依據。
 - 覆寫必須整表 transaction 更新，禁止先刪後寫造成空窗或資料遺失。
 
 ### 8.6 骰表使用
@@ -553,7 +553,7 @@ type PoolResult = {
 - 只有使用者先執行 `/table import`，Bot 才在限定範圍及期限內讀取該使用者的下一則訊息。
 - 必須在 Discord Developer Portal 和部署文件中說明 Message Content Intent 的需求與用途。
 - `/table roll`、`list`、`show` 可供一般成員使用。
-- `import`、`delete`、`replace` 限制具 `Manage Guild` 權限者；第一版不另建管理角色設定。
+- `import`、`delete`、`replace` 可由該 guild 的任何成員使用；只有邀請／安裝 Bot 限制 Guild Owner、Administrator 或具 `Manage Guild` 權限者。
 
 ### 8.8 伺服器內儲存與隱私
 

@@ -447,7 +447,6 @@ export class DiscordHandlers {
     if (!subcommand) throw new Error("缺少 table 子指令");
     switch (subcommand.name) {
       case "import": {
-        this.requireManageGuild(interaction);
         const name = requiredNested<string>(subcommand, "name");
         const replace = nestedOption<boolean>(subcommand, "replace") ?? false;
         this.sessions.create({ guildId, channelId, userId, name, replace });
@@ -484,7 +483,6 @@ export class DiscordHandlers {
         return;
       }
       case "delete": {
-        this.requireManageGuild(interaction);
         const name = requiredNested<string>(subcommand, "name");
         if (!nestedOption<boolean>(subcommand, "confirm")) throw new Error("你尚未確認刪除；請將 confirm 設為 true");
         if (!await this.tables.delete(guildId, name)) throw new Error(`找不到骰表「${name}」`);

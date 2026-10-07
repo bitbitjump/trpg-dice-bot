@@ -156,7 +156,7 @@ node --test
 - Bot 不持久化一般擲骰、暗骰結果、聊天內容或使用者操作紀錄。
 - 骰表資料不保存建立者 ID、更新者 ID、操作時間或匯入行號。
 - 成功寫入新版骰表後，Bot 會移除自己先前的舊版資料訊息，不保留操作版本歷史。
-- `/table import` 只有在管理員開啟 5 分鐘 session 後，才會讀取該使用者在同一 guild、同一頻道的訊息；成功或取消後立即停止等待。
+- `/table import` 只有在伺服器成員開啟 5 分鐘 session 後，才會讀取該使用者在同一 guild、同一頻道的訊息；成功或取消後立即停止等待。
 - 本機單元測試仍使用 `data/` JSON adapter，但正式入口 `src/main.ts` 不會使用它。
 
 ## 安全說明
@@ -165,6 +165,6 @@ node --test
 - 正式擲骰使用 `node:crypto.randomInt`。
 - 使用者無法指定 seed。
 - Discord 訊息停用 allowed mentions；骰表中的 `@everyone`、`@here` 也會被中和。
-- `import`、`delete` 要求 Discord 的 Manage Guild 權限。
+- 該伺服器成員皆可 `import`、`replace`、`delete`；只有邀請／安裝 Bot 要求 Discord 的 Manage Guild、Administrator 或 Guild Owner 身分。
 - 骰表解析失敗時不寫入資料，匯入 session 仍保留到逾時，供使用者修正後重貼。
 - Render 日誌不輸出骰值、暗骰、匯入原文或 Discord 訊息內容。

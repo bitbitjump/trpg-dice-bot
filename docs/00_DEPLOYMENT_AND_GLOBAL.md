@@ -92,7 +92,7 @@ Discord
 - Guild Messages
 - Message Content Intent
 
-Message Content Intent 只用於兩種明確啟動的短期擷取流程：管理員執行 `/table import` 後的下一則多行訊息，以及玩家執行 `/trpg note recap` 後的下一則多行團務筆記。兩者都必須綁定指定 user、guild、channel，預設 5 分鐘逾時；平常不得解析或保存一般聊天。
+Message Content Intent 只用於兩種明確啟動的短期擷取流程：伺服器成員執行 `/table import` 後的下一則多行訊息，以及玩家執行 `/trpg note recap` 後的下一則多行團務筆記。兩者都必須綁定指定 user、guild、channel，預設 5 分鐘逾時；平常不得解析或保存一般聊天。
 
 ### 3.3 Bot 權限
 
@@ -183,7 +183,7 @@ Bot 尚未加入任何 guild 時，Discord 可能阻止它主動私訊擁有者�
 ### 4.6 Discord 登入後的骰表管理頁
 
 - 安裝申請仍依 4.1 限制為 Guild Owner、Administrator 或具 Manage Guild 權限者。
-- Bot 已獲准安裝後，該 guild 的所有現任成員都可以使用網頁管理該 guild 的骰表；不另要求管理員權限。
+- Bot 已獲准安裝後，該 guild 的所有現任成員都可以使用 Discord 指令或網頁管理該 guild 的骰表；匯入、覆寫、刪除皆不另要求管理員權限。
 - 管理頁只列出 Discord OAuth `guilds` scope 確認使用者已加入，而且 Bot 已核准的 guild。
 - 管理 session 使用一小時有效的 HttpOnly 簽章 Cookie；下載或刪除前必須再次驗證 session 內的 guild 成員資格與 Bot 核准狀態。
 - 不得讓任何 guild 成員讀取或操作其他 guild 的資料。

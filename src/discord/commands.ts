@@ -141,7 +141,7 @@ export const COMMANDS = [
       ] },
       { type: SUBCOMMAND, name: "list", description: "列出此伺服器的骰表" },
       { type: SUBCOMMAND, name: "show", description: "查看骰表摘要與條目", options: [{ type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 }] },
-      { type: SUBCOMMAND, name: "delete", description: "刪除骰表（需要管理伺服器權限）", options: [
+      { type: SUBCOMMAND, name: "delete", description: "刪除此伺服器的骰表", options: [
         { type: STRING, name: "name", description: "骰表名稱", required: true, max_length: 100 },
         { type: BOOLEAN, name: "confirm", description: "確認刪除", required: true },
       ] },
