@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ApprovalManager } from "../src/approval-manager.ts";
 
-test("管理登入只授權 OAuth 回傳的可管理 guild", () => {
+test("管理登入 session 只授權 OAuth 回傳的 guild", () => {
   const approvals = new ApprovalManager("token", "123", "secret", "owner", "https://example.test");
   const token = approvals.createManagementSession(
     { id: "42", username: "friend", global_name: "朋朋" },
@@ -17,7 +17,7 @@ test("管理登入只授權 OAuth 回傳的可管理 guild", () => {
     guildId: "100",
     tableName: "狂野法表",
   });
-  assert.throws(() => approvals.createTableActionToken(session, "200", "別人的表"), /沒有管理/u);
+  assert.throws(() => approvals.createTableActionToken(session, "200", "別人的表"), /不是此伺服器成員/u);
 });
 
 test("其他登入者不能重用刪除 action token", () => {
@@ -31,5 +31,65 @@ test("其他登入者不能重用刪除 action token", () => {
     [{ id: "100", name: "A" }],
   ));
   const action = approvals.createTableActionToken(first, "100", "測試表");
-  assert.throws(() => approvals.verifyTableAction(second, action), /沒有管理/u);
+  assert.throws(() => approvals.verifyTableAction(second, action), /不是此伺服器成員/u);
+});
+
+test("管理登入允許一般成員且限流重試保留 User-Agent，安裝仍限管理員", async () => {
+  const originalFetch = globalThis.fetch;
+  let tokenCalls = 0;
+  const userAgents: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    userAgents.push(new Headers(init?.headers).get("User-Agent") ?? "");
+    if (url.endsWith("/oauth2/token")) {
+      tokenCalls += 1;
+      if (tokenCalls === 1) {
+        return new Response("<!doctype html><title>Access denied</title>", {
+          status: 429,
+          headers: { "Retry-After": "0" },
+        });
+      }
+      return Response.json({ access_token: "oauth-token" });
+    }
+    if (url.endsWith("/users/@me")) return Response.json({ id: "42", username: "friend" });
+    if (url.endsWith("/users/@me/guilds")) {
+      return Response.json([{ id: "100", name: "A", permissions: "0" }]);
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  };
+
+  try {
+    const approvals = new ApprovalManager("token", "123", "secret", "owner", "https://example.test");
+    const state = new URL(approvals.oauthStartUrl("manage")).searchParams.get("state")!;
+    const result = await approvals.exchangeOAuth("code", state);
+    assert.equal(tokenCalls, 2);
+    assert.equal(result.mode, "manage");
+    assert.deepEqual(result.guilds.map((guild) => guild.id), ["100"]);
+
+    const installState = new URL(approvals.oauthStartUrl("install")).searchParams.get("state")!;
+    const installResult = await approvals.exchangeOAuth("code", installState);
+    assert.equal(installResult.mode, "install");
+    assert.deepEqual(installResult.guilds, []);
+    assert.equal(userAgents.every((value) => value.startsWith("DiscordBot ")), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("核准紀錄載入失敗時不會把既有伺服器誤退出", async () => {
+  const originalFetch = globalThis.fetch;
+  const methods: string[] = [];
+  globalThis.fetch = async (_input, init) => {
+    methods.push(init?.method ?? "GET");
+    return new Response("unauthorized", { status: 401 });
+  };
+
+  try {
+    const approvals = new ApprovalManager("token", "123", "secret", "owner", "https://example.test");
+    await approvals.initialize();
+    assert.equal(await approvals.rejectUnauthorizedGuild("100"), false);
+    assert.equal(methods.includes("DELETE"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

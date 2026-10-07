@@ -89,7 +89,7 @@ test/                      Node 內建測試
 
 在 Discord Developer Portal 的 OAuth2 Redirects 加入 `PUBLIC_URL/oauth/callback`。申請人會先以 Discord 登入；網頁只列出其擁有管理權限的伺服器。機器人擁有者本人可完成首次安裝，其他人則必須等待擁有者在 Discord 私訊中按「同意」。
 
-喚醒頁另提供「使用 Discord 登入並管理伺服器骰表」。管理 session 僅保存於一小時有效的 HttpOnly 簽章 Cookie；每次讀取、下載或刪除前都會檢查 session 內的 guild 權限及 Bot 核准狀態。網頁不建立獨立資料庫，所有骰表仍直接讀寫各 guild 自己的 `dice-bot-data` 頻道。
+喚醒頁另提供「使用 Discord 登入並管理伺服器骰表」。安裝 Bot 仍限具管理權限者申請，但管理頁允許該伺服器的所有成員使用。管理 session 僅保存於一小時有效的 HttpOnly 簽章 Cookie；每次讀取、下載或刪除前都會檢查 OAuth 確認的 guild 成員身分及 Bot 核准狀態。網頁不建立獨立資料庫，所有骰表仍直接讀寫各 guild 自己的 `dice-bot-data` 頻道。
 
 若設定 Render API Key，機器人每 5 分鐘及執行指令前檢查自身服務的當月執行時間。約 600 小時（80%）時私訊擁有者，約 712.5 小時（95%）時通知最後使用頻道並呼叫 Render Suspend API。`.github/workflows/resume-render.yml` 會於每月 1 日嘗試重新啟動服務；需在 GitHub Actions Secrets 設定同名 `RENDER_API_KEY` 與 `RENDER_SERVICE_ID`。
 

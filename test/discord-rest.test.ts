@@ -5,8 +5,10 @@ import { discordRequest } from "../src/discord/rest.ts";
 test("Discord API 暫時回傳 HTML 時會重試而非直接解析崩潰", async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
-  globalThis.fetch = async () => {
+  let userAgent = "";
+  globalThis.fetch = async (_input, init) => {
     calls += 1;
+    userAgent = new Headers(init?.headers).get("User-Agent") ?? "";
     if (calls === 1) return new Response("<!doctype html><title>暫時無法使用</title>", { status: 200 });
     return Response.json({ ok: true });
   };
@@ -14,6 +16,7 @@ test("Discord API 暫時回傳 HTML 時會重試而非直接解析崩潰", async
   try {
     assert.deepEqual(await discordRequest("/test", { attempts: 2, retryDelayMs: 0 }), { ok: true });
     assert.equal(calls, 2);
+    assert.match(userAgent, /^DiscordBot /u);
   } finally {
     globalThis.fetch = originalFetch;
   }

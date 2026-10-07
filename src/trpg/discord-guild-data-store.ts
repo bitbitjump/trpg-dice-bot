@@ -1,4 +1,4 @@
-import { discordRequest } from "../discord/rest.ts";
+import { DISCORD_USER_AGENT, discordRequest } from "../discord/rest.ts";
 import type { GuildDataStore } from "./guild-data-store.ts";
 import { emptyGuildTrpgData, type GuildTrpgData } from "./types.ts";
 
@@ -76,7 +76,7 @@ export class DiscordGuildDataStore implements GuildDataStore {
     }), DATA_FILENAME);
     const response = await fetch(`https://discord.com/api/v10/channels/${channel.id}/messages`, {
       method: "POST",
-      headers: { Authorization: `Bot ${this.token}` },
+      headers: { Authorization: `Bot ${this.token}`, "User-Agent": DISCORD_USER_AGENT },
       body: form,
     });
     if (!response.ok) {

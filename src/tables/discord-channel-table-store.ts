@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DISCORD_USER_AGENT, discordRequest as requestDiscord } from "../discord/rest.ts";
 import { normalizeTableName, type ParsedDiceTable } from "./table-parser.ts";
 import type { StoredDiceTable, TableStore } from "./table-store.ts";
 
@@ -118,7 +119,7 @@ export class DiscordChannelTableStore implements TableStore {
     );
     const response = await fetch(`${API_BASE}/channels/${channel.id}/messages`, {
       method: "POST",
-      headers: { Authorization: `Bot ${this.token}` },
+      headers: { Authorization: `Bot ${this.token}`, "User-Agent": DISCORD_USER_AGENT },
       body: form,
     });
     if (!response.ok) {
@@ -175,20 +176,7 @@ export class DiscordChannelTableStore implements TableStore {
     path: string,
     options: { method?: string; body?: unknown } = {},
   ): Promise<T> {
-    const response = await fetch(`${API_BASE}${path}`, {
-      method: options.method ?? "GET",
-      headers: {
-        Authorization: `Bot ${this.token}`,
-        ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    });
-    if (!response.ok) {
-      const details = await response.text();
-      throw new Error(`Discord API ${response.status}：${details.slice(0, 500)}`);
-    }
-    if (response.status === 204) return undefined as T;
-    return await response.json() as T;
+    return requestDiscord<T>(path, { token: this.token, ...options });
   }
 
   private validateGuildId(guildId: string): void {

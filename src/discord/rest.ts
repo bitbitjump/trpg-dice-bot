@@ -1,4 +1,5 @@
 const API_BASE = "https://discord.com/api/v10";
+export const DISCORD_USER_AGENT = "DiscordBot (https://github.com/bitbitjump/trpg-dice-bot, 0.1.0)";
 
 export async function discordRequest<T>(
   path: string,
@@ -12,6 +13,7 @@ export async function discordRequest<T>(
       response = await fetch(`${API_BASE}${path}`, {
         method: options.method ?? "GET",
         headers: {
+          "User-Agent": DISCORD_USER_AGENT,
           ...(options.token ? { Authorization: `Bot ${options.token}` } : {}),
           ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
         },
@@ -25,7 +27,10 @@ export async function discordRequest<T>(
 
     if (response.status === 429 && attempt + 1 < attempts) {
       const rateLimit = safeJson(await response.text()) as { retry_after?: number } | undefined;
-      await new Promise((resolve) => setTimeout(resolve, Math.ceil((rateLimit?.retry_after ?? 1) * 1_000)));
+      const rawHeader = response.headers.get("Retry-After") ?? response.headers.get("X-RateLimit-Reset-After");
+      const headerDelay = rawHeader === null ? Number.NaN : Number(rawHeader);
+      const retryAfter = Number.isFinite(headerDelay) && headerDelay >= 0 ? headerDelay : rateLimit?.retry_after ?? 1;
+      await new Promise((resolve) => setTimeout(resolve, Math.ceil(retryAfter * 1_000)));
       continue;
     }
     const details = response.status === 204 ? "" : await response.text();
@@ -34,7 +39,7 @@ export async function discordRequest<T>(
         await waitBeforeRetry(retryDelayMs, attempt);
         continue;
       }
-      throw new Error(`Discord API ${response.status} ${response.statusText}: ${details.slice(0, 1_000)}`);
+      throw new Error(`Discord API ${response.status} ${response.statusText}: ${summarizeDiscordBody(details)}`);
     }
     if (response.status === 204) return undefined as T;
     const parsed = safeJson(details);
@@ -54,6 +59,11 @@ function safeJson(value: string): unknown | undefined {
   } catch {
     return undefined;
   }
+}
+
+function summarizeDiscordBody(value: string): string {
+  const title = /<title>([^<]+)<\/title>/iu.exec(value)?.[1]?.trim();
+  return title || value.replace(/\s+/gu, " ").trim().slice(0, 500) || "空白回應";
 }
 
 async function waitBeforeRetry(baseDelayMs: number, attempt: number): Promise<void> {
@@ -210,7 +220,7 @@ export async function sendChannelAttachment(
   form.set("files[0]", new Blob([data], { type: "application/json" }), filename);
   const response = await fetch(`${API_BASE}/channels/${channelId}/messages`, {
     method: "POST",
-    headers: { Authorization: `Bot ${token}` },
+    headers: { Authorization: `Bot ${token}`, "User-Agent": DISCORD_USER_AGENT },
     body: form,
   });
   if (!response.ok) {

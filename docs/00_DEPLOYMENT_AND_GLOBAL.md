@@ -180,6 +180,14 @@ Bot 尚未加入任何 guild 時，Discord 可能阻止它主動私訊擁有者�
 - 非擁有者點擊核准按鈕時必須拒絕。
 - 核准紀錄只保存 user ID、guild ID 與 pending／approved／denied 狀態。
 
+### 4.6 Discord 登入後的骰表管理頁
+
+- 安裝申請仍依 4.1 限制為 Guild Owner、Administrator 或具 Manage Guild 權限者。
+- Bot 已獲准安裝後，該 guild 的所有現任成員都可以使用網頁管理該 guild 的骰表；不另要求管理員權限。
+- 管理頁只列出 Discord OAuth `guilds` scope 確認使用者已加入，而且 Bot 已核准的 guild。
+- 管理 session 使用一小時有效的 HttpOnly 簽章 Cookie；下載或刪除前必須再次驗證 session 內的 guild 成員資格與 Bot 核准狀態。
+- 不得讓任何 guild 成員讀取或操作其他 guild 的資料。
+
 ## 5. 全域環境變數
 
 | 變數 | 必要 | 說明 |

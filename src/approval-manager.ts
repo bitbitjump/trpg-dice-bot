@@ -8,6 +8,7 @@ import {
   listDiscordMessages,
   sendDiscordMessage,
   updateDeferredComponentMessage,
+  DISCORD_USER_AGENT,
 } from "./discord/rest.ts";
 
 const MANAGE_GUILD = 0x20n;
@@ -46,6 +47,9 @@ export class ApprovalManager {
   private readonly clientSecret: string;
   private readonly ownerUserId: string;
   private readonly publicUrl: string;
+  private approvalRecordsLoaded = false;
+  private initialization?: Promise<void>;
+  private lastInitializationAttemptAt = 0;
 
   constructor(
     token: string,
@@ -62,19 +66,29 @@ export class ApprovalManager {
   }
 
   async initialize(): Promise<void> {
-    try {
-      const channel = await createDm(this.token, this.ownerUserId);
-      this.dmChannelId = channel.id;
-      const messages = await listDiscordMessages<ApprovalMessage[]>(this.token, channel.id, 100);
-      for (const message of messages) {
-        const record = parseRecord(message.content);
-        if (record?.status === "approved") {
-          this.approvedGuilds.add(record.guildId);
-          this.persistedGuilds.add(record.guildId);
+    if (this.initialization) return this.initialization;
+    this.lastInitializationAttemptAt = Date.now();
+    this.initialization = (async () => {
+      try {
+        const channel = await createDm(this.token, this.ownerUserId);
+        this.dmChannelId = channel.id;
+        const messages = await listDiscordMessages<ApprovalMessage[]>(this.token, channel.id, 100);
+        for (const message of messages) {
+          const record = parseRecord(message.content);
+          if (record?.status === "approved") {
+            this.approvedGuilds.add(record.guildId);
+            this.persistedGuilds.add(record.guildId);
+          }
         }
+        this.approvalRecordsLoaded = true;
+      } catch (error) {
+        console.warn("尚無法開啟擁有者私訊；稍後會自動重試", error instanceof Error ? error.message : "UnknownError");
       }
-    } catch (error) {
-      console.warn("尚無法開啟擁有者私訊；首次安裝完成後會自動重試", error instanceof Error ? error.message : "UnknownError");
+    })();
+    try {
+      await this.initialization;
+    } finally {
+      this.initialization = undefined;
     }
   }
 
@@ -103,22 +117,20 @@ export class ApprovalManager {
       code,
       redirect_uri: `${this.publicUrl}/oauth/callback`,
     });
-    const response = await fetch("https://discord.com/api/v10/oauth2/token", {
+    const auth = await discordOAuthJson<{ access_token?: string }>("/oauth2/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body,
     });
-    if (!response.ok) throw new Error("Discord 登入授權失敗，請返回首頁重試");
-    const auth = await response.json() as { access_token: string };
+    if (!auth.access_token) throw new Error("Discord 登入沒有回傳存取權杖，請返回首頁重試");
     const headers = { Authorization: `Bearer ${auth.access_token}` };
     const [userResponse, guildsResponse] = await Promise.all([
-      fetch("https://discord.com/api/v10/users/@me", { headers }),
-      fetch("https://discord.com/api/v10/users/@me/guilds", { headers }),
+      discordOAuthJson<DiscordUser>("/users/@me", { headers }),
+      discordOAuthJson<DiscordGuild[]>("/users/@me/guilds", { headers }),
     ]);
-    if (!userResponse.ok || !guildsResponse.ok) throw new Error("無法讀取 Discord 使用者或伺服器清單");
-    const user = await userResponse.json() as DiscordUser;
-    const guilds = (await guildsResponse.json() as DiscordGuild[]).filter(canManageGuild);
-    return { user, guilds, mode: statePayload.mode === "manage" ? "manage" : "install" };
+    const mode: OAuthMode = statePayload.mode === "manage" ? "manage" : "install";
+    const guilds = mode === "manage" ? guildsResponse : guildsResponse.filter(canManageGuild);
+    return { user: userResponse, guilds, mode };
   }
 
   createManagementSession(user: DiscordUser, guilds: DiscordGuild[]): string {
@@ -146,7 +158,9 @@ export class ApprovalManager {
   }
 
   createTableActionToken(session: ManagementSession, guildId: string, tableName: string): string {
-    if (!session.guilds.some((guild) => guild.id === guildId)) throw new Error("你沒有管理此伺服器的權限");
+    if (!session.guilds.some((guild) => guild.id === guildId)) {
+      throw new Error("你不是此伺服器成員，或登入資料已失效");
+    }
     return this.sign({
       kind: "table-delete",
       exp: Date.now() + 15 * 60_000,
@@ -163,7 +177,7 @@ export class ApprovalManager {
       tableName: string;
     };
     if (payload.userId !== session.userId || !session.guilds.some((guild) => guild.id === payload.guildId)) {
-      throw new Error("你沒有管理此伺服器的權限");
+      throw new Error("你不是此伺服器成員，或登入資料已失效");
     }
     if (typeof payload.tableName !== "string" || payload.tableName.length === 0) {
       throw new Error("骰表名稱無效");
@@ -301,6 +315,9 @@ export class ApprovalManager {
   }
 
   async isGuildApproved(guildId: string): Promise<boolean> {
+    if (!this.approvalRecordsLoaded && Date.now() - this.lastInitializationAttemptAt >= 30_000) {
+      await this.initialize();
+    }
     return this.approvedGuilds.has(guildId);
   }
 
@@ -322,6 +339,10 @@ export class ApprovalManager {
           console.error("無法保存首次安裝核准紀錄", error instanceof Error ? error.message : "UnknownError");
         }
       }
+      return false;
+    }
+    if (!this.approvalRecordsLoaded) {
+      console.warn(`核准紀錄尚未載入；為避免誤退，暫不處理伺服器 ${guildId}`);
       return false;
     }
     await leaveGuild(this.token, guildId);
@@ -383,6 +404,60 @@ export class ApprovalManager {
     if (signature !== expected) return undefined;
     return { action, userId, guildId };
   }
+}
+
+async function discordOAuthJson<T>(path: string, init: RequestInit): Promise<T> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    let response: Response;
+    try {
+      const headers = new Headers(init.headers);
+      headers.set("User-Agent", DISCORD_USER_AGENT);
+      response = await fetch(`https://discord.com/api/v10${path}`, {
+        ...init,
+        headers,
+      });
+    } catch (error) {
+      if (attempt === 2) throw new Error("暫時無法連線 Discord，請稍候 1–2 分鐘後從首頁重新登入", { cause: error });
+      await new Promise((resolve) => setTimeout(resolve, (attempt + 1) * 1_000));
+      continue;
+    }
+    const text = await response.text();
+    if (response.status === 429 || response.status >= 500) {
+      if (attempt < 2) {
+        const retryAfter = oauthRetryAfterMs(response, text, attempt);
+        if (retryAfter <= 5_000) {
+          await new Promise((resolve) => setTimeout(resolve, retryAfter));
+          continue;
+        }
+      }
+      throw new Error("Discord 暫時限制登入請求，請稍候 1–2 分鐘後從首頁重新登入");
+    }
+    if (!response.ok) {
+      throw new Error(response.status === 400
+        ? "Discord 授權碼已失效，請返回首頁重新登入"
+        : "Discord 登入授權失敗，請返回首頁重試");
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch (error) {
+      if (attempt === 2) throw new Error("Discord 登入服務回傳異常，請稍候 1–2 分鐘後重試", { cause: error });
+      await new Promise((resolve) => setTimeout(resolve, (attempt + 1) * 1_000));
+    }
+  }
+  throw new Error("Discord 登入服務暫時無法使用");
+}
+
+function oauthRetryAfterMs(response: Response, body: string, attempt: number): number {
+  const rawHeader = response.headers.get("Retry-After") ?? response.headers.get("X-RateLimit-Reset-After");
+  const header = rawHeader === null ? Number.NaN : Number(rawHeader);
+  if (Number.isFinite(header) && header >= 0) return Math.ceil(header * 1_000);
+  try {
+    const parsed = JSON.parse(body) as { retry_after?: number };
+    if (typeof parsed.retry_after === "number" && parsed.retry_after >= 0) return Math.ceil(parsed.retry_after * 1_000);
+  } catch {
+    // Cloudflare 的 HTML 限流頁沒有 JSON retry_after。
+  }
+  return (attempt + 1) * 1_000;
 }
 
 function canManageGuild(guild: DiscordGuild): boolean {

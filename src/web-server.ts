@@ -275,14 +275,14 @@ function renderStatusPage(displayName: string, token: string): string {
 
 function renderManagementHome(displayName: string, session: ManagementSession): string {
   const guilds = session.guilds.length === 0
-    ? "<p>找不到你有管理權限的 Discord 伺服器。</p>"
+    ? "<p>找不到你已加入且已獲准使用骰塔的 Discord 伺服器。</p>"
     : session.guilds.map((guild) => `<a class="card" href="/manage/guild?guild=${encodeURIComponent(guild.id)}">
         <strong>${escapeHtml(guild.name)}</strong><small>伺服器 ID：${escapeHtml(guild.id)}</small>
       </a>`).join("\n");
   return page(displayName, `
     <h1>管理伺服器骰表</h1>
     <p>登入身分：${escapeHtml(session.userName)}（<code>${escapeHtml(session.userId)}</code>）</p>
-    <p class="help">只列出你目前擁有「管理伺服器」或管理者權限，而且已獲准安裝骰塔的伺服器。</p>
+    <p class="help">只列出你目前已加入，而且已獲准安裝骰塔的伺服器；該伺服器成員皆可管理自己的骰表資料。</p>
     <div class="cards">${guilds}</div>
     <form method="post" action="/manage/logout"><button class="invite secondary" type="submit">登出管理頁</button></form>`);
 }
@@ -365,7 +365,7 @@ function managementSession(request: IncomingMessage, approvals: ApprovalManager)
 
 function managedGuild(session: ManagementSession, guildId: string | null): { id: string; name: string } {
   const guild = session.guilds.find((candidate) => candidate.id === guildId);
-  if (!guild) throw new Error("你沒有管理此伺服器的權限");
+  if (!guild) throw new Error("你不是此伺服器成員，或登入資料已失效");
   return guild;
 }
 
