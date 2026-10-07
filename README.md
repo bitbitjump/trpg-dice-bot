@@ -17,13 +17,13 @@
 - `/table roll`、`list`、`show`、`delete`
 - `/privacy` 直接查看資料保存方式
 - CoC 7版 `/cc check`、`/cc sc`、技能成長、一般對抗、車卡擲骰面板
-- `/help coc` 載入規則詞條 CSV，支援分類、別名、近似搜尋、KP 資料隔離與公開按鈕
+- `/help`、`/help robot`、`/cc help robot` 與 `/cc help <詞條>` 分層說明；CoC 規則詞條支援分類、別名、近似搜尋、KP 資料隔離與公開按鈕
 - `/trpg session`、CoC 狀態／資源、持有物、recap 白板、分流 Thread 與 `/save` JSON 備份
 - guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫
 - Discord Gateway 斷線重連、session resume 及 rate-limit 基本處理
 - Render 免費主機喚醒頁與 `/healthz` 上線狀態
 - Discord OAuth 管理員身分驗證、擁有者私訊核准與核准前禁止安裝
-- 網頁管理中心：Discord 登入後只列出本人可管理的伺服器，可查看、下載及刪除該 guild 的骰表
+- 網頁管理中心：Discord 登入後只列出本人仍是成員且 Bot 已加入的伺服器；一般成員即可查看、下載及刪除該 guild 的骰表
 - Render 80% 私訊警告、95% 頻道通知與自動暫停
 - 可直接由 GitHub Repo 使用 `render.yaml` 部署
 
