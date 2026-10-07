@@ -6,11 +6,13 @@ import type { ApprovalManager } from "../src/approval-manager.ts";
 import type { TableStore } from "../src/tables/table-store.ts";
 
 test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
+  let wakeRequests = 0;
   const server = startWebServer({
     port: 0,
     applicationId: "123456789",
     displayName: "測試機器人",
     getGatewayStatus: () => ({ gatewayReady: true, user: "Dice#0001" }),
+    wakeGateway: () => { wakeRequests += 1; },
   });
   context.after(() => server.close());
   await once(server, "listening");
@@ -23,6 +25,10 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   const html = await page.text();
   assert.match(html, /測試機器人喚醒器/u);
   assert.match(html, /client_id=123456789/u);
+
+  const wake = await fetch(`${baseUrl}/api/wake`, { method: "POST" });
+  assert.equal(wake.status, 202);
+  assert.equal(wakeRequests, 1);
 
   const health = await fetch(`${baseUrl}/healthz`);
   assert.equal(health.status, 200);

@@ -33,10 +33,10 @@ const webServer = startWebServer({
   applicationId: config.applicationId,
   displayName: config.botDisplayName,
   getGatewayStatus: () => gateway.status(),
+  wakeGateway: () => gateway.start(),
   approvals,
   tables,
 });
-gateway.start();
 
 void initializeBackgroundServices().catch((error) => {
   console.error("背景初始化失敗；Web 與 Gateway 會繼續運作", error);

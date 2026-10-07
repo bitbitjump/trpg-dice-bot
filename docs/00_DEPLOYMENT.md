@@ -246,6 +246,8 @@ Bot 尚未加入任何 guild 時，Discord 可能阻止它主動私訊擁有者�
 - 申請安裝按鈕
 - 基本指令摘要
 
+首頁載入後才呼叫 `POST /api/wake` 啟動 Discord Gateway。單純開啟 OAuth、安裝申請或骰表管理頁只喚醒 HTTP 服務，不得讓 Bot 顯示上線。
+
 ### 7.2 `/healthz`
 
 至少回傳：
@@ -263,6 +265,9 @@ Bot 尚未加入任何 guild 時，Discord 可能阻止它主動私訊擁有者�
 
 ### 7.3 Gateway
 
+- 採延遲啟動；Web Service 冷啟動時不得自動連線。
+- 只有首頁的明確喚醒請求才能啟動 Gateway；重複喚醒必須保持冪等，不得建立多條連線。
+- Gateway 尚未啟動時，管理頁仍可透過 Discord REST 讀寫 guild-owned 骰表資料。
 - 實作 heartbeat、ACK、session resume 與 reconnect。
 - 可恢復時 Resume，不可恢復時 Identify。
 - 重連採指數退避及 jitter。

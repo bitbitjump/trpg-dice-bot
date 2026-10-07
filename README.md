@@ -91,11 +91,13 @@ test/                      Node 內建測試
 
 一般部署不必另設 `DISCORD_OAUTH_REDIRECT_URI`。只有搬遷主機、且 Discord 尚未加入新網址時，才暫時把它設為已登記的舊回呼網址，並讓舊網址執行 `node src/oauth-callback-proxy.ts`、以 `OAUTH_PROXY_TARGET` 指向新服務；完成 Developer Portal 遷移後應移除此過渡層。
 
-喚醒頁另提供「使用 Discord 登入並管理伺服器骰表」。安裝 Bot 仍限具管理權限者申請，但管理頁允許該伺服器的所有成員使用。管理 session 僅保存於一小時有效的 HttpOnly 簽章 Cookie；每次讀取、下載或刪除前都會檢查 OAuth 確認的 guild 成員身分及 Bot 核准狀態。網頁不建立獨立資料庫，所有骰表仍直接讀寫各 guild 自己的 `dice-bot-data` 頻道。
+喚醒頁另提供「使用 Discord 登入並管理伺服器骰表」。安裝 Bot 仍限具管理權限者申請，但管理頁允許該伺服器的所有成員使用。管理 session 保存於一小時有效的 HttpOnly 簽章 Cookie；若手機 WebView 不接受 Cookie，則改用只保存在 Render 記憶體的一小時短效隨機代碼，不把 Discord 身分資料放進網址。每次讀取、下載或刪除前都會檢查 OAuth 確認的 guild 成員身分及 Bot 核准狀態。網頁不建立持久化資料庫，所有骰表仍直接讀寫各 guild 自己的 `dice-bot-data` 頻道。
+
+Discord Gateway 採延遲啟動：單純進入管理頁只會喚醒 Web Service，Bot 仍保持離線，並以 Discord REST 讀寫骰表；只有開啟首頁時，首頁才呼叫 `/api/wake` 讓 Bot 連上 Gateway。
 
 若設定 Render API Key，機器人每 5 分鐘及執行指令前檢查自身服務的當月執行時間。約 600 小時（80%）時私訊擁有者，約 712.5 小時（95%）時通知最後使用頻道並呼叫 Render Suspend API。`.github/workflows/resume-render.yml` 會於每月 1 日嘗試重新啟動服務；需在 GitHub Actions Secrets 設定同名 `RENDER_API_KEY` 與 `RENDER_SERVICE_ID`。
 
-這個設定不使用付費保活。Render 免費 Web Service 閒置後會休眠；下次開啟喚醒頁即重新啟動。免費方案的時數、流量與冷啟動限制仍以 [Render 官方說明](https://render.com/docs/free) 為準。
+這個設定不使用付費保活。Render 免費 Web Service 閒置後會休眠；下次開啟任一網站頁面會先喚醒 Web Service，而只有首頁會再喚醒 Discord Bot。免費方案的時數、流量與冷啟動限制仍以 [Render 官方說明](https://render.com/docs/free) 為準。
 
 ## 執行
 

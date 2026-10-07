@@ -11,6 +11,7 @@ export type WebServerOptions = {
   applicationId: string;
   displayName: string;
   getGatewayStatus: () => GatewayStatus;
+  wakeGateway?: () => void;
   approvals?: ApprovalManager;
   tables?: TableStore;
 };
@@ -138,6 +139,12 @@ async function handleRequest(
         response.end(renderManagementHome(options.displayName, session, resolved.sid));
         return;
       }
+      if (request.method === "POST" && url.pathname === "/api/wake") {
+        options.wakeGateway?.();
+        response.writeHead(202, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        response.end('{"ok":true}');
+        return;
+      }
       if (request.method === "GET" && url.pathname === "/manage/guild" && options.approvals && options.tables) {
         const resolved = managementSession(request, options.approvals, managementSessions, url.searchParams.get("sid"));
         const session = resolved.session;
@@ -232,6 +239,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
   </main>
   <script>
     const state = document.querySelector('#state');
+    fetch('/api/wake',{method:'POST',cache:'no-store'}).catch(()=>{});
     async function check(){
       try{
         const response=await fetch('/healthz',{cache:'no-store'});const data=await response.json();

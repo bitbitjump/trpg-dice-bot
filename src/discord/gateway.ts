@@ -13,6 +13,7 @@ export class DiscordGateway {
   private heartbeatAcknowledged = true;
   private reconnectAttempts = 0;
   private stopped = false;
+  private started = false;
   private ready = false;
   private userLabel?: string;
   private readonly token: string;
@@ -24,11 +25,14 @@ export class DiscordGateway {
   }
 
   start(): void {
+    if (this.started && !this.stopped) return;
+    this.started = true;
     this.stopped = false;
     this.connect();
   }
 
   stop(): void {
+    this.started = false;
     this.stopped = true;
     this.ready = false;
     if (this.heartbeat) clearInterval(this.heartbeat);
@@ -59,6 +63,7 @@ export class DiscordGateway {
       this.heartbeat = undefined;
       if ([4004, 4010, 4011, 4013, 4014].includes(event.code)) {
         console.error(`Gateway 發生不可恢復錯誤 ${event.code}：${event.reason}`);
+        this.started = false;
         this.stopped = true;
         return;
       }
