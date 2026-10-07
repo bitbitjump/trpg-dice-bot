@@ -184,6 +184,7 @@ Bot 尚未加入任何 guild 時，Discord 可能阻止它主動私訊擁有者�
 | `DISCORD_CLIENT_SECRET` | 是 | OAuth2 Client Secret 及簽章秘密 |
 | `DISCORD_OWNER_USER_ID` | 是 | 唯一能核准安裝的 User ID |
 | `PUBLIC_URL` | Render 可省略 | 公開根網址；可使用 `RENDER_EXTERNAL_URL` |
+| `DISCORD_OAUTH_REDIRECT_URI` | 否 | 搬遷期間暫用的已登記 OAuth 回呼網址；一般部署省略 |
 | `DISCORD_GUILD_ID` | 否 | 開發期測試 guild；正式環境移除 |
 | `PORT` | 否 | HTTP port，預設 10000 |
 | `BOT_DISPLAY_NAME` | 否 | 網頁顯示名稱 |

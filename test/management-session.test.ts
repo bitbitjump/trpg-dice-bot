@@ -2,6 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ApprovalManager } from "../src/approval-manager.ts";
 
+test("OAuth 可在主機搬遷期間沿用已登記的舊回呼網址", () => {
+  const redirectUri = "https://old.example.test/oauth/callback";
+  const approvals = new ApprovalManager(
+    "token",
+    "123",
+    "secret",
+    "owner",
+    "https://new.example.test",
+    redirectUri,
+  );
+  assert.equal(new URL(approvals.oauthStartUrl("manage")).searchParams.get("redirect_uri"), redirectUri);
+});
+
 test("管理登入 session 只授權 OAuth 回傳的 guild", () => {
   const approvals = new ApprovalManager("token", "123", "secret", "owner", "https://example.test");
   const token = approvals.createManagementSession(

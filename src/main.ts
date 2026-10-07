@@ -18,6 +18,7 @@ const approvals = new ApprovalManager(
   config.clientSecret,
   config.ownerUserId,
   config.publicUrl,
+  config.oauthRedirectUri,
 );
 const usage = new UsageMonitor(config.token, config.ownerUserId, config.renderApiKey, config.renderServiceId);
 const guildData = new DiscordGuildDataStore(config.token, config.applicationId);

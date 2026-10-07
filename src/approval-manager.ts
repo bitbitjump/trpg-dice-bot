@@ -50,6 +50,7 @@ export class ApprovalManager {
   private readonly clientSecret: string;
   private readonly ownerUserId: string;
   private readonly publicUrl: string;
+  private readonly oauthRedirectUri: string;
   private approvalRecordsLoaded = false;
   private initialization?: Promise<void>;
   private lastInitializationAttemptAt = 0;
@@ -60,12 +61,14 @@ export class ApprovalManager {
     clientSecret: string,
     ownerUserId: string,
     publicUrl: string,
+    oauthRedirectUri = `${publicUrl}/oauth/callback`,
   ) {
     this.token = token;
     this.applicationId = applicationId;
     this.clientSecret = clientSecret;
     this.ownerUserId = ownerUserId;
     this.publicUrl = publicUrl;
+    this.oauthRedirectUri = oauthRedirectUri;
   }
 
   async initialize(): Promise<void> {
@@ -101,7 +104,7 @@ export class ApprovalManager {
       response_type: "code",
       client_id: this.applicationId,
       scope: "identify guilds",
-      redirect_uri: `${this.publicUrl}/oauth/callback`,
+      redirect_uri: this.oauthRedirectUri,
       prompt: "consent",
       state,
     });
@@ -118,7 +121,7 @@ export class ApprovalManager {
       client_secret: this.clientSecret,
       grant_type: "authorization_code",
       code,
-      redirect_uri: `${this.publicUrl}/oauth/callback`,
+      redirect_uri: this.oauthRedirectUri,
     });
     const auth = await discordOAuthJson<{ access_token?: string }>("/oauth2/token", {
       method: "POST",

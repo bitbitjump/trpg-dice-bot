@@ -61,6 +61,7 @@ test/                      Node 內建測試
    DISCORD_CLIENT_SECRET=你的_OAuth2_Client_Secret
    DISCORD_OWNER_USER_ID=你的_Discord_使用者_ID
    PUBLIC_URL=https://你的服務.onrender.com
+   DISCORD_OAUTH_REDIRECT_URI=https://你的服務.onrender.com/oauth/callback
    DISCORD_GUILD_ID=測試伺服器_ID
    PORT=10000
    BOT_DISPLAY_NAME=TRPG 骰子機器人
@@ -87,6 +88,8 @@ test/                      Node 內建測試
 5. Render 會自動提供 `RENDER_EXTERNAL_URL`，不必手動填 `PUBLIC_URL`。部署完成後，開啟 Render 提供的 `.onrender.com` 網址；頁面會顯示主機啟動中或 Discord Bot 已上線，並提供邀請與管理按鈕。
 
 在 Discord Developer Portal 的 OAuth2 Redirects 加入 `PUBLIC_URL/oauth/callback`。申請人會先以 Discord 登入；網頁只列出其擁有管理權限的伺服器。機器人擁有者本人可完成首次安裝，其他人則必須等待擁有者在 Discord 私訊中按「同意」。
+
+一般部署不必另設 `DISCORD_OAUTH_REDIRECT_URI`。只有搬遷主機、且 Discord 尚未加入新網址時，才暫時把它設為已登記的舊回呼網址，並讓舊網址執行 `node src/oauth-callback-proxy.ts`、以 `OAUTH_PROXY_TARGET` 指向新服務；完成 Developer Portal 遷移後應移除此過渡層。
 
 喚醒頁另提供「使用 Discord 登入並管理伺服器骰表」。安裝 Bot 仍限具管理權限者申請，但管理頁允許該伺服器的所有成員使用。管理 session 僅保存於一小時有效的 HttpOnly 簽章 Cookie；每次讀取、下載或刪除前都會檢查 OAuth 確認的 guild 成員身分及 Bot 核准狀態。網頁不建立獨立資料庫，所有骰表仍直接讀寫各 guild 自己的 `dice-bot-data` 頻道。
 

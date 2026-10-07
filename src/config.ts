@@ -10,6 +10,7 @@ export type BotConfig = {
   clientSecret: string;
   ownerUserId: string;
   publicUrl: string;
+  oauthRedirectUri: string;
   guildId?: string;
   port: number;
   botDisplayName: string;
@@ -28,12 +29,20 @@ export function loadConfig(): BotConfig {
   if (!clientSecret) throw new Error("缺少 DISCORD_CLIENT_SECRET；核准安裝流程需要 OAuth2 Client Secret");
   if (!ownerUserId) throw new Error("缺少 DISCORD_OWNER_USER_ID；請填入接收核准私訊的 Discord 使用者 ID");
   if (!publicUrl) throw new Error("缺少 PUBLIC_URL；請填入 Render 的 https://….onrender.com 網址");
+  const normalizedPublicUrl = publicUrl.replace(/\/$/u, "");
+  const oauthRedirectUri = process.env.DISCORD_OAUTH_REDIRECT_URI?.trim()
+    || `${normalizedPublicUrl}/oauth/callback`;
+  const parsedRedirectUri = new URL(oauthRedirectUri);
+  if (parsedRedirectUri.protocol !== "https:") {
+    throw new Error("DISCORD_OAUTH_REDIRECT_URI 必須是 https 網址");
+  }
   return {
     token,
     applicationId,
     clientSecret,
     ownerUserId,
-    publicUrl: publicUrl.replace(/\/$/u, ""),
+    publicUrl: normalizedPublicUrl,
+    oauthRedirectUri,
     guildId: process.env.DISCORD_GUILD_ID?.trim() || undefined,
     port: parsePort(process.env.PORT),
     botDisplayName: process.env.BOT_DISPLAY_NAME?.trim() || "骰塔",
