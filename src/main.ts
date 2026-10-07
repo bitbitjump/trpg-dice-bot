@@ -41,8 +41,12 @@ const webServer = startWebServer({
 });
 
 if (config.registerCommandsOnStart) {
-  await registerCommands(config.token, config.applicationId, COMMANDS, config.guildId);
-  console.log(`Slash Commands 已註冊到${config.guildId ? `測試伺服器 ${config.guildId}` : "全域"}`);
+  try {
+    await registerCommands(config.token, config.applicationId, COMMANDS, config.guildId);
+    console.log(`Slash Commands 已註冊到${config.guildId ? `測試伺服器 ${config.guildId}` : "全域"}`);
+  } catch (error) {
+    console.error("Discord API 暫時無法註冊 Slash Commands；Bot 將先繼續上線並於下次啟動重試", error);
+  }
 }
 
 gateway.start();

@@ -2,32 +2,62 @@ const API_BASE = "https://discord.com/api/v10";
 
 export async function discordRequest<T>(
   path: string,
-  options: { token?: string; method?: string; body?: unknown; attempts?: number } = {},
+  options: { token?: string; method?: string; body?: unknown; attempts?: number; retryDelayMs?: number } = {},
 ): Promise<T> {
-  const attempts = options.attempts ?? 2;
+  const attempts = Math.max(1, options.attempts ?? 3);
+  const retryDelayMs = Math.max(0, options.retryDelayMs ?? 500);
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const response = await fetch(`${API_BASE}${path}`, {
-      method: options.method ?? "GET",
-      headers: {
-        ...(options.token ? { Authorization: `Bot ${options.token}` } : {}),
-        ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    });
-
-    if (response.status === 429 && attempt + 1 < attempts) {
-      const rateLimit = await response.json() as { retry_after?: number };
-      await new Promise((resolve) => setTimeout(resolve, Math.ceil((rateLimit.retry_after ?? 1) * 1_000)));
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        method: options.method ?? "GET",
+        headers: {
+          ...(options.token ? { Authorization: `Bot ${options.token}` } : {}),
+          ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      });
+    } catch (error) {
+      if (attempt + 1 >= attempts) throw error;
+      await waitBeforeRetry(retryDelayMs, attempt);
       continue;
     }
+
+    if (response.status === 429 && attempt + 1 < attempts) {
+      const rateLimit = safeJson(await response.text()) as { retry_after?: number } | undefined;
+      await new Promise((resolve) => setTimeout(resolve, Math.ceil((rateLimit?.retry_after ?? 1) * 1_000)));
+      continue;
+    }
+    const details = response.status === 204 ? "" : await response.text();
     if (!response.ok) {
-      const details = await response.text();
+      if (response.status >= 500 && attempt + 1 < attempts) {
+        await waitBeforeRetry(retryDelayMs, attempt);
+        continue;
+      }
       throw new Error(`Discord API ${response.status} ${response.statusText}: ${details.slice(0, 1_000)}`);
     }
     if (response.status === 204) return undefined as T;
-    return await response.json() as T;
+    const parsed = safeJson(details);
+    if (parsed !== undefined) return parsed as T;
+    if (attempt + 1 < attempts) {
+      await waitBeforeRetry(retryDelayMs, attempt);
+      continue;
+    }
+    throw new Error(`Discord API 回傳非 JSON 內容：${details.slice(0, 200)}`);
   }
   throw new Error("Discord API 請求重試次數已用完");
+}
+
+function safeJson(value: string): unknown | undefined {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+async function waitBeforeRetry(baseDelayMs: number, attempt: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, baseDelayMs * (attempt + 1)));
 }
 
 export async function registerCommands(
