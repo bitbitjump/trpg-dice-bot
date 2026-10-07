@@ -31,6 +31,7 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   assert.match(html, /commandTips\.length-1/u);
   assert.match(html, />查看完整指令說明<\/a>/u);
   assert.doesNotMatch(html, /查看完整指令說明 →/u);
+  assert.match(html, /transform:translateY\(-3vh\)/u);
 
   const wake = await fetch(`${baseUrl}/api/wake`, { method: "POST" });
   assert.equal(wake.status, 202);
@@ -99,6 +100,7 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>跨系統團務/u);
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Call of Cthulhu 7版/u);
   assert.match(commandsHtml, /transition:grid-template-rows \.32s ease/u);
+  assert.doesNotMatch(commandsHtml, /⌄/u);
   assert.doesNotMatch(commandsHtml, /command-category/u);
 
   const guild = await fetch(`${baseUrl}/manage/guild?guild=100`, { headers });
