@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
 import { startWebServer } from "../src/web-server.ts";
+import type { ApprovalManager } from "../src/approval-manager.ts";
+import type { TableStore } from "../src/tables/table-store.ts";
 
 test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   const server = startWebServer({
@@ -27,4 +29,41 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   const healthBody = await health.json() as { gateway_ready: boolean; user: string };
   assert.equal(healthBody.gateway_ready, true);
   assert.equal(healthBody.user, "Dice#0001");
+});
+
+test("管理 OAuth 回呼使用 Lax Cookie，允許手機跨站轉址後進入管理頁", async (context) => {
+  const approvals = {
+    oauthStartUrl: () => "https://discord.test/oauth?state=signed-state",
+    exchangeOAuth: async () => ({
+      mode: "manage" as const,
+      user: { id: "42", username: "friend" },
+      guilds: [],
+    }),
+    createManagementSession: () => "signed-session",
+  } as unknown as ApprovalManager;
+  const server = startWebServer({
+    port: 0,
+    applicationId: "123456789",
+    displayName: "測試機器人",
+    getGatewayStatus: () => ({ gatewayReady: true }),
+    approvals,
+    tables: {} as TableStore,
+  });
+  context.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const response = await fetch(
+    `http://127.0.0.1:${address.port}/oauth/callback?code=code&state=signed-state`,
+    {
+      redirect: "manual",
+      headers: { Cookie: "oauth_state=signed-state" },
+    },
+  );
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), "/manage");
+  const cookies = response.headers.get("set-cookie") ?? "";
+  assert.match(cookies, /manage_session=signed-session/u);
+  assert.match(cookies, /SameSite=Lax/u);
+  assert.doesNotMatch(cookies, /SameSite=Strict/u);
 });

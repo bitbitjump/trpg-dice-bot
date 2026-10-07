@@ -78,7 +78,7 @@ async function handleRequest(
             Location: "/manage",
             "Set-Cookie": [
               "oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/oauth; Max-Age=0",
-              `manage_session=${encodeURIComponent(session)}; HttpOnly; Secure; SameSite=Strict; Path=/manage; Max-Age=3600`,
+              `manage_session=${encodeURIComponent(session)}; HttpOnly; Secure; SameSite=Lax; Path=/manage; Max-Age=3600`,
             ],
             "Cache-Control": "no-store",
           });
@@ -168,7 +168,7 @@ async function handleRequest(
       if (request.method === "POST" && url.pathname === "/manage/logout") {
         response.writeHead(303, {
           Location: "/",
-          "Set-Cookie": "manage_session=; HttpOnly; Secure; SameSite=Strict; Path=/manage; Max-Age=0",
+          "Set-Cookie": "manage_session=; HttpOnly; Secure; SameSite=Lax; Path=/manage; Max-Age=0",
           "Cache-Control": "no-store",
         });
         response.end();
