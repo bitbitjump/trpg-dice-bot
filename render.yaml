@@ -1,9 +1,9 @@
 services:
   - type: web
-    name: dice-tower-bitbitjump
+    name: dice-tower-bitbitjump-oregon
     runtime: node
     plan: free
-    region: singapore
+    region: oregon
     buildCommand: npm install --omit=dev
     startCommand: node src/main.ts
     healthCheckPath: /healthz
