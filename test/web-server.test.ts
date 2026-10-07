@@ -25,6 +25,7 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   const html = await page.text();
   assert.match(html, /測試機器人｜TRPG Discord 機器人/u);
   assert.match(html, /client_id=123456789/u);
+  assert.match(html, /home-actions\{display:grid;grid-template-columns:1fr/u);
 
   const wake = await fetch(`${baseUrl}/api/wake`, { method: "POST" });
   assert.equal(wake.status, 202);
@@ -89,9 +90,10 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   const commandsHtml = await commands.text();
   assert.match(commandsHtml, /\/cc create/u);
   assert.match(commandsHtml, /https:\/\/dice-tower-bitbitjump\.onrender\.com\//u);
-  assert.match(commandsHtml, /<details class="command-group"><summary>基本功能<\/summary>/u);
-  assert.match(commandsHtml, /<details class="command-group"><summary>跨系統團務<\/summary>/u);
-  assert.match(commandsHtml, /<details class="command-group"><summary>Call of Cthulhu 7版<\/summary>/u);
+  assert.match(commandsHtml, /class="accordion-toggle"[^>]+>基本功能/u);
+  assert.match(commandsHtml, /class="accordion-toggle"[^>]+>跨系統團務/u);
+  assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Call of Cthulhu 7版/u);
+  assert.match(commandsHtml, /transition:grid-template-rows \.32s ease/u);
   assert.doesNotMatch(commandsHtml, /command-category/u);
 
   const guild = await fetch(`${baseUrl}/manage/guild?guild=100`, { headers });
