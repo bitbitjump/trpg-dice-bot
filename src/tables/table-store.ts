@@ -18,6 +18,12 @@ export interface TableStore {
     parsed: ParsedDiceTable,
     replace: boolean,
   ): Promise<{ table: StoredDiceTable; replaced: boolean }>;
+  update(
+    guildId: string,
+    userId: string,
+    originalName: string,
+    parsed: ParsedDiceTable,
+  ): Promise<StoredDiceTable>;
   delete(guildId: string, name: string): Promise<boolean>;
 }
 
@@ -89,6 +95,41 @@ export class DiceTableStore implements TableStore {
       if (deleted) await this.write({ ...database, tables: next });
     });
     return deleted;
+  }
+
+  async update(
+    guildId: string,
+    _userId: string,
+    originalName: string,
+    parsed: ParsedDiceTable,
+  ): Promise<StoredDiceTable> {
+    let result: StoredDiceTable | undefined;
+    await this.enqueue(async () => {
+      const database = await this.read();
+      const originalNormalizedName = normalizeTableName(originalName);
+      const index = database.tables.findIndex(
+        (table) => table.guildId === guildId && table.normalizedName === originalNormalizedName,
+      );
+      if (index < 0) throw new Error(`找不到骰表「${originalName}」`);
+      const collision = database.tables.findIndex(
+        (table) => table.guildId === guildId && table.normalizedName === parsed.normalizedName,
+      );
+      if (collision >= 0 && collision !== index) throw new Error(`骰表「${parsed.displayName}」已存在`);
+      const existing = database.tables[index]!;
+      result = {
+        displayName: parsed.displayName,
+        normalizedName: parsed.normalizedName,
+        diceExpression: parsed.diceExpression,
+        minResult: parsed.minResult,
+        maxResult: parsed.maxResult,
+        entries: parsed.entries.map(({ start, end, content }) => ({ start, end, content })),
+        id: existing.id,
+        guildId,
+      };
+      database.tables[index] = result;
+      await this.write(database);
+    });
+    return result!;
   }
 
   private async read(): Promise<DatabaseShape> {

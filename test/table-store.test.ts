@@ -24,8 +24,15 @@ test("骰表依 guild 隔離、拒絕未授權覆寫並可刪除", async (contex
   assert.equal("updatedBy" in replaced.table, false);
   assert.equal("sourceLine" in replaced.table.entries[0]!, false);
 
+  const renamed = parseDiceTable("@dice 1d2\n#1 C\n#2 D", { commandName: "新名稱" });
+  const updated = await store.update("guild-a", "user-c", "測試表", renamed);
+  assert.equal(updated.id, created.table.id);
+  assert.equal(updated.displayName, "新名稱");
+  assert.equal(await store.get("guild-a", "測試表"), undefined);
+  assert.equal((await store.get("guild-a", "新名稱"))?.entries[0]?.content, "C");
+
   const persisted = JSON.parse(await readFile(join(directory, "dice-tables.json"), "utf8"));
   assert.equal(persisted.tables.length, 1);
-  assert.equal(await store.delete("guild-a", "測試表"), true);
-  assert.equal(await store.delete("guild-a", "測試表"), false);
+  assert.equal(await store.delete("guild-a", "新名稱"), true);
+  assert.equal(await store.delete("guild-a", "新名稱"), false);
 });

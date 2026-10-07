@@ -23,7 +23,7 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   const page = await fetch(`${baseUrl}/`);
   assert.equal(page.status, 200);
   const html = await page.text();
-  assert.match(html, /測試機器人喚醒器/u);
+  assert.match(html, /測試機器人｜TRPG Discord 機器人/u);
   assert.match(html, /client_id=123456789/u);
 
   const wake = await fetch(`${baseUrl}/api/wake`, { method: "POST" });
@@ -35,6 +35,87 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   const healthBody = await health.json() as { gateway_ready: boolean; user: string };
   assert.equal(healthBody.gateway_ready, true);
   assert.equal(healthBody.user, "Dice#0001");
+});
+
+test("公開網站提供指令頁，伺服器成員可從網頁新增及修改骰表", async (context) => {
+  const table = {
+    id: "table-1",
+    guildId: "100",
+    displayName: "原骰表",
+    normalizedName: "原骰表",
+    diceExpression: "1d2",
+    minResult: 1,
+    maxResult: 2,
+    entries: [{ start: 1, end: 1, content: "A" }, { start: 2, end: 2, content: "B" }],
+  };
+  const saved: string[] = [];
+  const updated: Array<{ original: string; name: string }> = [];
+  const approvals = {
+    readManagementSession: () => ({ userId: "42", userName: "friend", guilds: [{ id: "100", name: "測試伺服器" }] }),
+    isGuildApproved: async () => true,
+    createTableSaveToken: (_session: unknown, _guildId: string, originalName?: string) => originalName ? "edit-token" : "new-token",
+    verifyTableSave: (_session: unknown, token: string) => ({ guildId: "100", originalName: token === "edit-token" ? "原骰表" : undefined }),
+    createTableActionToken: () => "delete-token",
+  } as unknown as ApprovalManager;
+  const tables = {
+    list: async () => [table],
+    get: async (_guildId: string, name: string) => name === "原骰表" ? table : undefined,
+    save: async (_guildId: string, _userId: string, parsed: { displayName: string }) => {
+      saved.push(parsed.displayName);
+      return { table, replaced: false };
+    },
+    update: async (_guildId: string, _userId: string, original: string, parsed: { displayName: string }) => {
+      updated.push({ original, name: parsed.displayName });
+      return table;
+    },
+  } as unknown as TableStore;
+  const server = startWebServer({
+    port: 0,
+    applicationId: "123456789",
+    displayName: "骰塔",
+    getGatewayStatus: () => ({ gatewayReady: false }),
+    approvals,
+    tables,
+  });
+  context.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const headers = { Cookie: "manage_session=signed-session" };
+
+  const commands = await fetch(`${baseUrl}/commands`);
+  assert.equal(commands.status, 200);
+  const commandsHtml = await commands.text();
+  assert.match(commandsHtml, /\/cc create/u);
+  assert.match(commandsHtml, /https:\/\/dice-tower-bitbitjump\.onrender\.com\//u);
+
+  const guild = await fetch(`${baseUrl}/manage/guild?guild=100`, { headers });
+  const guildHtml = await guild.text();
+  assert.match(guildHtml, /新增骰表/u);
+  assert.match(guildHtml, /編輯骰表/u);
+
+  const createPage = await fetch(`${baseUrl}/manage/table/edit?guild=100`, { headers });
+  assert.match(await createPage.text(), /name="source"/u);
+  const created = await fetch(`${baseUrl}/manage/table/save`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ action_token: "new-token", name: "新骰表", source: "@dice 1d2\n#1 A\n#2 B" }),
+    redirect: "manual",
+  });
+  assert.equal(created.status, 303);
+  assert.deepEqual(saved, ["新骰表"]);
+
+  const editPage = await fetch(`${baseUrl}/manage/table/edit?guild=100&name=${encodeURIComponent("原骰表")}`, { headers });
+  assert.match(await editPage.text(), /@dice 1d2/u);
+  const edited = await fetch(`${baseUrl}/manage/table/save`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ action_token: "edit-token", name: "改名骰表", source: "@dice 1d2\n#1 C\n#2 D" }),
+    redirect: "manual",
+  });
+  assert.equal(edited.status, 303);
+  assert.deepEqual(updated, [{ original: "原骰表", name: "改名骰表" }]);
 });
 
 test("管理 OAuth 回呼使用 Lax Cookie 與短效代碼，手機不收 Cookie 仍可進入管理頁", async (context) => {

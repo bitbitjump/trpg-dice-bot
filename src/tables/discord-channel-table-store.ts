@@ -179,6 +179,37 @@ export class DiscordChannelTableStore implements TableStore {
     return requestDiscord<T>(path, { token: this.token, ...options });
   }
 
+  async update(
+    guildId: string,
+    _userId: string,
+    originalName: string,
+    parsed: ParsedDiceTable,
+  ): Promise<StoredDiceTable> {
+    let result: StoredDiceTable | undefined;
+    await this.enqueue(async () => {
+      const data = await this.readGuild(guildId);
+      const originalNormalizedName = normalizeTableName(originalName);
+      const index = data.tables.findIndex((table) => table.normalizedName === originalNormalizedName);
+      if (index < 0) throw new Error(`找不到骰表「${originalName}」`);
+      const collision = data.tables.findIndex((table) => table.normalizedName === parsed.normalizedName);
+      if (collision >= 0 && collision !== index) throw new Error(`骰表「${parsed.displayName}」已存在`);
+      const existing = data.tables[index]!;
+      result = {
+        displayName: parsed.displayName,
+        normalizedName: parsed.normalizedName,
+        diceExpression: parsed.diceExpression,
+        minResult: parsed.minResult,
+        maxResult: parsed.maxResult,
+        entries: parsed.entries.map(({ start, end, content }) => ({ start, end, content })),
+        id: existing.id,
+        guildId,
+      };
+      data.tables[index] = result;
+      await this.writeGuild(guildId, data);
+    });
+    return result!;
+  }
+
   private validateGuildId(guildId: string): void {
     if (!/^\d+$/u.test(guildId)) throw new Error("Discord guildId 格式不合法");
   }

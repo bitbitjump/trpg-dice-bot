@@ -191,6 +191,38 @@ export class ApprovalManager {
     return { guildId: payload.guildId, tableName: payload.tableName };
   }
 
+  createTableSaveToken(session: ManagementSession, guildId: string, originalName?: string): string {
+    if (!session.guilds.some((guild) => guild.id === guildId)) {
+      throw new Error("你不是此伺服器成員，或登入資料已失效");
+    }
+    return this.sign({
+      kind: "table-save",
+      exp: Date.now() + 30 * 60_000,
+      userId: session.userId,
+      guildId,
+      originalName: originalName ?? null,
+    });
+  }
+
+  verifyTableSave(
+    session: ManagementSession,
+    token: string,
+  ): { guildId: string; originalName?: string } {
+    const payload = this.verify(token, "table-save") as SignedPayload & {
+      userId: string;
+      guildId: string;
+      originalName?: string | null;
+    };
+    if (payload.userId !== session.userId || !session.guilds.some((guild) => guild.id === payload.guildId)) {
+      throw new Error("你不是此伺服器成員，或登入資料已失效");
+    }
+    if (payload.originalName !== null && payload.originalName !== undefined
+      && (typeof payload.originalName !== "string" || payload.originalName.length === 0)) {
+      throw new Error("原始骰表名稱無效");
+    }
+    return { guildId: payload.guildId, originalName: payload.originalName ?? undefined };
+  }
+
   requestToken(user: DiscordUser, guild: DiscordGuild): string {
     return this.sign({
       kind: "request",

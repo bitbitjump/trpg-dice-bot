@@ -30,6 +30,10 @@ test("管理登入 session 只授權 OAuth 回傳的 guild", () => {
     guildId: "100",
     tableName: "狂野法表",
   });
+  const create = approvals.createTableSaveToken(session, "100");
+  assert.deepEqual(approvals.verifyTableSave(session, create), { guildId: "100", originalName: undefined });
+  const edit = approvals.createTableSaveToken(session, "100", "狂野法表");
+  assert.deepEqual(approvals.verifyTableSave(session, edit), { guildId: "100", originalName: "狂野法表" });
   assert.throws(() => approvals.createTableActionToken(session, "200", "別人的表"), /不是此伺服器成員/u);
 });
 
@@ -45,6 +49,8 @@ test("其他登入者不能重用刪除 action token", () => {
   ));
   const action = approvals.createTableActionToken(first, "100", "測試表");
   assert.throws(() => approvals.verifyTableAction(second, action), /不是此伺服器成員/u);
+  const save = approvals.createTableSaveToken(first, "100", "測試表");
+  assert.throws(() => approvals.verifyTableSave(second, save), /不是此伺服器成員/u);
 });
 
 test("管理登入允許一般成員且標準限流會重試，安裝仍限管理員", async () => {

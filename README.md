@@ -23,7 +23,8 @@
 - Discord Gateway 斷線重連、session resume 及 rate-limit 基本處理
 - Render 免費主機喚醒頁與 `/healthz` 上線狀態
 - Discord OAuth 管理員身分驗證、擁有者私訊核准與核准前禁止安裝
-- 網頁管理中心：Discord 登入後只列出本人仍是成員且 Bot 已加入的伺服器；一般成員即可查看、下載及刪除該 guild 的骰表
+- 完整機器人網站：首頁可喚醒 Bot，另有公開指令說明與 Discord 登入管理中心
+- 網頁骰表管理：只列出本人仍是成員且 Bot 已加入的伺服器；一般成員即可新增、查看、編輯／改名、下載及刪除該 guild 的骰表
 - Render 80% 私訊警告、95% 頻道通知與自動暫停
 - 可直接由 GitHub Repo 使用 `render.yaml` 部署
 
@@ -91,9 +92,9 @@ test/                      Node 內建測試
 
 一般部署不必另設 `DISCORD_OAUTH_REDIRECT_URI`。只有搬遷主機、且 Discord 尚未加入新網址時，才暫時把它設為已登記的舊回呼網址，並讓舊網址執行 `node src/oauth-callback-proxy.ts`、以 `OAUTH_PROXY_TARGET` 指向新服務；完成 Developer Portal 遷移後應移除此過渡層。
 
-喚醒頁另提供「使用 Discord 登入並管理伺服器骰表」。安裝 Bot 仍限具管理權限者申請，但管理頁允許該伺服器的所有成員使用。管理 session 保存於一小時有效的 HttpOnly 簽章 Cookie；若手機 WebView 不接受 Cookie，則改用只保存在 Render 記憶體的一小時短效隨機代碼，不把 Discord 身分資料放進網址。每次讀取、下載或刪除前都會檢查 OAuth 確認的 guild 成員身分及 Bot 核准狀態。網頁不建立持久化資料庫，所有骰表仍直接讀寫各 guild 自己的 `dice-bot-data` 頻道。
+網站首頁提供 Bot 狀態、邀請申請、公開指令說明與「使用 Discord 登入並管理伺服器骰表」。安裝 Bot 仍限具管理權限者申請，但管理頁允許該伺服器的所有成員使用。成員可直接新增、查看、編輯／改名、下載及刪除骰表；新增與修改沿用 `/table import` 的完整格式驗證，並以單次 guild 資料更新寫入。管理 session 保存於一小時有效的 HttpOnly 簽章 Cookie；若手機 WebView 不接受 Cookie，則改用只保存在 Render 記憶體的一小時短效隨機代碼，不把 Discord 身分資料放進網址。每次操作都會檢查 OAuth 確認的 guild 成員身分及 Bot 核准狀態。網頁不建立持久化資料庫，所有骰表仍直接讀寫各 guild 自己的 `dice-bot-data` 頻道。
 
-Discord Gateway 採延遲啟動：單純進入管理頁只會喚醒 Web Service，Bot 仍保持離線，並以 Discord REST 讀寫骰表；只有開啟首頁時，首頁才呼叫 `/api/wake` 讓 Bot 連上 Gateway。
+Discord Gateway 採延遲啟動：單純進入管理頁或指令頁只會喚醒 Web Service，Bot 仍保持離線，並以 Discord REST 讀寫骰表；只有開啟首頁，或在網站導覽按下固定連往首頁的「喚醒機器人」時，首頁才呼叫 `/api/wake` 讓 Bot 連上 Gateway。
 
 若設定 Render API Key，機器人每 5 分鐘及執行指令前檢查自身服務的當月執行時間。約 600 小時（80%）時私訊擁有者，約 712.5 小時（95%）時通知最後使用頻道並呼叫 Render Suspend API。`.github/workflows/resume-render.yml` 會於每月 1 日嘗試重新啟動服務；需在 GitHub Actions Secrets 設定同名 `RENDER_API_KEY` 與 `RENDER_SERVICE_ID`。
 
