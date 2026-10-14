@@ -22,6 +22,12 @@ import type { CocSheetBinding, CocSheetClient } from "../coc/sheet-client.ts";
 import { CocSheetError, resolveCocSheetValue } from "../coc/sheet-client.ts";
 import type { CocSheetBindingStore } from "../coc/sheet-binding-store.ts";
 import { CocSheetPanel } from "../coc/sheet-panel.ts";
+import { ResourceInteractions } from "./resource-interactions.ts";
+import { SceneInteractions } from "./scene-interactions.ts";
+import { CheckInteractions } from "./check-interactions.ts";
+import { BuffInteractions } from "./buff-interactions.ts";
+import { OpposedInteractions } from "./opposed-interactions.ts";
+import { sendInteractionFollowup, updateDeferredComponentMessage } from "./rest.ts";
 import type { BoundedTaskQueue } from "../concurrency/bounded-task-queue.ts";
 import { deferInteractionResponse, editDeferredInteraction } from "./rest.ts";
 
@@ -57,6 +63,12 @@ export class DiscordHandlers {
   private readonly heavyTasks?: BoundedTaskQueue;
   private readonly sheetMutationQueues = new Map<string, Promise<void>>();
   private readonly seenInteractionIds = new Map<string, number>();
+  private readonly deferred = new WeakSet<object>();
+  private readonly resources: ResourceInteractions;
+  private readonly scenes: SceneInteractions;
+  private readonly checks: CheckInteractions;
+  private readonly buffs: BuffInteractions;
+  private readonly opposed: OpposedInteractions;
 
   constructor(
     token: string,
@@ -83,6 +95,11 @@ export class DiscordHandlers {
     this.sheetBindings = sheetBindings;
     if (sheetBindings) this.sheetPanel = new CocSheetPanel(applicationId, sheetBindings);
     this.heavyTasks = heavyTasks;
+    this.resources = new ResourceInteractions(token, applicationId, trpg);
+    this.scenes = new SceneInteractions(token, applicationId, trpg);
+    this.checks = new CheckInteractions(token, applicationId, trpg);
+    this.buffs = new BuffInteractions(applicationId, trpg);
+    this.opposed = new OpposedInteractions(applicationId);
   }
 
   async dispatch(eventName: string, data: unknown): Promise<void> {
@@ -92,7 +109,14 @@ export class DiscordHandlers {
       }
       return;
     }
-    if (eventName === "INTERACTION_CREATE") await this.handleInteraction(data as Interaction);
+    if (eventName === "INTERACTION_CREATE") {
+      const interaction = data as Interaction;
+      await this.handleInteraction(interaction);
+      if (interaction.data?.name === "cc" && ["hp", "mp", "luck", "sc", "heal", "time", "growth", "combat", "buff", "hbuff"].includes(interaction.data.options?.[0]?.name ?? "") && interaction.guild_id && interaction.channel_id) {
+        try { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); }
+        catch (error) { console.warn("狀態面板刷新失敗", error instanceof Error ? error.name : "UnknownError"); }
+      }
+    }
     if (eventName === "MESSAGE_CREATE") await this.handleMessage(data as Message);
     if (eventName === "GUILD_CREATE" && this.approvals) {
       const guildId = (data as { id?: string }).id;
@@ -116,9 +140,19 @@ export class DiscordHandlers {
     this.seenInteractionIds.set(interactionKey, now + 15 * 60_000);
     try {
       if (await this.sheetPanel?.handle(interaction)) return;
+      if (await this.resources.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.scenes.refresh(interaction.guild_id, interaction.channel_id); return; }
+      if (await this.opposed.handle(interaction)) return;
+      if (await this.scenes.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.resources.refresh(interaction.guild_id, interaction.channel_id); return; }
+      if (await this.checks.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
+      if (await this.buffs.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (this.approvals && await this.approvals.handleComponent(interaction)) return;
-      if (await this.features.handle(interaction)) return;
+      if (await this.features.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (interaction.type !== 2 || !interaction.data?.name) return;
+      const ccName = interaction.data.name === "cc" ? interaction.data.options?.[0]?.name : undefined;
+      if (ccName && ["check", "hp", "mp", "luck", "sc", "heal", "time", "buff", "hbuff", "combat", "chase"].includes(ccName)) {
+        await deferInteractionResponse(interaction, ccName === "hbuff" || ccName === "buff");
+        this.deferred.add(interaction);
+      }
       this.usage?.noteChannel(interaction.channel_id);
       if (interaction.guild_id && this.approvals && !await this.approvals.isGuildApproved(interaction.guild_id)) {
         await this.reply(interaction, "此伺服器尚未取得機器人擁有者許可。", true);
@@ -178,16 +212,14 @@ export class DiscordHandlers {
         const target = requiredNested<string>(sub, "target").trim();
         const note = nestedOption<string>(sub, "note")?.trim();
         if (!/^\d+$/u.test(target)) {
-          await this.runDeferred(interaction, false, false, async () => {
-            const binding = await this.requireSheetBinding(context.userId);
-            const resolved = resolveCocSheetValue(binding.character, target);
-            return this.performCocCheck(context, resolved.value, note, resolved.name);
-          });
+          const binding = await this.requireSheetBinding(context.userId);
+          const resolved = resolveCocSheetValue(binding.character, target);
+          await this.checks.check(interaction, resolved.value, note, resolved.name, resolved.kind);
           return;
         }
         const value = Number(target);
         if (!Number.isSafeInteger(value) || value < 0 || value > 999) throw new Error("檢定數值必須是 0 到 999 的整數");
-        await this.reply(interaction, await this.performCocCheck(context, value, note), false);
+        await this.checks.check(interaction, value, note);
         return;
       }
       case "help": {
@@ -199,9 +231,7 @@ export class DiscordHandlers {
         return;
       }
       case "status": {
-        const target = nestedOption<string>(sub, "player");
-        const text = await this.trpg.formatStatus(context.guildId, context.channelId, target, context.userId);
-        await this.reply(interaction, text, Boolean(target));
+        await this.resources.showStatus(interaction, nestedOption<string>(sub, "player"));
         return;
       }
       case "hp": {
@@ -214,7 +244,10 @@ export class DiscordHandlers {
         const text = action === "damage"
           ? await this.trpg.damageHp(context.guildId, context.channelId, context.userId, target, amount, baseline)
           : await this.trpg.healHp(context.guildId, context.channelId, context.userId, target, amount, baseline);
-        await this.reply(interaction, text, false);
+        const session = await this.trpg.getSession(context.guildId, context.channelId);
+        const components = session ? this.resources.conComponents(context.guildId, context.channelId, context.channelId, session, target) : [];
+        if (components.length) await this.replyWithComponents(interaction, text, components);
+        else await this.reply(interaction, text, false);
         return;
       }
       case "mp": {
@@ -292,17 +325,42 @@ export class DiscordHandlers {
         return;
       }
       case "time": {
-        const unit = requiredNested<"day" | "hour" | "minute">(sub, "unit");
-        const amount = requiredNested<number>(sub, "amount");
+        const timeCommand = sub.options?.find((item) => item.type === 1);
+        const unit = timeCommand?.name ?? requiredNested<"day" | "hour" | "minute">(sub, "unit");
+        if (!["day", "hour", "minute"].includes(unit)) throw new Error("不支援此時間單位");
+        const amount = timeCommand ? requiredNested<number>(timeCommand, "n") : requiredNested<number>(sub, "amount");
         const multiplier = unit === "day" ? 1_440 : unit === "hour" ? 60 : 1;
-        await this.reply(interaction, await this.trpg.advanceTime(context.guildId, context.channelId, context.userId, amount * multiplier), false);
+        const content = await this.trpg.advanceTime(context.guildId, context.channelId, context.userId, amount * multiplier);
+        const session = await this.trpg.getSession(context.guildId, context.channelId);
+        const components = session ? this.resources.recoveryComponents(context.guildId, context.channelId, context.channelId, session) : [];
+        await this.replyWithComponents(interaction, content, components);
+        return;
+      }
+      case "heal": {
+        const healing = sub.options?.find((item) => item.type === 1);
+        if (!healing || !["firstaid", "medicine", "recovery"].includes(healing.name)) throw new Error("缺少治療類型");
+        const value = nestedOption<number>(healing, "value");
+        const current = nestedOption<number>(healing, "current");
+        const max = nestedOption<number>(healing, "max");
+        const target = nestedOption<string>(healing, "player") ?? context.userId;
+        const session = await this.trpg.getSession(context.guildId, context.channelId);
+        const player = session?.players.find((item) => item.userId === target);
+        if ((player?.hpCurrent === undefined || player?.hpMax === undefined) && (current === undefined || max === undefined) || value === undefined && (healing.name !== "recovery" || player?.hpMajorWound && player.conValue === undefined)) {
+          await this.resources.askHealing(interaction, target, healing.name as "firstaid" | "medicine" | "recovery", value, nestedOption<boolean>(healing, "late")); return;
+        }
+        await this.runDeferred(interaction, false, false, () => this.trpg.treatHp(
+          context.guildId, context.channelId, context.userId, nestedOption<string>(healing, "player") ?? context.userId,
+          healing.name as "firstaid" | "medicine" | "recovery", value,
+          { late: nestedOption<boolean>(healing, "late"), baseline: current === undefined || max === undefined ? undefined : { current, max } },
+        ));
         return;
       }
       case "buff":
       case "hbuff": {
-        const expression = requiredNested<string>(sub, "expression");
+        const expression = nestedOption<string>(sub, "expression");
+        const target = nestedOption<string>(sub, "player");
+        if (!expression || !target) { await this.buffs.open(interaction, sub.name === "hbuff", expression); return; }
         parseDiceExpression(expression);
-        const target = requiredNested<string>(sub, "player");
         const resourceValue = nestedOption<string>(sub, "resource");
         const buff = await this.trpg.addBuff(context.guildId, context.channelId, context.userId, target, {
           expression,
@@ -311,10 +369,12 @@ export class DiscordHandlers {
           everyRounds: nestedOption<number>(sub, "every") ?? 1,
           hidden: sub.name === "hbuff",
         });
-        await this.reply(interaction, sub.name === "hbuff" ? `已建立 KP 秘密狀態（ID ${buff.id.slice(0, 8)}）。` : `已為 <@${target}> 建立效果：${buff.note || "未命名"}｜${buff.expression}｜每 ${buff.everyRounds} 回合`, sub.name === "hbuff");
+        await this.reply(interaction, "效果已建立。", true);
+        if (sub.name !== "hbuff") await sendInteractionFollowup(this.applicationId, interaction.token, `已為 <@${target}> 建立效果：${escapeMarkdown(buff.note || "未命名")}｜${escapeMarkdown(buff.expression)}｜每 ${buff.everyRounds} 回合`, false);
         return;
       }
       case "opposed": {
+        if (!sub.options?.length) { await this.opposed.open(interaction); return; }
         const aName = requiredNested<string>(sub, "a_name");
         const aValue = requiredNested<number>(sub, "a_value");
         const bName = requiredNested<string>(sub, "b_name");
@@ -335,7 +395,14 @@ export class DiscordHandlers {
         context.userId,
         nestedOption<"compact" | "verbose">(sub, "display") ?? "verbose",
       ); return;
-      case "trait": await this.features.startTraitSheet(interaction, context.userId, false); return;
+      case "trait": {
+        const action = nestedOption<string>(sub, "action") ?? "panel";
+        if (action === "panel" || action === "roll") await this.features.startTraitSheet(interaction, context.userId, action === "roll");
+        else if (action === "list") await this.features.startTraitList(interaction, context.userId);
+        else if (action === "search") await this.reply(interaction, this.features.formatTraitSearch(requiredNested<string>(sub, "name")), false);
+        else throw new Error("不支援此特徵操作");
+        return;
+      }
       case "trait-roll": await this.features.startTraitSheet(interaction, context.userId, true); return;
       case "trait-list": await this.features.startTraitList(interaction, context.userId); return;
       case "trait-search": await this.reply(interaction, this.features.formatTraitSearch(requiredNested<string>(sub, "name")), false); return;
@@ -379,11 +446,11 @@ export class DiscordHandlers {
       }
       case "combat": {
         const action = nestedOption<"start" | "next" | "end">(sub, "action") ?? "start";
-        await this.reply(interaction, await this.trpg.combat(context.guildId, context.channelId, context.userId, action), false);
+        await this.scenes.open(interaction, "combat", action);
         return;
       }
-      case "chase": await this.reply(interaction, await this.trpg.chase(context.guildId, context.channelId, context.userId), false); return;
-      case "npc": await this.reply(interaction, await this.trpg.addNpc(context.guildId, context.channelId, context.userId, requiredNested<string>(sub, "name")), false); return;
+      case "chase": await this.scenes.open(interaction, "chase"); return;
+      case "npc": await this.scenes.npc(interaction, requiredNested<string>(sub, "name")); return;
       default: throw new Error(`不支援 /cc ${sub.name}`);
     }
   }
@@ -392,6 +459,9 @@ export class DiscordHandlers {
     const san = requiredNested<number>(subcommand, "san");
     const pair = requiredNested<string>(subcommand, "loss");
     const [successLoss, failureLoss] = validateSanLossPair(pair);
+    const initialSession = interaction.guild_id && interaction.channel_id ? await this.trpg.getSession(interaction.guild_id, interaction.channel_id) : undefined;
+    const trackedSan = initialSession?.players.find((player) => player.userId === actorId(interaction))?.sanCurrent;
+    if (trackedSan !== undefined && trackedSan !== san) throw new Error("目前 SAN 已變更，請用最新值重新檢定；尚未擲骰");
     const result = runSanCheck(san, successLoss, failureLoss);
     const lines = [
       `SAN 檢定：1D100 = ${padPercentile(result.check.roll)} / 目前 SAN ${san} → ${result.check.level}`,
@@ -404,13 +474,11 @@ export class DiscordHandlers {
     if (result.permanentInsanity) lines.push("SAN 已歸零：永久性瘋狂。");
     const userId = actorId(interaction);
     if (interaction.guild_id && interaction.channel_id) {
-      await this.trpg.applySanResult(interaction.guild_id, interaction.channel_id, userId, san, result.remainingSan, result.loss);
+      const notice = await this.trpg.applySanResult(interaction.guild_id, interaction.channel_id, userId, san, result.remainingSan, result.loss);
+      if (notice) lines.push(notice);
     }
     if (result.temporaryInsanityThreshold && interaction.channel_id) {
-      await replyInteractionData(interaction, {
-        content: lines.join("\n"),
-        components: this.features.sanSymptomComponents(userId, interaction.channel_id),
-      });
+      await this.replyWithComponents(interaction, lines.join("\n"), this.features.sanSymptomComponents(userId, interaction.channel_id, interaction.guild_id, initialSession?.sessionId, initialSession?.scopeId));
     } else {
       await this.reply(interaction, lines.join("\n"), false);
     }
@@ -626,35 +694,6 @@ export class DiscordHandlers {
     if ((permissions & MANAGE_GUILD) === 0n) throw new Error("需要「管理伺服器」權限");
   }
 
-  private async performCocCheck(
-    context: { guildId: string; channelId: string; userId: string },
-    value: number,
-    note?: string,
-    sourceName?: string,
-  ): Promise<string> {
-    const result = runCocCheck(value);
-    const label = sourceName ? `${escapeMarkdown(sourceName)} ${value}` : `${note ? `${escapeMarkdown(note)} ` : ""}${value}`;
-    const successful = !["失敗", "大失敗"].includes(result.level);
-    const forbiddenGrowth = sourceName ? ["克蘇魯神話", "信用評級"].includes(sourceName.normalize("NFKC").trim()) : false;
-    const recorded = await this.trpg.recordCocCheck(context.guildId, context.channelId, {
-      userId: context.userId,
-      targetValue: value,
-      roll: result.roll,
-      level: result.level,
-      source: sourceName ? "sheet" : "manual",
-      skillName: sourceName,
-      note,
-      growthEligible: Boolean(sourceName) && successful && !forbiddenGrowth,
-    });
-    return [
-      `**${label}**`,
-      ...(sourceName && note ? [`備註：${escapeMarkdown(note)}`] : []),
-      `1D100 = ${padPercentile(result.roll)}`,
-      `**${result.level}**`,
-      `一般：${result.regular}｜困難：${result.hard}｜極難：${result.extreme}`,
-      ...(!recorded ? ["目前未開團，本次檢定不計入場次紀錄。"] : []),
-    ].join("\n");
-  }
 
   private requireSheetClient(): CocSheetClient {
     if (!this.sheetClient) throw new Error("角卡讀取服務尚未啟用");
@@ -698,11 +737,14 @@ export class DiscordHandlers {
     heavy: boolean,
     operation: () => Promise<string>,
   ): Promise<void> {
-    await deferInteractionResponse(interaction, ephemeral);
+    if (!this.deferred.has(interaction)) {
+      await deferInteractionResponse(interaction, ephemeral);
+      this.deferred.add(interaction);
+    }
     try {
       const execute = () => operation();
       const content = heavy && this.heavyTasks ? await this.heavyTasks.run(execute) : await execute();
-      await editDeferredInteraction(this.applicationId, interaction.token, content);
+      await this.reply(interaction, content, ephemeral);
     } catch (error) {
       await editDeferredInteraction(this.applicationId, interaction.token, `執行失敗：${userFacingError(error)}`);
     }
@@ -723,7 +765,16 @@ export class DiscordHandlers {
   }
 
   private async reply(interaction: Interaction, content: string, ephemeral: boolean): Promise<void> {
-    await replyInteraction(this.applicationId, interaction, splitDiscordMessage(content), ephemeral);
+    const chunks = splitDiscordMessage(content);
+    if (this.deferred.has(interaction)) {
+      await editDeferredInteraction(this.applicationId, interaction.token, chunks[0] ?? "");
+      for (const chunk of chunks.slice(1)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk, ephemeral);
+    } else await replyInteraction(this.applicationId, interaction, chunks, ephemeral);
+  }
+
+  private async replyWithComponents(interaction: Interaction, content: string, components: unknown[]): Promise<void> {
+    if (this.deferred.has(interaction)) await updateDeferredComponentMessage(this.applicationId, interaction, content, components);
+    else await replyInteractionData(interaction, { content, components });
   }
 }
 

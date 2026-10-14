@@ -57,7 +57,8 @@ export function runSanCheck(
   validateSanLossExpression(successLoss);
   validateSanLossExpression(failureLoss);
   const check = runCocCheck(san, random);
-  const success = !["失敗", "大失敗"].includes(check.level);
+  const success = check.roll <= san && check.level !== "大失敗";
+  if (!success && check.level === "大成功") check.level = "失敗";
   const lossExpression = success ? successLoss : failureLoss;
   const usedMaximum = check.level === "大失敗";
   let loss: number;

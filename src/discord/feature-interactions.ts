@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
 import { CocHelpIndex, formatPublicHelpEntry, type CocHelpEntry } from "../coc/help.ts";
 import { GaslightTraitIndex, type GaslightTrait } from "../coc/gaslight-traits.ts";
+import { IMMEDIATE_SYMPTOMS, SUMMARY_SYMPTOMS, rollInsanity } from "../coc/insanity.ts";
 import type { TrpgService } from "../trpg/service.ts";
 import type { CocCheckEvent } from "../trpg/types.ts";
 import {
   deferComponentUpdate,
+  deferInteractionResponse,
   editDiscordMessage,
   replyInteraction,
   replyInteractionData,
@@ -52,6 +54,10 @@ type SanAction = {
   userId: string;
   channelId: string;
   mode?: "immediate" | "summary";
+  guildId?: string;
+  scopeId?: string;
+  sessionId?: string;
+  flowId?: string;
 };
 type TraitListAction = { kind: "trait-list"; userId: string; page: number };
 type TimedAction = (HelpAction | SessionEndAction | ItemAction | NoteAction | SanAction | TraitListAction) & { expiresAt: number };
@@ -172,12 +178,12 @@ export class FeatureInteractions {
     }];
   }
 
-  sanSymptomComponents(userId: string, channelId: string): unknown[] {
+  sanSymptomComponents(userId: string, channelId: string, guildId?: string, sessionId?: string, scopeId = channelId): unknown[] {
     return [{ type: 1, components: [{
       type: 2,
       style: 4,
       label: "症狀",
-      custom_id: this.actionId({ kind: "san-int", userId, channelId }),
+      custom_id: this.actionId({ kind: "san-int", userId, channelId, guildId, sessionId, scopeId, flowId: randomUUID() }),
     }] }];
   }
 
@@ -381,9 +387,15 @@ export class FeatureInteractions {
       return true;
     }
     if (action.kind === "help-stats") {
+      await deferInteractionResponse(interaction, true);
+      if (!await this.trpg.canViewKpReference(interaction.guild_id, interaction.channel_id, actorId)) {
+        await updateDeferredComponentMessage(this.applicationId, interaction, "你目前是本團玩家，不能查看 KP 完整数值。", []); return true;
+      }
       const entry = this.help.get(action.entryKey);
       if (!entry?.kpQuickReference) throw new Error("此詞條沒有完整數值");
-      await replyInteraction(this.applicationId, interaction, [`**${entry.key}｜完整數值**\n${entry.kpQuickReference}`], true);
+      const chunks = splitDiscordMessage(`**${entry.key}｜完整數值**\n${entry.kpQuickReference}`);
+      await updateDeferredComponentMessage(this.applicationId, interaction, chunks[0]!, []);
+      for (const chunk of chunks.slice(1)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk, true);
       return true;
     }
     if (action.kind === "trait-list") {
@@ -417,9 +429,11 @@ export class FeatureInteractions {
     }
     if (action.kind === "san-mode") {
       const mode = action.mode!;
+      this.clearSanFlow(action.flowId);
       await deferComponentUpdate(interaction);
-      const rollId = this.actionId({ kind: "san-roll", userId: action.userId, channelId: action.channelId, mode });
-      const selectId = this.actionId({ kind: "san-select", userId: action.userId, channelId: action.channelId, mode });
+      const rollId = this.actionId({ ...action, kind: "san-roll", mode });
+      const selectId = this.actionId({ ...action, kind: "san-select", mode });
+      this.actions.delete(id);
       const table = mode === "immediate" ? IMMEDIATE_SYMPTOMS : SUMMARY_SYMPTOMS;
       await updateDeferredComponentMessage(this.applicationId, interaction, `${interaction.message?.content ?? ""}\n請擲骰決定或從規則表自選一項症狀。`, [
         { type: 1, components: [{ type: 2, style: 1, label: "擲骰決定", custom_id: rollId }] },
@@ -434,17 +448,17 @@ export class FeatureInteractions {
     }
     if (action.kind === "san-roll" || action.kind === "san-select") {
       const mode = action.mode!;
-      const table = mode === "immediate" ? IMMEDIATE_SYMPTOMS : SUMMARY_SYMPTOMS;
       const rolled = action.kind === "san-roll";
-      const index = rolled ? rollExpression({ expression: "1d10" }).results[0]!.value as number - 1 : Number(interaction.data?.values?.[0]);
-      if (!Number.isSafeInteger(index) || !table[index]) throw new Error("症狀選擇無效");
-      const duration = rollExpression({ expression: "1d10" }).results[0]!.value as number;
+      this.clearSanFlow(action.flowId);
       await deferComponentUpdate(interaction);
+      if (action.guildId) { const session = await this.trpg.getSession(action.guildId, action.scopeId!); if (session?.sessionId !== action.sessionId) { await sendInteractionFollowup(this.applicationId, interaction.token, "團務已變更，症狀面板已失效。", true); return true; } }
+      const outcome = rollInsanity(mode, rolled ? undefined : Number(interaction.data?.values?.[0]));
+      const notice = action.guildId ? await this.trpg.applyInsanity(action.guildId, action.scopeId!, action.userId, action.sessionId, outcome.rounds, outcome.minutes, outcome.bruised) : undefined;
       await updateDeferredComponentMessage(this.applicationId, interaction, [
         interaction.message?.content ?? "**臨時性瘋狂**",
         "",
-        `${mode === "immediate" ? "即時" : "總結"}症狀：${rolled ? `1D10 = ${index + 1} → ` : "自選 → "}${table[index]}`,
-        `持續時間：1D10 = ${duration} ${mode === "immediate" ? "輪" : "小時"}`,
+        outcome.text,
+        ...(notice ? [notice] : []),
       ].join("\n"), []);
       return true;
     }
@@ -495,24 +509,27 @@ export class FeatureInteractions {
     if (action.kind === "san-int") {
       const intValue = Number(modalValue(interaction, "int"));
       if (!Number.isSafeInteger(intValue) || intValue < 0 || intValue > 999) throw new Error("INT 必須是 0 到 999 的整數");
+      this.actions.delete(id);
+      await deferInteractionResponse(interaction, false);
+      if (action.guildId && (await this.trpg.getSession(action.guildId, action.scopeId!))?.sessionId !== action.sessionId) {
+        await updateDeferredComponentMessage(this.applicationId, interaction, "團務已變更，此症狀面板已失效。", []); return true;
+      }
       const roll = rollExpression({ expression: "1d100" }).results[0]!.value as number;
       const success = roll <= intValue;
       this.actions.delete(id);
       if (!success) {
-        await replyInteractionData(interaction, {
-          content: `INT 檢定：1D100 = ${String(roll).padStart(2, "0")} / INT ${intValue} → 失敗\n角色壓抑了記憶，不進入臨時性瘋狂。`,
-        });
+        await updateDeferredComponentMessage(this.applicationId, interaction, `INT 檢定：1D100 = ${String(roll).padStart(2, "0")} / INT ${intValue} → 失敗\n角色壓抑了記憶，不進入臨時性瘋狂。`, []);
         return true;
       }
-      const immediateId = this.actionId({ kind: "san-mode", userId: actorId, channelId: action.channelId, mode: "immediate" });
-      const summaryId = this.actionId({ kind: "san-mode", userId: actorId, channelId: action.channelId, mode: "summary" });
-      await replyInteractionData(interaction, {
-        content: `INT 檢定：1D100 = ${String(roll).padStart(2, "0")} / INT ${intValue} → 成功\n→ 臨時性瘋狂\n請選擇症狀發作類型。`,
-        components: [{ type: 1, components: [
+      const immediateId = this.actionId({ ...action, kind: "san-mode", mode: "immediate" });
+      const summaryId = this.actionId({ ...action, kind: "san-mode", mode: "summary" });
+      await updateDeferredComponentMessage(this.applicationId, interaction,
+        `INT 檢定：1D100 = ${String(roll).padStart(2, "0")} / INT ${intValue} → 成功\n→ 臨時性瘋狂\n請選擇症狀發作類型。`,
+        [{ type: 1, components: [
           { type: 2, style: 1, label: "即時症狀", custom_id: immediateId },
           { type: 2, style: 2, label: "總結症狀", custom_id: summaryId },
         ] }],
-      });
+      );
       return true;
     }
     return false;
@@ -882,6 +899,8 @@ export class FeatureInteractions {
     ] }];
   }
 
+  private clearSanFlow(flowId?: string): void { if (flowId) for (const [id, action] of this.actions) if ("flowId" in action && action.flowId === flowId) this.actions.delete(id); }
+
   private actionId(action: Omit<TimedAction, "expiresAt">): string {
     this.prune();
     const id = randomUUID().replaceAll("-", "").slice(0, 20);
@@ -895,13 +914,6 @@ export class FeatureInteractions {
     for (const [key, capture] of this.noteCaptures) if (capture.expiresAt <= now) this.noteCaptures.delete(key);
   }
 }
-
-const IMMEDIATE_SYMPTOMS = [
-  "失憶", "身心症／感官障礙", "暴力傾向", "偏執", "重要之人", "昏厥", "逃避行為", "歇斯底里", "恐懼症", "躁狂症",
-];
-const SUMMARY_SYMPTOMS = [
-  "失憶", "遭竊", "遍體鱗傷", "暴力行為", "思想／信念改變", "重要之人", "被收容", "逃避行為", "恐懼症", "躁狂症",
-];
 
 function captureKey(guildId: string, channelId: string, userId: string): string {
   return `${guildId}:${channelId}:${userId}`;

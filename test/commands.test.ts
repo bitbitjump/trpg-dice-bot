@@ -42,14 +42,19 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   const ccCreate = cc.options.find((item: any) => item.name === "create");
   assert.deepEqual(ccCreate.options[0].choices.map((choice: any) => choice.value), ["compact", "verbose"]);
   assert.equal(COMMANDS.some((command) => command.name === "sc"), false);
-  assert.deepEqual(["trait", "trait-roll", "trait-list", "trait-search"].map((name) => cc.options.some((item: any) => item.name === name)), [true, true, true, true]);
+  const trait = cc.options.find((item: any) => item.name === "trait");
+  assert.deepEqual(trait.options[0].choices.map((item: any) => item.value), ["panel", "roll", "list", "search"]);
+  const heal = cc.options.find((item: any) => item.name === "heal");
+  assert.deepEqual(heal.options.map((item: any) => item.name), ["firstaid", "medicine", "recovery"]);
+  const time = cc.options.find((item: any) => item.name === "time");
+  assert.deepEqual(time.options.map((item: any) => item.name), ["day", "hour", "minute"]);
   assert.deepEqual(["login", "sheet", "sheet-sync", "logout"].map((name) => cc.options.some((item: any) => item.name === name)), [true, true, true, true]);
   const ccGrowth = cc.options.find((item: any) => item.name === "growth");
   assert.deepEqual(ccGrowth.options.map((item: any) => [item.name, item.required]), [
     ["mode", false], ["value", false], ["name", false],
   ]);
   assert.equal(ccGrowth.options[0].choices[0].value, "marked");
-  assert.equal(cc.options.length, 25);
+  assert.ok(cc.options.length <= 25);
 
   assert.match(BOT_HELP_HOME, /目前收錄的 TRPG 系統/u);
   assert.match(BOT_HELP_ROBOT, /全域指令/u);

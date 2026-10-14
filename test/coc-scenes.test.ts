@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { CocScenes, percentile } from "../src/coc/scenes.ts";
+import { TrpgService } from "../src/trpg/service.ts";
+import { MemoryGuildDataStore } from "../src/trpg/guild-data-store.ts";
+import { SequenceRandomSource } from "../src/rng.ts";
+import { SceneInteractions } from "../src/discord/scene-interactions.ts";
+
+async function setup(sequence: number[] = []) {
+  const trpg = new TrpgService(new MemoryGuildDataStore());
+  await trpg.startSession("1", "2", "3", ["4", "5"]);
+  await trpg.mutateSession("1", "2", (session) => { for (const player of session.players) Object.assign(player, { hpCurrent: 12, hpMax: 12, mpCurrent: 10, mpMax: 10 }); });
+  return { trpg, scenes: new CocScenes(trpg, new SequenceRandomSource(sequence)) };
+}
+async function prepared(scenes: CocScenes, trpg: TrpgService, type: "melee" | "firearm" = "melee") {
+  await scenes.open("1", "2", "3", "combat");
+  await scenes.configureCombat("1", "2", "4", "4", 80);
+  await scenes.configureCombat("1", "2", "5", "5", 60);
+  await scenes.addWeapon("1", "2", "4", "4", { name: "武器", skillName: "格鬥", skillValue: 60, damage: "1d4", type, prepared: false });
+  const id = (await trpg.getSession("1", "2"))!.combat!.actors![0]!.weapons[0]!.id;
+  await scenes.setWeaponSlot("1", "2", "4", "4", 0, id);
+  await scenes.ready("1", "2", "4", "4", true); await scenes.ready("1", "2", "5", "5", true);
+  await scenes.startCombat("1", "2", "3");
+}
+
+test("獎懲骰共用個位、00 為 100，公開全部候選", () => {
+  const check = percentile(60, 2, new SequenceRandomSource([0, 0, 8, 2]));
+  assert.equal(check.result.roll, 20); assert.match(check.text, /候選\[100,80,20\]/u);
+  assert.equal(percentile(60, -1, new SequenceRandomSource([0, 0, 2])).result.roll, 100);
+});
+test("戰鬥準備鎖定、所有權、DEX 排序、反擊同級攻擊方勝及 HP 串接", async () => {
+  const { trpg, scenes } = await setup([40, 35, 4]);
+  await scenes.open("1", "2", "3", "combat");
+  await assert.rejects(scenes.startCombat("1", "2", "3"), /全員/u);
+  await assert.rejects(scenes.configureCombat("1", "2", "3", "4", 80), /只能操作/u);
+  await prepared(scenes, trpg);
+  await assert.rejects(scenes.configureCombat("1", "2", "4", "4", 60), /階段/u);
+  await scenes.launchAttack("1", "2", "4", "5", 0);
+  await assert.rejects(scenes.defend("1", "2", "4", "fight", 60), /只能操作/u);
+  const result = await scenes.defend("1", "2", "5", "fight", 60);
+  assert.match(result.text, /1D100 = 40/u); assert.match(result.text, /1D100 = 35/u); assert.match(result.text, /HP 12 → 8/u);
+  assert.equal((await trpg.getSession("1", "2"))!.players[1]!.hpCurrent, 8);
+  await assert.rejects(scenes.defend("1", "2", "5", "fight", 60), /沒有待處理/u);
+});
+test("閃避同級守方勝，延後只影響本輪，秘密效果只公開資源變更", async () => {
+  const { trpg, scenes } = await setup([40, 35, 2, 1]); await prepared(scenes, trpg);
+  await scenes.launchAttack("1", "2", "4", "5", 0);
+  assert.match((await scenes.defend("1", "2", "5", "dodge", 60)).text, /閃避方勝/u);
+  await trpg.addBuff("1", "2", "3", "4", { expression: "-1d4", resource: "HP", note: "不可公開的病因", everyRounds: 1, hidden: true });
+  const result = await scenes.nextRound("1", "2", "3", "combat");
+  assert.doesNotMatch(result.text, /不可公開|秘密|1d4/iu); assert.match(result.text, /HP 12 → 10/u); assert.match(result.privateText!, /不可公開的病因/u);
+  await scenes.combatAction("1", "2", "4", "delay", "5");
+  assert.deepEqual((await trpg.getSession("1", "2"))!.combat!.order, ["5", "4"]);
+  await scenes.nextRound("1", "2", "3", "combat");
+  assert.deepEqual((await trpg.getSession("1", "2"))!.combat!.order, ["4", "5"]);
+});
+test("槍械故障停止後續射擊、不強制彈匣上限、Build 差 3 不骰", async () => {
+  const { trpg, scenes } = await setup([97]); await prepared(scenes, trpg, "firearm");
+  await assert.rejects(scenes.launchAttack("1", "2", "4", "5", 0), /故障值/u);
+  await scenes.launchAttack("1", "2", "4", "5", 0, { fault: 96 });
+  const result = await scenes.defend("1", "2", "5", "none", 0); assert.match(result.text, /故障/u);
+  assert.equal((await trpg.getSession("1", "2"))!.combat!.actors![0]!.weapons[0]!.shots, 1);
+  const other = await setup(); await prepared(other.scenes, other.trpg);
+  await other.scenes.launchAttack("1", "2", "4", "5", 0, { maneuver: true, attackerBuild: 0 });
+  assert.match((await other.scenes.defend("1", "2", "5", "dodge", 60, 3)).text, /沒有擲/u);
+});
+test("追逐速度只骰一次，實際 AP、障礙失敗骰與下一輪", async () => {
+  const { trpg, scenes } = await setup([30, 30, 80, 2, 3]);
+  await scenes.open("1", "2", "3", "chase");
+  await scenes.configureChase("1", "2", "4", "4", { role: "pursuer", mov: 8, dex: 80, checkValue: 60, vehicle: false });
+  await scenes.configureChase("1", "2", "5", "5", { role: "escape", mov: 8, dex: 60, checkValue: 60, vehicle: false });
+  await assert.rejects(scenes.configureChase("1", "2", "4", "4", { role: "pursuer", mov: 8, dex: 80, checkValue: 60, vehicle: false }), /不重骰/u);
+  await scenes.setLocations("1", "2", "3", ["A", "B", "C", "D"]);
+  await scenes.addObstacle("1", "2", "3", { from: 0, name: "籬笆", skill: "攀爬", difficulty: "regular", damage: "1d4" });
+  await scenes.startChase("1", "2", "3");
+  await assert.rejects(scenes.chaseAction("1", "2", "4", "4", "move"), /障礙/u);
+  const result = await scenes.chaseAction("1", "2", "4", "4", "obstacle", { value: 60 });
+  assert.match(result.text, /失敗/u); assert.match(result.text, /HP 12 → 10/u); assert.match(result.text, /1D3/u);
+  assert.equal((await trpg.getSession("1", "2"))!.chase!.actors![0]!.ap, 0);
+  await scenes.nextRound("1", "2", "3", "chase"); assert.equal((await trpg.getSession("1", "2"))!.chase!.actors![0]!.ap, 1);
+});
+test("場景面板 modal 依 Discord 5 欄格式；他人、過期團務不能改資料", async () => {
+  const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
+  const controller = new SceneInteractions("fake", "bot", trpg);
+  const session = (await trpg.getSession("1", "2"))!;
+  const base = (controller as any).base("1", "2", session, "combat");
+  const panel = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, session);
+  assert.equal(panel.components.length, 5);
+  for (const row of panel.components) assert.ok(row.components.length <= 5);
+  const button = panel.components[0].components[0];
+  const calls: any[] = [], original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => { calls.push(JSON.parse(String(options?.body))); return new Response("{}", { status: 200 }); };
+  try {
+    await controller.handle({ id: "x", token: "x", type: 3, guild_id: "1", channel_id: "2", member: { user: { id: "5" } }, data: { custom_id: button.custom_id } });
+    assert.equal(calls.at(-1).type, 4); assert.match(calls.at(-1).data.content, /不是你的/u);
+    await controller.handle({ id: "y", token: "x", type: 3, guild_id: "1", channel_id: "2", member: { user: { id: "4" } }, data: { custom_id: button.custom_id } });
+    const modal = calls.at(-1); assert.equal(modal.type, 9); assert.ok(modal.data.components.length <= 5); assert.equal(modal.data.components[0].components[0].type, 4);
+    await trpg.endSession("1", "2", "3"); await trpg.startSession("1", "2", "3", ["4", "5"]);
+    await controller.handle({ id: "z", token: "x", type: 5, guild_id: "1", channel_id: "2", member: { user: { id: "4" } }, data: { custom_id: modal.data.custom_id, components: [{ components: [{ custom_id: "dex", value: "80" }] }] } });
+    assert.match(calls.at(-1).content, /團務已結束或變更/u);
+    assert.equal((await trpg.getSession("1", "2"))!.players[0]!.dexValue, undefined);
+  } finally { globalThis.fetch = original; }
+});
+test("NPC 可先不填數值，KP 首次補資料，已知 HP 不能靠初始化洗掉傷害", async () => {
+  const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
+  const id = await scenes.addNpc("1", "2", "3", { name: "食屍鬼" });
+  let npc = (await trpg.getSession("1", "2"))!.npcs![0]!;
+  assert.equal(npc.hpCurrent, undefined); assert.equal(npc.dex, undefined);
+  await assert.rejects(scenes.updateNpc("1", "2", "4", id, { hpCurrent: 10, hpMax: 10 }), /只有/u);
+  await scenes.updateNpc("1", "2", "3", id, { hpCurrent: 10, hpMax: 10, build: 1, dex: 60 });
+  npc = (await trpg.getSession("1", "2"))!.npcs![0]!; assert.equal(npc.hpCurrent, 10); assert.equal(npc.buildValue, 1);
+  await assert.rejects(scenes.updateNpc("1", "2", "3", id, { hpCurrent: 10, hpMax: 10 }), /不.*重設/u);
+});

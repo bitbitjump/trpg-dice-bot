@@ -34,6 +34,19 @@ export type CocPlayerState = {
   sanCurrent?: number;
   luckCurrent?: number;
   powValue?: number;
+  conValue?: number;
+  intValue?: number;
+  hpConPending?: boolean;
+  dyingLastCheckedRound?: number;
+  injuryRevision?: number;
+  firstAidRevision?: number;
+  medicineRevision?: number;
+  lastRecoveryMinutes?: number;
+  pendingRecoveryDays?: number;
+  pendingRecoveryWeeks?: number;
+  insanityMinutesRemaining?: number;
+  insanityRoundsRemaining?: number;
+  dayInsanityWarned?: boolean;
   dexValue?: number;
   movValue?: number;
   buildValue?: number;
@@ -57,19 +70,25 @@ export type CocCheckEvent = {
   note?: string;
   growthEligible: boolean;
   growthMarked: boolean;
+  attributeName?: string;
+  luckSpent?: number;
+  adjustedRoll?: number;
+  finalSuccess?: boolean;
 };
 
 export type TrpgSession = {
   scopeId: string;
+  sessionId?: string;
   system: "coc";
   kpUserId: string;
   playerUserIds: string[];
   active: boolean;
   gameElapsedMinutes: number;
+  statusPanel?: { channelId: string; messageId: string };
   players: CocPlayerState[];
-  combat?: { active: boolean; round: number };
-  chase?: { active: boolean; round: number; locations: string[] };
-  npcs?: Array<{ name: string; hpCurrent?: number; hpMax?: number; dex?: number; mov?: number; build?: number }>;
+  combat?: import("../coc/scenes.ts").CombatState;
+  chase?: import("../coc/scenes.ts").ChaseState;
+  npcs?: Array<{ id?: string; name: string; hpCurrent?: number; hpMax?: number; dex?: number; mov?: number; build?: number; buildValue?: number; damageBonus?: string; skillName?: string; skillValue?: number; damageExpression?: string; attacks?: number; note?: string; hpMajorWound?: boolean; hpDying?: boolean; hpUnconscious?: boolean; hpDead?: boolean }>;
   checkEvents?: CocCheckEvent[];
 };
 

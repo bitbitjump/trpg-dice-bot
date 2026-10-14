@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { rollExpression } from "../engine.ts";
+import { parseDiceExpression } from "../parser.ts";
+import { applyHpDamage, applyHpHealing, applyMpSpend } from "../coc/resources.ts";
+import { classifyCocCheck, runCocCheck } from "../coc/checks.ts";
+import { CryptoRandomSource, type RandomSource } from "../rng.ts";
 import type { GuildDataStore } from "./guild-data-store.ts";
 import type {
   CocBuff,
@@ -27,6 +31,7 @@ export class TrpgService {
       }
       const players = uniqueIds(playerUserIds.filter((id) => id !== kpUserId));
       const session: TrpgSession = {
+        sessionId: randomUUID(),
         scopeId,
         system: "coc",
         kpUserId,
@@ -46,10 +51,15 @@ export class TrpgService {
     return data.sessions.find((session) => session.scopeId === scopeId && session.active);
   }
 
+  async mutateSession<T>(guildId: string, scopeId: string, operation: (session: TrpgSession, data: GuildTrpgData) => T): Promise<T> {
+    return this.store.update(guildId, (data) => operation(requireSession(data, scopeId), data));
+  }
+
   async recordCocCheck(
     guildId: string,
     scopeId: string,
     event: Omit<CocCheckEvent, "id" | "occurredAt" | "growthMarked">,
+    eventId = randomUUID(),
   ): Promise<boolean> {
     const current = await this.store.read(guildId);
     const active = current.sessions.find((item) => item.scopeId === scopeId && item.active);
@@ -58,7 +68,7 @@ export class TrpgService {
       const session = data.sessions.find((item) => item.scopeId === scopeId && item.active);
       if (!session || !session.playerUserIds.includes(event.userId)) return false;
       session.checkEvents ??= [];
-      session.checkEvents.push({ ...event, id: randomUUID(), occurredAt: new Date().toISOString(), growthMarked: false });
+      if (!session.checkEvents.some((item) => item.id === eventId)) session.checkEvents.push({ ...event, id: eventId, occurredAt: new Date().toISOString(), growthMarked: false });
       return true;
     });
   }
@@ -70,6 +80,24 @@ export class TrpgService {
       checks: session.checkEvents?.length ?? 0,
       marks: session.players.reduce((total, player) => total + (player.growthMarks?.length ?? 0), 0),
     };
+  }
+
+  async spendCheckLuck(guildId: string, scopeId: string, userId: string, eventId: string, difficulty: "regular" | "hard" | "extreme", sessionId?: string): Promise<string> {
+    return this.mutateSession(guildId, scopeId, (session) => {
+      if (sessionId !== undefined && session.sessionId !== sessionId) throw new Error("團務已變更");
+      const event = session.checkEvents?.find((item) => item.id === eventId && item.userId === userId);
+      if (!event || event.level !== "失敗" || event.luckSpent || /^(?:Luck|幸運)$/iu.test(event.attributeName ?? event.note ?? "")) throw new Error("本次檢定不能使用 Luck");
+      const threshold = difficulty === "regular" ? event.targetValue : Math.floor(event.targetValue / (difficulty === "hard" ? 2 : 5));
+      const cost = event.roll - threshold;
+      if (threshold < 1 || cost < 1 || !Number.isSafeInteger(cost)) throw new Error("這個成功門檻不可使用 Luck 達成");
+      const player = findPlayer(session, userId);
+      if (player.luckCurrent === undefined || player.luckCurrent < cost) throw new Error("Luck 未知或不足，尚未扣除");
+      const old = player.luckCurrent; player.luckCurrent -= cost;
+      event.luckSpent = cost; event.adjustedRoll = threshold; event.finalSuccess = true; event.growthEligible = false; event.growthMarked = false;
+      const summary = `Luck ${old} → ${player.luckCurrent}｜花費 ${cost}`;
+      addEvent(player, { resource: "Luck", oldValue: old, newValue: player.luckCurrent, summary });
+      return `原始骰值：1D100 = ${event.roll}（保留，不重骰）\n${summary}\n調整結果：${threshold} → ${{ regular: "一般成功", hard: "困難成功", extreme: "極難成功" }[difficulty]}（不因調整為 1 而成為大成功）\n使用 Luck，不取得技能成長標記。`;
+    });
   }
 
   async getCocGrowthData(
@@ -102,7 +130,7 @@ export class TrpgService {
       if (!session.playerUserIds.includes(userId)) throw new Error("你必須先登記為目前團務玩家");
       const event = (session.checkEvents ?? []).find((item) => item.id === eventId && item.userId === userId);
       if (!event) throw new Error("找不到這筆檢定紀錄");
-      if (event.level === "失敗" || event.level === "大失敗") {
+      if (event.level === "失敗" || event.level === "大失敗" || event.luckSpent || event.attributeName) {
         throw new Error("這筆檢定不符合成長標記條件");
       }
       if (event.skillName && normalizeName(event.skillName) !== normalizeName(cleanName)) {
@@ -202,26 +230,7 @@ export class TrpgService {
     positiveInteger(amount, "傷害");
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player) => {
       initializePair(player, "hpCurrent", "hpMax", baseline, "HP");
-      const oldValue = player.hpCurrent!;
-      const maximum = player.hpMax!;
-      const newValue = Math.max(0, oldValue - amount);
-      const majorThisHit = amount >= Math.ceil(maximum / 2);
-      player.hpCurrent = newValue;
-      if (amount > maximum) {
-        player.hpDead = true;
-        player.hpDying = false;
-        player.hpUnconscious = true;
-      } else {
-        if (majorThisHit) player.hpMajorWound = true;
-        if (newValue === 0) {
-          player.hpUnconscious = true;
-          if (player.hpMajorWound) player.hpDying = true;
-        }
-      }
-      const states = hpStateLabels(player);
-      const summary = `HP ${oldValue} → ${newValue}｜受到 ${amount} 點傷害${states.length ? `｜${states.join("、")}` : ""}`;
-      addEvent(player, { resource: "HP", summary, oldValue, newValue });
-      return `${summary}\n重傷門檻：${Math.ceil(maximum / 2)}`;
+      return applyHpDamage(player, amount);
     });
   }
 
@@ -236,16 +245,7 @@ export class TrpgService {
     positiveInteger(amount, "恢復量");
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player) => {
       initializePair(player, "hpCurrent", "hpMax", baseline, "HP");
-      if (player.hpDead) throw new Error("角色已死亡，不能用一般 HP 恢復處理");
-      if (player.hpDying) throw new Error("角色正在瀕死；請先使用急救／醫學流程穩定傷勢");
-      const oldValue = player.hpCurrent!;
-      const newValue = Math.min(player.hpMax!, oldValue + amount);
-      player.hpCurrent = newValue;
-      if (player.hpMajorWound && newValue >= Math.ceil(player.hpMax! / 2)) player.hpMajorWound = false;
-      if (newValue > 0) player.hpUnconscious = false;
-      const summary = `HP ${oldValue} → ${newValue}｜恢復 ${newValue - oldValue}`;
-      addEvent(player, { resource: "HP", summary, oldValue, newValue });
-      return summary;
+      return applyHpHealing(player, amount);
     });
   }
 
@@ -260,30 +260,13 @@ export class TrpgService {
     positiveInteger(amount, "MP 消耗");
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player) => {
       initializePair(player, "mpCurrent", "mpMax", baseline, "MP");
-      const oldValue = player.mpCurrent!;
-      const spent = Math.min(oldValue, amount);
-      const overflow = amount - spent;
-      player.mpCurrent = oldValue - spent;
-      const lines = [`MP ${oldValue} → ${player.mpCurrent}｜消耗 ${amount}`];
-      addEvent(player, { resource: "MP", summary: lines[0]!, oldValue, newValue: player.mpCurrent });
+      const overflow = Math.max(0, amount - player.mpCurrent!);
       if (overflow > 0) {
         initializePair(player, "hpCurrent", "hpMax", baseline?.hpCurrent === undefined || baseline.hpMax === undefined
           ? undefined
           : { current: baseline.hpCurrent, max: baseline.hpMax }, "HP");
-        const oldHp = player.hpCurrent!;
-        const newHp = Math.max(0, oldHp - overflow);
-        player.hpCurrent = newHp;
-        if (overflow >= Math.ceil(player.hpMax! / 2)) player.hpMajorWound = true;
-        if (overflow > player.hpMax!) player.hpDead = true;
-        if (newHp === 0) {
-          player.hpUnconscious = true;
-          if (player.hpMajorWound) player.hpDying = true;
-        }
-        const hpSummary = `HP ${oldHp} → ${newHp}｜MP 超支轉為 ${overflow} 點傷害`;
-        addEvent(player, { resource: "HP", summary: hpSummary, oldValue: oldHp, newValue: newHp });
-        lines.push(`超出 ${overflow} 點 → 轉為 HP 傷害`, hpSummary);
       }
-      return lines.join("\n");
+      return applyMpSpend(player, amount);
     });
   }
 
@@ -299,7 +282,7 @@ export class TrpgService {
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player) => {
       initializePair(player, "mpCurrent", "mpMax", baseline, "MP");
       const oldValue = player.mpCurrent!;
-      const newValue = Math.min(player.mpMax!, oldValue + amount);
+      const newValue = Math.max(oldValue, Math.min(player.mpMax!, oldValue + amount));
       player.mpCurrent = newValue;
       const summary = `MP ${oldValue} → ${newValue}｜恢復 ${newValue - oldValue}`;
       addEvent(player, { resource: "MP", summary, oldValue, newValue });
@@ -361,10 +344,10 @@ export class TrpgService {
     inputSan: number,
     newSan: number,
     loss: number,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     const session = await this.getSession(guildId, scopeId);
-    if (!session || !session.playerUserIds.includes(userId)) return;
-    await this.store.update(guildId, (data) => {
+    if (!session || !session.playerUserIds.includes(userId) || session.players.find((player) => player.userId === userId)?.sanCurrent === undefined) return;
+    return this.store.update(guildId, (data) => {
       const currentSession = requireSession(data, scopeId);
       const player = findPlayer(currentSession, userId);
       if (player.sanCurrent !== undefined && player.sanCurrent !== inputSan) {
@@ -374,6 +357,11 @@ export class TrpgService {
       player.sanCurrent = newSan;
       if (player.dayStartSan !== undefined) player.daySanLoss = (player.daySanLoss ?? 0) + loss;
       addEvent(player, { resource: "SAN", summary: `SAN ${oldValue} → ${newSan}｜/cc sc 損失 ${loss}`, oldValue, newValue: newSan });
+      if (player.dayStartSan === undefined) return "本日 SAN 基準未知，無法自動判定 1/5 門檻。";
+      if (player.dayStartSan > 0 && !player.dayInsanityWarned && (player.daySanLoss ?? 0) >= Math.ceil(player.dayStartSan / 5)) {
+        player.dayInsanityWarned = true;
+        return "已達本日不定性瘋狂門檻；症狀與持續狀態仍由正式瘋狂流程處理。";
+      }
     });
   }
 
@@ -397,6 +385,129 @@ export class TrpgService {
         newValue: player.sanCurrent,
       });
       return { oldValue, newValue: player.sanCurrent };
+    });
+  }
+
+  async setLightValues(guildId: string, scopeId: string, actorId: string, targetId: string, values: Partial<CocPlayerState>): Promise<void> {
+    await this.updatePlayer(guildId, scopeId, actorId, targetId, (player) => {
+      for (const field of ["dexValue", "movValue", "powValue", "conValue", "intValue", "buildValue"] as const) {
+        const value = values[field];
+        if (value === undefined) continue;
+        if (!Number.isSafeInteger(value) || value < (field === "buildValue" ? -100 : 0) || value > 999) throw new Error("輕量數值不合法");
+        player[field] = value;
+      }
+      if (values.damageBonus !== undefined) {
+        const db = values.damageBonus.trim();
+        if (!/^[+-]?(?:\d+|\d*d\d+)$/iu.test(db)) throw new Error("DB 只接受常數或簡單骰式，例如 0、-1、+1d4");
+        player.damageBonus = db;
+      }
+    });
+  }
+
+  async initializeResources(guildId: string, scopeId: string, actorId: string, targetId: string, values: Partial<CocPlayerState>): Promise<void> {
+    await this.updatePlayer(guildId, scopeId, actorId, targetId, (player) => {
+      for (const [current, maximum] of [["hpCurrent", "hpMax"], ["mpCurrent", "mpMax"]] as const) {
+        if (values[current] === undefined && values[maximum] === undefined) continue;
+        if (player[current] !== undefined || player[maximum] !== undefined) throw new Error("已建立的 HP／MP 請使用資源指令修改，不重設狀態");
+        initializePair(player, current, maximum, { current: values[current]!, max: values[maximum]! }, current === "hpCurrent" ? "HP" : "MP");
+      }
+      for (const key of ["sanCurrent", "luckCurrent", "dayStartSan"] as const) {
+        if (values[key] === undefined) continue;
+        if (player[key] !== undefined) throw new Error("已建立的資源或當日基準不能用初始化覆寫");
+        player[key] = nonNegativeInteger(values[key]!, key);
+      }
+      if (values.dayStartSan !== undefined) { player.daySanLoss = 0; player.dayInsanityWarned = false; }
+    });
+  }
+
+  async hpConCheck(guildId: string, scopeId: string, actorId: string, targetId: string, con: number, random: RandomSource = new CryptoRandomSource()): Promise<string> {
+    return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
+      if (player.hpDead) throw new Error("角色已死亡");
+      if (!player.hpConPending && !player.hpDying) throw new Error("目前沒有需要處理的重傷／瀕死 CON 檢定");
+      const round = Math.max(session.combat?.round ?? 0, session.chase?.round ?? 0);
+      if (player.hpDying && round > 0 && player.dyingLastCheckedRound === round) throw new Error("本輪已做瀕死 CON 檢定，不能重複擲骰");
+      const check = runCocCheck(con, random);
+      player.conValue = con;
+      const failed = check.level === "失敗" || check.level === "大失敗";
+      const dying = Boolean(player.hpDying);
+      if (dying && round > 0) player.dyingLastCheckedRound = round;
+      player.hpConPending = false;
+      if (failed) {
+        player.hpUnconscious = true;
+        if (dying) { player.hpDead = true; player.hpDying = false; }
+      }
+      return `CON 檢定：1D100 = ${check.roll} / CON ${con} → ${check.level}\n${failed ? dying ? "瀕死檢定失敗，死亡。" : "昏迷。" : dying ? "仍然瀕死；下一輪仍需檢定。" : "保持清醒。"}`;
+    });
+  }
+
+  async applyInsanity(guildId: string, scopeId: string, userId: string, expectedSession: string | undefined, rounds: number, minutes: number, bruised: boolean): Promise<string | undefined> {
+    const session = await this.getSession(guildId, scopeId);
+    if (!session) { if (expectedSession) throw new Error("團務已結束"); return undefined; }
+    if (session.sessionId !== expectedSession) throw new Error("團務已變更，請重新檢定");
+    if (!session.playerUserIds.includes(userId)) return undefined;
+    return this.mutateSession(guildId, scopeId, (current) => {
+      if (current.sessionId !== expectedSession) throw new Error("團務已變更");
+      const player = findPlayer(current, userId);
+      player.insanityRoundsRemaining = rounds; player.insanityMinutesRemaining = minutes;
+      if (bruised) {
+        if (player.hpCurrent === undefined) return "HP 未知，遍體鱗傷的 HP 效果需由 KP 確認，未猜測數值。";
+        const old = player.hpCurrent; player.hpCurrent = Math.floor(old / 2);
+        if (player.hpCurrent === 0) player.hpUnconscious = true;
+        const summary = `HP ${old} → ${player.hpCurrent}｜遍體鱗傷（不因本項效果新增重傷）`;
+        addEvent(player, { resource: "HP", oldValue: old, newValue: player.hpCurrent, summary }); return summary;
+      }
+      return undefined;
+    });
+  }
+
+  async treatHp(
+    guildId: string, scopeId: string, actorId: string, targetId: string,
+    kind: "firstaid" | "medicine" | "recovery", value?: number,
+    options: { late?: boolean; baseline?: { current: number; max: number } } = {},
+    random: RandomSource = new CryptoRandomSource(),
+  ): Promise<string> {
+    return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
+      initializePair(player, "hpCurrent", "hpMax", options.baseline, "HP");
+      if (player.hpDead) throw new Error("角色已死亡，不能進行治療");
+      const injury = player.injuryRevision ?? 0;
+      const label = kind === "firstaid" ? "急救" : kind === "medicine" ? "醫學" : "自然恢復";
+      if (kind === "firstaid" && player.firstAidRevision === injury) throw new Error("同一次傷害已成功急救，不能重複回血；再次受傷後才有新機會");
+      if (kind === "medicine" && player.medicineRevision === injury) throw new Error("同一次傷害已成功接受醫學治療，不能重複回血");
+      if (kind === "medicine" && player.hpDying) throw new Error("瀕死角色必須先成功急救穩定");
+      if (kind === "recovery" && player.hpDying) throw new Error("瀕死角色不能直接自然恢復");
+      if (kind === "recovery" && !player.hpMajorWound) {
+        const days = player.pendingRecoveryDays ?? 0;
+        if (!days) throw new Error("尚未經過可恢復的完整遊戲日，請由 KP 使用 /cc time 推進遊戲時間");
+        player.pendingRecoveryDays = 0;
+        player.lastRecoveryMinutes = session.gameElapsedMinutes;
+        return `已確認套用 ${days} 個遊戲日的自然恢復。\n${applyHpHealing(player, days)}`;
+      }
+      if (kind === "recovery" && !(player.pendingRecoveryWeeks ?? 0)) throw new Error("尚未到重傷每週恢復檢定時間");
+      const checkValue = value ?? (kind === "recovery" ? player.conValue : undefined);
+      if (checkValue === undefined) throw new Error(`${label}需要技能值或 CON，請在 value 提供數值`);
+      const check = runCocCheck(checkValue, random);
+      if (kind === "recovery") { player.pendingRecoveryWeeks = (player.pendingRecoveryWeeks ?? 1) - 1; player.conValue = checkValue; }
+      const threshold = options.late && kind === "medicine" ? check.hard : check.regular;
+      const success = check.roll <= threshold && check.level !== "大失敗";
+      const lines = [`${label}檢定：1D100 = ${check.roll} / ${checkValue}｜門檻 ${threshold} → ${success ? check.level : "失敗"}`];
+      if (!success) return [...lines, "HP 未恢復。"].join("\n");
+      if (kind === "firstaid") {
+        player.firstAidRevision = injury;
+        if (player.hpDying) {
+          const old = player.hpCurrent!;
+          player.hpDying = false; player.hpCurrent = 1; player.hpUnconscious = true;
+          addEvent(player, { resource: "HP", oldValue: old, newValue: 1, summary: `HP ${old} → 1｜急救暫時穩定瀕死` });
+          return [...lines, `HP ${old} → 1｜得到 1 點暫時 HP，瀕死已暫時穩定。`, "仍需後續醫學與 CON 判定，暫時 HP 不代表重傷痊癒。"].join("\n");
+        }
+        return [...lines, applyHpHealing(player, 1)].join("\n");
+      }
+      if (kind === "medicine") player.medicineRevision = injury;
+      const expression = kind === "recovery" && ["極難成功", "大成功"].includes(check.level) ? "2d3" : "1d3";
+      const rolled = rollExpression({ expression, display: "verbose" }, random).results[0]!;
+      lines.push(`恢復骰：${expression} = ${rolled.compact}`, applyHpHealing(player, rolled.value as number));
+      if (kind === "recovery" && ["極難成功", "大成功"].includes(check.level)) player.hpMajorWound = false;
+      if (kind === "medicine") lines.push("本次醫學治療需至少約一小時的劇情時間；同一傷害不重複回血。");
+      return lines.join("\n");
     });
   }
 
@@ -452,12 +563,27 @@ export class TrpgService {
     targetId: string,
     input: Omit<CocBuff, "id">,
   ): Promise<CocBuff> {
+    parseDiceExpression(input.expression);
+    positiveInteger(input.everyRounds, "回合頻率");
+    if (input.resource && !["HP", "MP", "SAN", "Luck"].includes(input.resource)) throw new Error("效果資源不合法");
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
       if (input.hidden && session.kpUserId !== actorId) throw new Error("只有 KP 能建立秘密狀態");
       const buff = { ...input, id: randomUUID() };
       player.buffs ??= [];
       player.buffs.push(buff);
       return buff;
+    });
+  }
+
+  async changeBuff(guildId: string, scopeId: string, actorId: string, targetId: string, buffId: string, action: "remove" | "reveal" | "edit", input?: Omit<CocBuff, "id">): Promise<void> {
+    if (input) { parseDiceExpression(input.expression); positiveInteger(input.everyRounds, "回合頻率"); if (input.resource && !["HP", "MP", "SAN", "Luck"].includes(input.resource)) throw new Error("效果資源不合法"); }
+    return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
+      const buff = player.buffs?.find((item) => item.id === buffId);
+      if (!buff) throw new Error("找不到效果");
+      if ((buff.hidden || action === "reveal" || input?.hidden) && actorId !== session.kpUserId) throw new Error("只有 KP 能管理秘密效果");
+      if (action === "remove") player.buffs = player.buffs!.filter((item) => item.id !== buffId);
+      else if (action === "reveal") buff.hidden = false;
+      else { if (!input) throw new Error("缺少效果資料"); Object.assign(buff, input); }
     });
   }
 
@@ -468,6 +594,7 @@ export class TrpgService {
       if (session.kpUserId !== actorId) throw new Error("只有目前團務 KP 可以推進遊戲時間");
       const before = session.gameElapsedMinutes;
       const after = before + minutes;
+      if (!Number.isSafeInteger(after)) throw new Error("累積遊戲時間超出安全整數範圍");
       const wholeHours = Math.floor(after / 60) - Math.floor(before / 60);
       const crossedDays = Math.floor(after / 1_440) - Math.floor(before / 1_440);
       session.gameElapsedMinutes = after;
@@ -476,12 +603,19 @@ export class TrpgService {
         if (crossedDays > 0 && player.sanCurrent !== undefined) {
           player.dayStartSan = player.sanCurrent;
           player.daySanLoss = 0;
+          player.dayInsanityWarned = false;
         }
+        if (player.insanityMinutesRemaining !== undefined) player.insanityMinutesRemaining = Math.max(0, player.insanityMinutesRemaining - minutes);
+        if (crossedDays > 0 && player.hpCurrent !== undefined && player.hpMax !== undefined && player.hpCurrent < player.hpMax && !player.hpDead && !player.hpDying && !player.hpMajorWound) player.pendingRecoveryDays = (player.pendingRecoveryDays ?? 0) + crossedDays;
+        const weeks = Math.floor(after / 10_080) - Math.floor(before / 10_080);
+        if (weeks > 0 && player.hpMajorWound && !player.hpDead && !player.hpDying) player.pendingRecoveryWeeks = (player.pendingRecoveryWeeks ?? 0) + weeks;
+        if (wholeHours > 0 && player.mpCurrent !== undefined && player.powValue === undefined) recovery.push(`<@${player.userId}> POW 未知，未自動恢復 MP。`);
         if (wholeHours > 0 && player.mpCurrent !== undefined && player.mpMax !== undefined && player.powValue !== undefined) {
           const perHour = Math.max(1, Math.floor(player.powValue / 100) + 1);
           const oldValue = player.mpCurrent;
-          player.mpCurrent = Math.min(player.mpMax, player.mpCurrent + wholeHours * perHour);
+          player.mpCurrent = Math.max(oldValue, Math.min(player.mpMax, player.mpCurrent + wholeHours * perHour));
           if (player.mpCurrent !== oldValue) recovery.push(`<@${player.userId}> MP ${oldValue} → ${player.mpCurrent}`);
+          if (player.mpCurrent !== oldValue) addEvent(player, { resource: "MP", oldValue, newValue: player.mpCurrent, summary: `MP ${oldValue} → ${player.mpCurrent}｜遊戲時間自然恢復` });
         }
       }
       const lines = [
@@ -520,56 +654,6 @@ export class TrpgService {
     };
   }
 
-  async combat(guildId: string, scopeId: string, actorId: string, action: "start" | "next" | "end"): Promise<string> {
-    return this.store.update(guildId, (data) => {
-      const session = requireSession(data, scopeId);
-      if (session.kpUserId !== actorId) throw new Error("只有目前團務 KP 可以操作戰鬥面板");
-      if (action === "end") {
-        session.combat = undefined;
-        return "戰鬥已結束；團務狀態與持有物仍保留。";
-      }
-      if (!session.combat?.active) session.combat = { active: true, round: 1 };
-      const triggers: string[] = [];
-      if (action === "next") {
-        session.combat.round += 1;
-        for (const player of session.players) {
-          for (const buff of player.buffs ?? []) {
-            if (session.combat.round % buff.everyRounds !== 0) continue;
-            const rolled = rollExpression({ expression: buff.expression }).results[0];
-            if (typeof rolled?.value !== "number") continue;
-            if (!buff.resource) {
-              if (!buff.hidden) triggers.push(`<@${player.userId}>｜${buff.note || "未命名效果"}：本輪觸發（${rolled.compact}）`);
-              continue;
-            }
-            const change = applyBuffResource(player, buff.resource, rolled.value);
-            triggers.push(`<@${player.userId}>｜${buff.hidden ? "秘密效果" : buff.note || "未命名效果"}｜${buff.resource}：${rolled.compact}\n${change}`);
-          }
-        }
-      }
-      const panel = `**【戰鬥｜第 ${session.combat.round} 輪】**\n${session.playerUserIds.map((id) => `• <@${id}>｜${formatPlayerLine(findPlayer(session, id))}`).join("\n")}\n\n戰鬥期間仍可正常聊天與使用其他指令。`;
-      return triggers.length > 0 ? `**【Buff 觸發】**\n${triggers.join("\n")}\n\n${panel}` : panel;
-    });
-  }
-
-  async chase(guildId: string, scopeId: string, actorId: string): Promise<string> {
-    return this.store.update(guildId, (data) => {
-      const session = requireSession(data, scopeId);
-      if (session.kpUserId !== actorId) throw new Error("只有目前團務 KP 可以建立追逐面板");
-      session.chase ??= { active: true, round: 1, locations: [] };
-      return `**【追逐｜第 ${session.chase.round} 輪】**\n請由 KP 敘述並設定地點節點；追逐使用地點而非固定方格。\n參與玩家：${session.playerUserIds.map((id) => `<@${id}>`).join("、") || "—"}`;
-    });
-  }
-
-  async addNpc(guildId: string, scopeId: string, actorId: string, name: string): Promise<string> {
-    return this.store.update(guildId, (data) => {
-      const session = requireSession(data, scopeId);
-      if (session.kpUserId !== actorId) throw new Error("只有目前團務 KP 可以建立 NPC");
-      session.npcs ??= [];
-      const existing = session.npcs.find((npc) => normalizeName(npc.name) === normalizeName(name));
-      if (!existing) session.npcs.push({ name: name.trim().slice(0, 100) });
-      return `已建立臨時 NPC「${name.trim().slice(0, 100)}」。目前未提供的 HP／DEX／MOV／Build 顯示為 —。`;
-    });
-  }
 
   async createThreadSnapshot(
     guildId: string,
@@ -586,6 +670,7 @@ export class TrpgService {
         throw new Error("分流玩家必須來自目前團務已登記玩家");
       }
       data.sessions.push({
+        sessionId: randomUUID(),
         scopeId: threadScopeId,
         system: origin.system,
         kpUserId: origin.kpUserId,
@@ -699,7 +784,7 @@ function formatPlayerLine(player: CocPlayerState): string {
   const labels = hpStateLabels(player);
   const hp = `${known(player.hpCurrent)}/${known(player.hpMax)}${labels.length ? `【${labels.join("／")}】` : ""}`;
   const buffs = (player.buffs ?? []).filter((buff) => !buff.hidden);
-  const base = `HP ${hp}｜MP ${known(player.mpCurrent)}/${known(player.mpMax)}｜SAN ${known(player.sanCurrent)}｜Luck ${known(player.luckCurrent)}`;
+  const base = `HP ${hp}｜MP ${known(player.mpCurrent)}/${known(player.mpMax)}｜SAN ${known(player.sanCurrent)}｜Luck ${known(player.luckCurrent)}${(player.insanityMinutesRemaining ?? 0) > 0 ? `\n臨時性瘋狂剩 ${player.insanityMinutesRemaining} 遊戲分鐘｜發作剩 ${player.insanityRoundsRemaining ?? 0} 輪` : ""}`;
   if (buffs.length === 0) return base;
   return `${base}\n效果：${buffs.map((buff) => `${buff.note || "未命名"}｜${buff.expression}｜每 ${buff.everyRounds} 回合`).join("；")}`;
 }
@@ -730,7 +815,7 @@ function validateGrowthSkill(skillName: string, skillValue: number): string {
   const cleanName = skillName.normalize("NFKC").trim().slice(0, 100);
   if (!cleanName) throw new Error("技能名稱不可為空");
   if (!Number.isSafeInteger(skillValue) || skillValue < 0 || skillValue > 999) throw new Error("技能值必須是 0 到 999 的整數");
-  if (["克蘇魯神話", "信用評級"].some((name) => normalizeName(name) === normalizeName(cleanName))) {
+  if (["克蘇魯神話", "信用評級", "信用等級", "信譽"].some((name) => normalizeName(name) === normalizeName(cleanName))) {
     throw new Error(`${cleanName} 不取得一般技能成長標記`);
   }
   return cleanName;
@@ -749,39 +834,4 @@ function formatDuration(minutes: number): string {
   if (hours) parts.push(`${hours} 小時`);
   if (remainder || parts.length === 0) parts.push(`${remainder} 分`);
   return parts.join(" ");
-}
-
-function applyBuffResource(player: CocPlayerState, resource: ResourceName, delta: number): string {
-  const integerDelta = Math.trunc(delta);
-  if (resource === "HP") {
-    if (player.hpCurrent === undefined || player.hpMax === undefined) return "HP 未知，未自動修改";
-    const oldValue = player.hpCurrent;
-    player.hpCurrent = Math.max(0, Math.min(player.hpMax, oldValue + integerDelta));
-    if (player.hpCurrent === 0) player.hpUnconscious = true;
-    const summary = `HP ${oldValue} → ${player.hpCurrent}`;
-    addEvent(player, { resource, summary, oldValue, newValue: player.hpCurrent });
-    return summary;
-  }
-  if (resource === "MP") {
-    if (player.mpCurrent === undefined || player.mpMax === undefined) return "MP 未知，未自動修改";
-    const oldValue = player.mpCurrent;
-    player.mpCurrent = Math.max(0, Math.min(player.mpMax, oldValue + integerDelta));
-    const summary = `MP ${oldValue} → ${player.mpCurrent}`;
-    addEvent(player, { resource, summary, oldValue, newValue: player.mpCurrent });
-    return summary;
-  }
-  if (resource === "SAN") {
-    if (player.sanCurrent === undefined) return "SAN 未知，未自動修改";
-    const oldValue = player.sanCurrent;
-    player.sanCurrent = Math.max(0, oldValue + integerDelta);
-    const summary = `SAN ${oldValue} → ${player.sanCurrent}`;
-    addEvent(player, { resource, summary, oldValue, newValue: player.sanCurrent });
-    return summary;
-  }
-  if (player.luckCurrent === undefined) return "Luck 未知，未自動修改";
-  const oldValue = player.luckCurrent;
-  player.luckCurrent = Math.max(0, Math.min(99, oldValue + integerDelta));
-  const summary = `Luck ${oldValue} → ${player.luckCurrent}`;
-  addEvent(player, { resource, summary, oldValue, newValue: player.luckCurrent });
-  return summary;
 }

@@ -66,16 +66,22 @@ export const COMMANDS = [
           { type: STRING, name: "name", description: "單項模式的技能名稱", required: false, max_length: 100 },
         ],
       },
-      {
-        type: SUBCOMMAND, name: "time", description: "推進遊戲內相對時間", options: [
-          { type: STRING, name: "unit", description: "單位", required: true, choices: [{ name: "天", value: "day" }, { name: "小時", value: "hour" }, { name: "分鐘", value: "minute" }] },
-          { type: INTEGER, name: "amount", description: "正整數", required: true, min_value: 1 },
+      { type: SUBCOMMAND_GROUP, name: "time", description: "推進遊戲內相對時間", options: ["day", "hour", "minute"].map((name) => ({
+        type: SUBCOMMAND, name, description: `增加遊戲${name === "day" ? "天數" : name === "hour" ? "小時" : "分鐘"}`,
+        options: [{ type: INTEGER, name: "n", description: "經過的正整數時間", required: true, min_value: 1 }],
+      })) },
+      { type: SUBCOMMAND_GROUP, name: "heal", description: "急救、醫學與自然恢復", options: ["firstaid", "medicine", "recovery"].map((name) => ({
+        type: SUBCOMMAND, name, description: name === "firstaid" ? "急救與瀕死穩定" : name === "medicine" ? "醫學治療" : "確認自然／重傷每週恢復",
+        options: [
+          { type: INTEGER, name: "value", description: "技能值；重傷恢復時為 CON", required: false, min_value: 0, max_value: 999 },
+          playerOption, ...baselineOptions,
+          ...(name === "medicine" ? [{ type: BOOLEAN, name: "late", description: "隔天或較晚治療，採困難門檻", required: false }] : []),
         ],
-      },
+      })) },
       ...["buff", "hbuff"].map((name) => ({
         type: SUBCOMMAND, name, description: name === "hbuff" ? "建立 KP 秘密持續效果" : "建立持續效果", options: [
-          { type: STRING, name: "expression", description: "例如 -1d4、+1", required: true, max_length: 100 },
-          { ...playerOption, required: true },
+          { type: STRING, name: "expression", description: "例如 -1d4、+1；省略時管理現有效果", required: false, max_length: 100 },
+          playerOption,
           { type: STRING, name: "resource", description: "作用資源", required: false, choices: ["HP", "MP", "SAN", "Luck", "none"].map((value) => ({ name: value === "none" ? "無" : value, value })) },
           { type: STRING, name: "note", description: "效果備註", required: false, max_length: 200 },
           { type: INTEGER, name: "every", description: "每幾回合觸發", required: false, min_value: 1 },
@@ -83,20 +89,18 @@ export const COMMANDS = [
       })),
       {
         type: SUBCOMMAND, name: "opposed", description: "一般對抗檢定", options: [
-          { type: STRING, name: "a_name", description: "A 名稱", required: true, max_length: 100 },
-          { type: INTEGER, name: "a_value", description: "A 數值", required: true, min_value: 0, max_value: 999 },
-          { type: STRING, name: "b_name", description: "B 名稱", required: true, max_length: 100 },
-          { type: INTEGER, name: "b_value", description: "B 數值", required: true, min_value: 0, max_value: 999 },
+          { type: STRING, name: "a_name", description: "A 名稱；全部省略時開啟表單", required: false, max_length: 100 },
+          { type: INTEGER, name: "a_value", description: "A 數值", required: false, min_value: 0, max_value: 999 },
+          { type: STRING, name: "b_name", description: "B 名稱", required: false, max_length: 100 },
+          { type: INTEGER, name: "b_value", description: "B 數值", required: false, min_value: 0, max_value: 999 },
         ],
       },
       { type: SUBCOMMAND, name: "create", description: "開啟 CoC 調查員基本屬性擲骰面板", options: [
         { type: STRING, name: "display", description: "候選骰值的排版方式", required: false, choices: [{ name: "精簡（同行）", value: "compact" }, { name: "完整（逐行）", value: "verbose" }] },
       ] },
-      { type: SUBCOMMAND, name: "trait", description: "開啟煤氣燈特徵互動面板" },
-      { type: SUBCOMMAND, name: "trait-roll", description: "開啟煤氣燈特徵面板並立即抽取一次" },
-      { type: SUBCOMMAND, name: "trait-list", description: "瀏覽完整煤氣燈特徵表" },
-      { type: SUBCOMMAND, name: "trait-search", description: "依名稱搜尋煤氣燈特徵", options: [
-        { type: STRING, name: "name", description: "特徵名稱", required: true, max_length: 100 },
+      { type: SUBCOMMAND, name: "trait", description: "煤氣燈特徵面板、抽取、瀏覽與搜尋", options: [
+        { type: STRING, name: "action", description: "省略時開啟互動面板", required: false, choices: [{ name: "開啟面板", value: "panel" }, { name: "立即抽一次", value: "roll" }, { name: "瀏覽特徵表", value: "list" }, { name: "依名稱搜尋", value: "search" }] },
+        { type: STRING, name: "name", description: "搜尋時提供特徵名稱", required: false, max_length: 100 },
       ] },
       { type: SUBCOMMAND, name: "login", description: "綁定自己的公開 Google 試算表角卡", options: [
         { type: STRING, name: "url", description: "公開可檢視的 Google 試算表網址", required: true, max_length: 500 },
