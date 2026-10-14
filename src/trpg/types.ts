@@ -45,6 +45,20 @@ export type CocPlayerState = {
   buffs?: CocBuff[];
 };
 
+export type CocCheckEvent = {
+  id: string;
+  userId: string;
+  occurredAt: string;
+  targetValue: number;
+  roll: number;
+  level: string;
+  source: "manual" | "sheet";
+  skillName?: string;
+  note?: string;
+  growthEligible: boolean;
+  growthMarked: boolean;
+};
+
 export type TrpgSession = {
   scopeId: string;
   system: "coc";
@@ -56,6 +70,7 @@ export type TrpgSession = {
   combat?: { active: boolean; round: number };
   chase?: { active: boolean; round: number; locations: string[] };
   npcs?: Array<{ name: string; hpCurrent?: number; hpMax?: number; dex?: number; mov?: number; build?: number }>;
+  checkEvents?: CocCheckEvent[];
 };
 
 export type TrpgNote = {

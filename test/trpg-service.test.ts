@@ -45,3 +45,64 @@ test("一般玩家不能修改其他玩家狀態", async () => {
     /只能修改自己的狀態/u,
   );
 });
+
+test("本場 cc check 事件只記錄已登記玩家並保留每筆結果", async () => {
+  const store = new MemoryGuildDataStore();
+  const service = new TrpgService(store);
+  assert.equal(await service.recordCocCheck("100", "200", {
+    userId: "400", targetValue: 60, roll: 20, level: "困難成功", source: "manual", growthEligible: false,
+  }), false);
+  await service.startSession("100", "200", "300", ["400"]);
+  assert.equal(await service.recordCocCheck("100", "200", {
+    userId: "400", targetValue: 60, roll: 20, level: "困難成功", source: "sheet", skillName: "搜查", growthEligible: true,
+  }), true);
+  assert.equal(await service.recordCocCheck("100", "200", {
+    userId: "500", targetValue: 40, roll: 80, level: "失敗", source: "manual", growthEligible: false,
+  }), false);
+  const data = await store.read("100");
+  assert.equal(data.sessions[0]!.checkEvents?.length, 1);
+  assert.equal(data.sessions[0]!.checkEvents?.[0]?.skillName, "搜查");
+  assert.equal(data.sessions[0]!.checkEvents?.[0]?.growthMarked, false);
+});
+
+test("成長面板只讀取自己的場次紀錄並以技能名防止重複標記", async () => {
+  const store = new MemoryGuildDataStore();
+  const service = new TrpgService(store);
+  assert.deepEqual(await service.getCocGrowthData("100", "200", "400"), { active: false, events: [], marks: [] });
+  await service.startSession("100", "200", "300", ["400", "500"]);
+  await service.recordCocCheck("100", "200", {
+    userId: "400", targetValue: 55, roll: 30, level: "成功", source: "manual", note: "玩家說是搜查", growthEligible: false,
+  });
+  await service.recordCocCheck("100", "200", {
+    userId: "400", targetValue: 60, roll: 80, level: "失敗", source: "manual", growthEligible: false,
+  });
+  await service.recordCocCheck("100", "200", {
+    userId: "500", targetValue: 70, roll: 10, level: "極難成功", source: "sheet", skillName: "聆聽", growthEligible: true,
+  });
+  const growth = await service.getCocGrowthData("100", "200", "400");
+  assert.equal(growth.active, true);
+  assert.equal(growth.events.length, 2);
+  const successful = growth.events.find((event) => event.level === "成功")!;
+  const failed = growth.events.find((event) => event.level === "失敗")!;
+  assert.deepEqual(await service.markGrowthEvent("100", "200", "400", successful.id, "搜查", 55), {
+    added: true, skillName: "搜查", skillValue: 55,
+  });
+  assert.equal((await service.markGrowthEvent("100", "200", "400", successful.id, "搜查", 55)).added, false);
+  await assert.rejects(() => service.markGrowthEvent("100", "200", "400", failed.id, "潛行", 60), /不符合成長標記/u);
+  assert.deepEqual(await service.getGrowthMarks("100", "200", "400"), [{ skillName: "搜查", skillValue: 55 }]);
+  await service.clearGrowthMarks("100", "200", "400", ["搜查"]);
+  assert.deepEqual(await service.getGrowthMarks("100", "200", "400"), []);
+});
+
+test("角卡來源的成長標記不能竄改已確認的技能名稱與技能值", async () => {
+  const service = new TrpgService(new MemoryGuildDataStore());
+  await service.startSession("100", "200", "300", ["400"]);
+  await service.recordCocCheck("100", "200", {
+    userId: "400", targetValue: 65, roll: 20, level: "困難成功", source: "sheet", skillName: "圖書館使用", growthEligible: true,
+  });
+  const event = (await service.getCocGrowthData("100", "200", "400")).events[0]!;
+  await assert.rejects(() => service.markGrowthEvent("100", "200", "400", event.id, "搜查", 65), /不能改成其他技能/u);
+  await assert.rejects(() => service.markGrowthEvent("100", "200", "400", event.id, "圖書館使用", 60), /不能改成 60/u);
+  await service.markGrowthEvent("100", "200", "400", event.id, "圖書館使用", 65);
+  assert.equal((await service.getCocGrowthData("100", "200", "400")).events[0]!.growthMarked, true);
+});

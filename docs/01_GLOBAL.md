@@ -77,7 +77,7 @@ Bot 不持久化：
 
 狀態面板不得硬編成固定 `HP / MP / SAN / Luck`。Bot 先依目前團務所登記的 TRPG system 取得對應系統的 `status schema`，再決定要顯示哪些欄位。例：
 
-- CoC：由 `04_COC.md` 定義。
+- CoC：由 `02_COC.md` 定義。
 - D&D：未來由對應 D&D 文件定義。
 - 其他系統：各自定義自己的玩家狀態欄位。
 

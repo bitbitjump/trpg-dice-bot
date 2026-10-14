@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
 import { CocHelpIndex, formatPublicHelpEntry, type CocHelpEntry } from "../coc/help.ts";
+import { GaslightTraitIndex, type GaslightTrait } from "../coc/gaslight-traits.ts";
 import type { TrpgService } from "../trpg/service.ts";
+import type { CocCheckEvent } from "../trpg/types.ts";
 import {
   deferComponentUpdate,
   editDiscordMessage,
@@ -51,7 +53,8 @@ type SanAction = {
   channelId: string;
   mode?: "immediate" | "summary";
 };
-type TimedAction = (HelpAction | SessionEndAction | ItemAction | NoteAction | SanAction) & { expiresAt: number };
+type TraitListAction = { kind: "trait-list"; userId: string; page: number };
+type TimedAction = (HelpAction | SessionEndAction | ItemAction | NoteAction | SanAction | TraitListAction) & { expiresAt: number };
 type NoteCapture = { userId: string; guildId: string; channelId: string; expiresAt: number };
 
 export type CharacterCandidate = {
@@ -76,6 +79,40 @@ export type CharacterSheet = {
   chosen: [CharacterCandidate[] | undefined, CharacterCandidate[] | undefined, CharacterCandidate[] | undefined];
   choosing: boolean;
   pendingRecordIndex?: number;
+  viewedRecordIndex?: number;
+  markedRecordIndexes?: [number[], number[], number[]];
+  done: boolean;
+};
+
+type TraitDraw = {
+  id: number;
+  d6: number;
+  d20: number;
+  trait: GaslightTrait;
+};
+
+type TraitSheet = {
+  id: string;
+  userId: string;
+  revision: number;
+  draws: TraitDraw[];
+  viewedDrawId?: number;
+  acceptedDrawIds: number[];
+  done: boolean;
+};
+
+type GrowthFilter = "all" | "success" | "failure";
+type GrowthItem = { skillName: string; skillValue: number; source: "manual" | "mark" };
+export type GrowthSheet = {
+  id: string;
+  userId: string;
+  guildId: string;
+  scopeId: string;
+  revision: number;
+  filter: GrowthFilter;
+  page: number;
+  selectedEventId?: string;
+  items: GrowthItem[];
   done: boolean;
 };
 
@@ -83,21 +120,26 @@ export class FeatureInteractions {
   private readonly actions = new Map<string, TimedAction>();
   private readonly noteCaptures = new Map<string, NoteCapture>();
   private readonly characterSheets = new Map<string, CharacterSheet>();
+  private readonly traitSheets = new Map<string, TraitSheet>();
+  private readonly growthSheets = new Map<string, GrowthSheet>();
   private readonly token: string;
   private readonly applicationId: string;
   private readonly trpg: TrpgService;
   private readonly help: CocHelpIndex;
+  private readonly traits?: GaslightTraitIndex;
 
   constructor(
     token: string,
     applicationId: string,
     trpg: TrpgService,
     help: CocHelpIndex,
+    traits?: GaslightTraitIndex,
   ) {
     this.token = token;
     this.applicationId = applicationId;
     this.trpg = trpg;
     this.help = help;
+    this.traits = traits;
   }
 
   helpComponents(entry: CocHelpEntry, userId: string, channelId: string, canSeeKp: boolean): unknown[] {
@@ -205,6 +247,7 @@ export class FeatureInteractions {
       revision: 0,
       records: [[], [], []],
       chosen: [undefined, undefined, undefined],
+      markedRecordIndexes: [[], [], []],
       choosing: false,
       done: false,
     };
@@ -215,11 +258,94 @@ export class FeatureInteractions {
     });
   }
 
+  async startTraitSheet(interaction: FeatureInteraction, userId: string, drawImmediately = false): Promise<void> {
+    if (!this.traits) throw new Error("煤氣燈特徵資料尚未載入");
+    const id = randomUUID().replaceAll("-", "").slice(0, 16);
+    const sheet: TraitSheet = { id, userId, revision: 0, draws: [], acceptedDrawIds: [], done: false };
+    if (drawImmediately) drawTrait(sheet, this.traits);
+    this.traitSheets.set(id, sheet);
+    await replyInteractionData(interaction, { content: renderTraitSheet(sheet), components: traitComponents(sheet) });
+  }
+
+  formatTraitList(page = 1): string {
+    if (!this.traits) throw new Error("煤氣燈特徵資料尚未載入");
+    const result = this.traits.list(page);
+    return [
+      `**【煤氣燈特徵一覽｜第 ${result.page}/${result.pages} 頁】**`,
+      ...result.items.map((trait) => `**${trait.d6},${trait.d20}｜${sanitizeTraitText(trait.name)}**\n${sanitizeTraitText(trait.description)}`),
+    ].join("\n\n");
+  }
+
+  async startTraitList(interaction: FeatureInteraction, userId: string, page = 1): Promise<void> {
+    await replyInteractionData(interaction, {
+      content: this.formatTraitList(page),
+      components: this.traitListComponents(userId, page),
+    });
+  }
+
+  formatTraitSearch(name: string): string {
+    if (!this.traits) throw new Error("煤氣燈特徵資料尚未載入");
+    const matches = this.traits.search(name);
+    if (matches.length === 0) return `找不到名稱包含「${sanitizeTraitText(name.trim())}」的煤氣燈特徵。`;
+    return [
+      `**【煤氣燈特徵搜尋｜${sanitizeTraitText(name.trim())}】**`,
+      ...matches.slice(0, 20).map((trait) => `**${trait.d6},${trait.d20}｜${sanitizeTraitText(trait.name)}**\n${sanitizeTraitText(trait.description)}`),
+      ...(matches.length > 20 ? [`尚有 ${matches.length - 20} 筆未顯示，請輸入更完整的名稱。`] : []),
+    ].join("\n\n");
+  }
+
+  async startGrowthSheet(
+    interaction: FeatureInteraction,
+    guildId: string,
+    scopeId: string,
+    userId: string,
+  ): Promise<void> {
+    const growth = await this.trpg.getCocGrowthData(guildId, scopeId, userId);
+    const id = randomUUID().replaceAll("-", "").slice(0, 16);
+    const sheet: GrowthSheet = {
+      id,
+      userId,
+      guildId,
+      scopeId,
+      revision: 0,
+      filter: "all",
+      page: 1,
+      items: [],
+      done: false,
+    };
+    this.growthSheets.set(id, sheet);
+    await replyInteractionData(interaction, {
+      content: renderGrowthSheet(sheet, growth.events, growth.marks, growth.active),
+      components: growthComponents(sheet, growth.events, growth.marks),
+    });
+  }
+
+  async processMarkedGrowth(
+    interaction: FeatureInteraction,
+    guildId: string,
+    scopeId: string,
+    userId: string,
+  ): Promise<void> {
+    const marks = await this.trpg.getGrowthMarks(guildId, scopeId, userId);
+    if (marks.length === 0) {
+      await replyInteraction(this.applicationId, interaction, ["目前沒有待處理的成長標記。"], true);
+      return;
+    }
+    const output = await this.processGrowthItems(guildId, scopeId, userId, marks.map((mark) => ({ ...mark, source: "mark" as const })));
+    await replyInteraction(this.applicationId, interaction, splitDiscordMessage(output), false);
+  }
+
   async handle(interaction: FeatureInteraction): Promise<boolean> {
-    if (interaction.type === 5) return this.handleModal(interaction);
+    if (interaction.type === 5) {
+      if (interaction.data?.custom_id?.startsWith("coctrait:")) return this.handleTraitSearchModal(interaction);
+      if (interaction.data?.custom_id?.startsWith("cocgrowth:")) return this.handleGrowthModal(interaction);
+      return this.handleModal(interaction);
+    }
     if (interaction.type !== 3 || !interaction.data?.custom_id) return false;
     if (interaction.data.custom_id.startsWith("feat:")) return this.handleAction(interaction);
     if (interaction.data.custom_id.startsWith("cocchar:")) return this.handleCharacter(interaction);
+    if (interaction.data.custom_id.startsWith("coctrait:")) return this.handleTrait(interaction);
+    if (interaction.data.custom_id.startsWith("cocgrowth:")) return this.handleGrowth(interaction);
     return false;
   }
 
@@ -258,6 +384,17 @@ export class FeatureInteractions {
       const entry = this.help.get(action.entryKey);
       if (!entry?.kpQuickReference) throw new Error("此詞條沒有完整數值");
       await replyInteraction(this.applicationId, interaction, [`**${entry.key}｜完整數值**\n${entry.kpQuickReference}`], true);
+      return true;
+    }
+    if (action.kind === "trait-list") {
+      await deferComponentUpdate(interaction);
+      this.actions.delete(id);
+      await updateDeferredComponentMessage(
+        this.applicationId,
+        interaction,
+        this.formatTraitList(action.page),
+        this.traitListComponents(action.userId, action.page),
+      );
       return true;
     }
     if (action.kind === "session-end") {
@@ -397,6 +534,23 @@ export class FeatureInteractions {
       await replyInteraction(this.applicationId, interaction, ["你點到舊版面板了，請使用目前顯示的按鈕。"], true);
       return true;
     }
+    if (action === "confirm") {
+      const records = sheet.records[sheet.step - 1];
+      const marked = characterMarks(sheet);
+      if (records.length > 10 && marked.length === 0) {
+        await replyInteraction(this.applicationId, interaction, ["已擲超過 10 次，請先標記至少一組骰組，再按「確定」。"], true);
+        return true;
+      }
+    }
+    if (action === "toggle-mark") {
+      const records = sheet.records[sheet.step - 1];
+      const viewed = sheet.viewedRecordIndex ?? records.length - 1;
+      const marked = characterMarks(sheet);
+      if (!marked.includes(viewed) && marked.length >= 10) {
+        await replyInteraction(this.applicationId, interaction, ["最多只能標記 10 組骰組。請至「歷史骰組」取消至少一組標記後再試。"], true);
+        return true;
+      }
+    }
     await deferComponentUpdate(interaction);
     if (action === "once") {
       sheet.mode = "once";
@@ -407,24 +561,48 @@ export class FeatureInteractions {
       sheet.step = 1;
     } else if (action === "roll") {
       sheet.records[sheet.step - 1].push(rollCharacterStep(sheet.step));
+      sheet.viewedRecordIndex = sheet.records[sheet.step - 1].length - 1;
       sheet.choosing = false;
       sheet.pendingRecordIndex = undefined;
+    } else if (action === "view-history") {
+      const records = sheet.records[sheet.step - 1];
+      const selected = Number(interaction.data?.values?.[0]);
+      if (!Number.isSafeInteger(selected) || !records[selected] || !characterHistoryIndexes(sheet).includes(selected)) {
+        throw new Error("選擇的歷史骰組無效");
+      }
+      sheet.viewedRecordIndex = selected;
+    } else if (action === "toggle-mark") {
+      const records = sheet.records[sheet.step - 1];
+      const selected = sheet.viewedRecordIndex ?? records.length - 1;
+      if (!Number.isSafeInteger(selected) || !records[selected]) throw new Error("目前沒有可標記的骰組");
+      const marked = characterMarks(sheet);
+      const at = marked.indexOf(selected);
+      if (at >= 0) marked.splice(at, 1);
+      else marked.push(selected);
+      marked.sort((a, b) => a - b);
     } else if (action === "confirm") {
-      if (sheet.records[sheet.step - 1].length === 0) throw new Error("本步尚未擲骰");
+      const records = sheet.records[sheet.step - 1];
+      if (records.length === 0) throw new Error("本步尚未擲骰");
       sheet.choosing = true;
-      sheet.pendingRecordIndex = sheet.records[sheet.step - 1].length - 1;
+      const eligible = characterSelectionIndexes(sheet);
+      sheet.pendingRecordIndex = eligible.at(-1);
     } else if (action === "select") {
       const records = sheet.records[sheet.step - 1];
       const selected = Number(interaction.data?.values?.[0]);
-      if (!Number.isSafeInteger(selected) || !records[selected]) throw new Error("選擇的擲骰紀錄無效");
+      if (!Number.isSafeInteger(selected) || !records[selected] || !characterSelectionIndexes(sheet).includes(selected)) {
+        throw new Error("選擇的擲骰紀錄無效");
+      }
       sheet.pendingRecordIndex = selected;
     } else if (action === "accept-selection") {
       const records = sheet.records[sheet.step - 1];
       const selected = sheet.pendingRecordIndex ?? records.length - 1;
-      if (!Number.isSafeInteger(selected) || !records[selected]) throw new Error("選擇的擲骰紀錄無效");
+      if (!Number.isSafeInteger(selected) || !records[selected] || !characterSelectionIndexes(sheet).includes(selected)) {
+        throw new Error("選擇的擲骰紀錄無效");
+      }
       sheet.chosen[sheet.step - 1] = records[selected];
       sheet.choosing = false;
       sheet.pendingRecordIndex = undefined;
+      sheet.viewedRecordIndex = undefined;
       if (sheet.step === 3) sheet.done = true;
       else sheet.step = (sheet.step + 1) as 2 | 3;
     } else if (action === "back") {
@@ -432,19 +610,276 @@ export class FeatureInteractions {
         sheet.step = 1;
         sheet.records = [[], [], []];
         sheet.chosen = [undefined, undefined, undefined];
+        sheet.markedRecordIndexes = [[], [], []];
       } else if (sheet.step === 3) {
         sheet.step = 2;
         sheet.records[1] = [];
         sheet.records[2] = [];
         sheet.chosen[1] = undefined;
         sheet.chosen[2] = undefined;
+        sheet.markedRecordIndexes ??= [[], [], []];
+        sheet.markedRecordIndexes[1] = [];
+        sheet.markedRecordIndexes[2] = [];
       }
       sheet.choosing = false;
       sheet.pendingRecordIndex = undefined;
+      sheet.viewedRecordIndex = undefined;
     }
     sheet.revision += 1;
     await updateDeferredComponentMessage(this.applicationId, interaction, renderCharacterSheet(sheet), characterComponents(sheet));
     return true;
+  }
+
+  private async handleGrowth(interaction: FeatureInteraction): Promise<boolean> {
+    const [, id, action, revisionText] = interaction.data!.custom_id!.split(":");
+    const sheet = id ? this.growthSheets.get(id) : undefined;
+    if (!sheet || sheet.done) {
+      await replyInteraction(this.applicationId, interaction, ["此成長面板已完成或失效，請重新開啟。"], true);
+      return true;
+    }
+    const actorId = interaction.member?.user?.id ?? interaction.user?.id;
+    if (actorId !== sheet.userId) {
+      await replyInteraction(this.applicationId, interaction, ["只有啟動這份面板的玩家可以操作。"], true);
+      return true;
+    }
+    if (Number(revisionText) !== sheet.revision) {
+      await replyInteraction(this.applicationId, interaction, ["你點到舊版面板了，請使用目前顯示的按鈕。"], true);
+      return true;
+    }
+    const growth = await this.trpg.getCocGrowthData(sheet.guildId, sheet.scopeId, sheet.userId);
+    if (action === "add") {
+      await showInteractionModal(interaction, `cocgrowth:${sheet.id}:add-submit:${sheet.revision}`, "新增成長技能", [
+        textInput("name", "技能名稱", true, 1, 100),
+        textInput("value", "目前技能值", true, 1, 3),
+      ]);
+      return true;
+    }
+    if (action === "mark") {
+      const event = growth.events.find((item) => item.id === sheet.selectedEventId);
+      if (!event) {
+        await replyInteraction(this.applicationId, interaction, ["請先從選單選擇一筆檢定紀錄。"], true);
+        return true;
+      }
+      if (isFailedCheck(event)) {
+        await replyInteraction(this.applicationId, interaction, ["失敗或大失敗的檢定不能取得成長標記。"], true);
+        return true;
+      }
+      await showInteractionModal(interaction, `cocgrowth:${sheet.id}:mark-submit:${sheet.revision}`, "確認成長標記", [
+        textInput("name", "技能名稱", true, 1, 100, event.skillName),
+        textInput("value", "檢定時技能值", true, 1, 3, String(event.targetValue)),
+      ]);
+      return true;
+    }
+    if (action === "start") {
+      const items = mergeGrowthItems(sheet.items, growth.marks);
+      if (items.length === 0) {
+        await replyInteraction(this.applicationId, interaction, ["目前沒有要處理的技能；請先新增技能或標記一筆成功檢定。"], true);
+        return true;
+      }
+      await deferComponentUpdate(interaction);
+      const output = await this.processGrowthItems(sheet.guildId, sheet.scopeId, sheet.userId, items);
+      sheet.done = true;
+      const chunks = splitDiscordMessage(output);
+      await updateDeferredComponentMessage(this.applicationId, interaction, chunks[0] ?? "成長處理完成。", []);
+      for (const chunk of chunks.slice(1)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk);
+      return true;
+    }
+    if (action === "cancel") {
+      await deferComponentUpdate(interaction);
+      sheet.done = true;
+      await updateDeferredComponentMessage(this.applicationId, interaction, "已取消技能成長面板；既有成長標記仍然保留。", []);
+      return true;
+    }
+
+    await deferComponentUpdate(interaction);
+    if (action === "select") {
+      const eventId = interaction.data?.values?.[0];
+      if (!eventId || !growth.events.some((event) => event.id === eventId)) throw new Error("選擇的檢定紀錄無效");
+      sheet.selectedEventId = eventId;
+    } else if (action === "all" || action === "success" || action === "failure") {
+      sheet.filter = action;
+      sheet.page = 1;
+      sheet.selectedEventId = undefined;
+    } else if (action === "prev") {
+      sheet.page = Math.max(1, sheet.page - 1);
+    } else if (action === "next") {
+      sheet.page += 1;
+    } else {
+      throw new Error("不支援這個成長面板操作");
+    }
+    sheet.revision += 1;
+    normalizeGrowthPage(sheet, growth.events);
+    await updateDeferredComponentMessage(
+      this.applicationId,
+      interaction,
+      renderGrowthSheet(sheet, growth.events, growth.marks, growth.active),
+      growthComponents(sheet, growth.events, growth.marks),
+    );
+    return true;
+  }
+
+  private async handleGrowthModal(interaction: FeatureInteraction): Promise<boolean> {
+    const [, id, action, revisionText] = interaction.data!.custom_id!.split(":");
+    if (action !== "add-submit" && action !== "mark-submit") return false;
+    const sheet = id ? this.growthSheets.get(id) : undefined;
+    const actorId = interaction.member?.user?.id ?? interaction.user?.id;
+    if (!sheet || sheet.done || actorId !== sheet.userId || Number(revisionText) !== sheet.revision) {
+      await replyInteraction(this.applicationId, interaction, ["這不是你目前可操作的成長面板。"], true);
+      return true;
+    }
+    const skillName = validateGrowthInput(modalValue(interaction, "name") ?? "", modalValue(interaction, "value") ?? "");
+    const skillValue = Number(modalValue(interaction, "value"));
+    if (action === "add-submit") {
+      if (sheet.items.length >= 25 && !sheet.items.some((item) => growthNameKey(item.skillName) === growthNameKey(skillName))) {
+        throw new Error("單一面板最多手動加入 25 項技能");
+      }
+      upsertGrowthItem(sheet.items, { skillName, skillValue, source: "manual" });
+    } else {
+      if (!sheet.selectedEventId) throw new Error("請先選擇一筆檢定紀錄");
+      await this.trpg.markGrowthEvent(sheet.guildId, sheet.scopeId, sheet.userId, sheet.selectedEventId, skillName, skillValue);
+    }
+    await deferComponentUpdate(interaction);
+    const growth = await this.trpg.getCocGrowthData(sheet.guildId, sheet.scopeId, sheet.userId);
+    sheet.revision += 1;
+    await updateDeferredComponentMessage(
+      this.applicationId,
+      interaction,
+      renderGrowthSheet(sheet, growth.events, growth.marks, growth.active),
+      growthComponents(sheet, growth.events, growth.marks),
+    );
+    return true;
+  }
+
+  private async processGrowthItems(
+    guildId: string,
+    scopeId: string,
+    userId: string,
+    items: GrowthItem[],
+  ): Promise<string> {
+    const lines = ["**【CoC 7版｜技能成長】**"];
+    for (const item of uniqueGrowthItems(items)) {
+      const check = rollExpression({ expression: "1d100" }).results[0]!.value as number;
+      const success = check > item.skillValue || check >= 96;
+      lines.push("", `**${sanitizeGrowthText(item.skillName)} ${item.skillValue}**`, `成長檢定：1D100 = ${String(check).padStart(2, "0")}`);
+      if (!success) {
+        lines.push(`${check} <= ${item.skillValue} → 未成長`, `技能值維持 ${item.skillValue}`);
+        continue;
+      }
+      const increase = rollExpression({ expression: "1d10" }).results[0]!.value as number;
+      const next = item.skillValue + increase;
+      lines.push("成長成功", `成長值：1D10 = ${increase}`, `技能：${item.skillValue} → ${next}`);
+      if (item.skillValue < 90 && next >= 90) {
+        const values = [
+          rollExpression({ expression: "1d6" }).results[0]!.value as number,
+          rollExpression({ expression: "1d6" }).results[0]!.value as number,
+        ];
+        const reward = values[0]! + values[1]!;
+        lines.push("技能達到 90% 以上", `SAN 獎勵：2D6 = [${values.join(", ")}] = ${reward}`);
+        const applied = await this.trpg.addSanReward(guildId, scopeId, userId, reward);
+        lines.push(applied ? `SAN：${applied.oldValue} → ${applied.newValue}` : `目前 SAN 未知，狀態面板未自動建立；請記錄 SAN +${reward}。`);
+      }
+    }
+    const markedNames = uniqueGrowthItems(items).filter((item) => item.source === "mark").map((item) => item.skillName);
+    if (markedNames.length > 0) await this.trpg.clearGrowthMarks(guildId, scopeId, userId, markedNames);
+    return lines.join("\n");
+  }
+
+  private async handleTrait(interaction: FeatureInteraction): Promise<boolean> {
+    const [, id, action, revisionText] = interaction.data!.custom_id!.split(":");
+    const sheet = id ? this.traitSheets.get(id) : undefined;
+    if (!sheet || sheet.done) {
+      await replyInteraction(this.applicationId, interaction, ["此特徵面板已完成或失效，請重新開啟。"], true);
+      return true;
+    }
+    const actorId = interaction.member?.user?.id ?? interaction.user?.id;
+    if (actorId !== sheet.userId) {
+      await replyInteraction(this.applicationId, interaction, ["只有啟動這份面板的玩家可以操作。"], true);
+      return true;
+    }
+    if (Number(revisionText) !== sheet.revision) {
+      await replyInteraction(this.applicationId, interaction, ["你點到舊版面板了，請使用目前顯示的按鈕。"], true);
+      return true;
+    }
+    if (action === "draw" && sheet.draws.length >= 20) {
+      await replyInteraction(this.applicationId, interaction, ["這份面板已達 20 次抽取上限。"], true);
+      return true;
+    }
+    if (action === "browse") {
+      await this.startTraitList(interaction, actorId, 1);
+      return true;
+    }
+    if (action === "search") {
+      await showInteractionModal(interaction, `coctrait:${sheet.id}:search-submit:${sheet.revision}`, "搜尋煤氣燈特徵", [
+        textInput("name", "特徵名稱", true, 1, 100),
+      ]);
+      return true;
+    }
+    await deferComponentUpdate(interaction);
+    if (action === "draw") {
+      if (!this.traits) throw new Error("煤氣燈特徵資料尚未載入");
+      drawTrait(sheet, this.traits);
+    } else if (action === "view") {
+      const drawId = Number(interaction.data?.values?.[0]);
+      if (!Number.isSafeInteger(drawId) || !sheet.draws.some((draw) => draw.id === drawId)) throw new Error("選擇的抽取紀錄無效");
+      sheet.viewedDrawId = drawId;
+    } else if (action === "toggle") {
+      const draw = viewedTraitDraw(sheet);
+      if (!draw) throw new Error("目前沒有可採用的特徵");
+      const at = sheet.acceptedDrawIds.indexOf(draw.id);
+      if (at >= 0) sheet.acceptedDrawIds.splice(at, 1);
+      else sheet.acceptedDrawIds.push(draw.id);
+      sheet.acceptedDrawIds.sort((a, b) => a - b);
+    } else if (action === "finish") {
+      sheet.done = true;
+      sheet.revision += 1;
+      const chunks = splitDiscordMessage(renderTraitFinal(sheet));
+      await updateDeferredComponentMessage(this.applicationId, interaction, chunks[0] ?? "未採用任何特徵。", []);
+      for (const chunk of chunks.slice(1)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk);
+      return true;
+    } else {
+      throw new Error("不支援這個特徵面板操作");
+    }
+    sheet.revision += 1;
+    await updateDeferredComponentMessage(this.applicationId, interaction, renderTraitSheet(sheet), traitComponents(sheet));
+    return true;
+  }
+
+  private async handleTraitSearchModal(interaction: FeatureInteraction): Promise<boolean> {
+    const [, id, action, revisionText] = interaction.data!.custom_id!.split(":");
+    if (action !== "search-submit") return false;
+    const sheet = id ? this.traitSheets.get(id) : undefined;
+    if (!sheet || sheet.done) {
+      await replyInteraction(this.applicationId, interaction, ["此特徵面板已完成或失效，請重新開啟。"], true);
+      return true;
+    }
+    const actorId = interaction.member?.user?.id ?? interaction.user?.id;
+    if (actorId !== sheet.userId || Number(revisionText) !== sheet.revision) {
+      await replyInteraction(this.applicationId, interaction, ["這不是你目前可操作的特徵面板。"], true);
+      return true;
+    }
+    await replyInteraction(this.applicationId, interaction, [this.formatTraitSearch(modalValue(interaction, "name") ?? "")], true);
+    return true;
+  }
+
+  private traitListComponents(userId: string, page: number): unknown[] {
+    if (!this.traits) return [];
+    const pages = this.traits.list(1).pages;
+    return [{ type: 1, components: [
+      {
+        type: 2,
+        style: 2,
+        label: "上一頁",
+        custom_id: this.actionId({ kind: "trait-list", userId, page: Math.max(1, page - 1) }),
+        disabled: page <= 1,
+      },
+      {
+        type: 2,
+        style: 2,
+        label: "下一頁",
+        custom_id: this.actionId({ kind: "trait-list", userId, page: Math.min(pages, page + 1) }),
+        disabled: page >= pages,
+      },
+    ] }];
   }
 
   private actionId(action: Omit<TimedAction, "expiresAt">): string {
@@ -472,8 +907,16 @@ function captureKey(guildId: string, channelId: string, userId: string): string 
   return `${guildId}:${channelId}:${userId}`;
 }
 
-function textInput(customId: string, label: string, required: boolean, style: 1 | 2, maxLength: number): unknown {
-  return { type: 1, components: [{ type: 4, custom_id: customId, label, style, required, max_length: maxLength }] };
+function textInput(customId: string, label: string, required: boolean, style: 1 | 2, maxLength: number, value?: string): unknown {
+  return { type: 1, components: [{
+    type: 4,
+    custom_id: customId,
+    label,
+    style,
+    required,
+    max_length: maxLength,
+    ...(value ? { value } : {}),
+  }] };
 }
 
 function modalValue(interaction: FeatureInteraction, customId: string): string | undefined {
@@ -482,6 +925,154 @@ function modalValue(interaction: FeatureInteraction, customId: string): string |
     if (input?.value !== undefined) return input.value;
   }
   return undefined;
+}
+
+const GROWTH_PAGE_SIZE = 10;
+
+function growthCustomId(sheet: GrowthSheet, action: string): string {
+  return `cocgrowth:${sheet.id}:${action}:${sheet.revision}`;
+}
+
+function filteredGrowthEvents(sheet: GrowthSheet, events: CocCheckEvent[]): CocCheckEvent[] {
+  const ordered = [...events].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
+  if (sheet.filter === "success") return ordered.filter((event) => !isFailedCheck(event));
+  if (sheet.filter === "failure") return ordered.filter(isFailedCheck);
+  return ordered;
+}
+
+function normalizeGrowthPage(sheet: GrowthSheet, events: CocCheckEvent[]): void {
+  const pages = Math.max(1, Math.ceil(filteredGrowthEvents(sheet, events).length / GROWTH_PAGE_SIZE));
+  sheet.page = Math.min(Math.max(1, sheet.page), pages);
+}
+
+function visibleGrowthEvents(sheet: GrowthSheet, events: CocCheckEvent[]): CocCheckEvent[] {
+  normalizeGrowthPage(sheet, events);
+  const start = (sheet.page - 1) * GROWTH_PAGE_SIZE;
+  return filteredGrowthEvents(sheet, events).slice(start, start + GROWTH_PAGE_SIZE);
+}
+
+export function renderGrowthSheet(
+  sheet: GrowthSheet,
+  events: CocCheckEvent[],
+  marks: Array<{ skillName: string; skillValue: number }>,
+  active: boolean,
+): string {
+  const filtered = filteredGrowthEvents(sheet, events);
+  normalizeGrowthPage(sheet, events);
+  const pages = Math.max(1, Math.ceil(filtered.length / GROWTH_PAGE_SIZE));
+  const visible = visibleGrowthEvents(sheet, events);
+  const items = mergeGrowthItems(sheet.items, marks);
+  const filterLabel = sheet.filter === "all" ? "全部" : sheet.filter === "success" ? "成功" : "失敗";
+  const lines = ["**【CoC 7版｜技能成長面板】**"];
+  lines.push("", "**待處理技能**");
+  if (items.length === 0) lines.push("— 尚無；可從場次紀錄標記，或手動新增。");
+  else {
+    items.slice(0, 10).forEach((item, index) => lines.push(`${index + 1}. ${sanitizeGrowthText(item.skillName)} ${item.skillValue}${item.source === "mark" ? "（場次標記）" : "（手動）"}`));
+    if (items.length > 10) lines.push(`…另有 ${items.length - 10} 項待處理技能`);
+  }
+  if (!active) lines.push("", "目前沒有進行中的跑團紀錄；仍可使用「手動新增」進行技能成長。");
+  lines.push("", `**本場檢定｜${filterLabel}｜第 ${sheet.page}/${pages} 頁**`);
+  if (visible.length === 0) lines.push("— 沒有符合條件的紀錄。");
+  else {
+    for (const event of visible) {
+      const selected = event.id === sheet.selectedEventId ? "▶ " : "";
+      const name = event.skillName ? sanitizeGrowthText(event.skillName) : event.note ? sanitizeGrowthText(event.note) : "未命名檢定";
+      lines.push(`${selected}${name} ${event.targetValue}｜1D100=${String(event.roll).padStart(2, "0")}｜${sanitizeGrowthText(event.level)}${event.growthMarked ? "｜已標記" : ""}`);
+    }
+  }
+  lines.push("", "先選擇成功檢定，再按「標記選定紀錄」確認技能；處理完成後才會清除既有標記。");
+  return lines.join("\n");
+}
+
+export function growthComponents(
+  sheet: GrowthSheet,
+  events: CocCheckEvent[],
+  marks: Array<{ skillName: string; skillValue: number }>,
+): unknown[] {
+  const filtered = filteredGrowthEvents(sheet, events);
+  normalizeGrowthPage(sheet, events);
+  const visible = visibleGrowthEvents(sheet, events);
+  const pages = Math.max(1, Math.ceil(filtered.length / GROWTH_PAGE_SIZE));
+  const rows: unknown[] = [];
+  if (visible.length > 0) {
+    rows.push({ type: 1, components: [{
+      type: 3,
+      custom_id: growthCustomId(sheet, "select"),
+      placeholder: "選擇一筆檢定紀錄",
+      options: visible.map((event) => ({
+        label: `${event.skillName ?? event.note ?? "未命名檢定"} ${event.targetValue}｜${event.level}`.slice(0, 100),
+        description: `1D100=${String(event.roll).padStart(2, "0")}${event.growthMarked ? "｜已標記" : ""}`.slice(0, 100),
+        value: event.id,
+        default: event.id === sheet.selectedEventId,
+      })),
+    }] });
+  }
+  rows.push({ type: 1, components: ([
+    ["全部", "all"], ["成功", "success"], ["失敗", "failure"],
+  ] as const).map(([label, action]) => ({
+    type: 2,
+    style: sheet.filter === action ? 1 : 2,
+    label,
+    custom_id: growthCustomId(sheet, action),
+  })) });
+  rows.push({ type: 1, components: [
+    { type: 2, style: 2, label: "上一頁", custom_id: growthCustomId(sheet, "prev"), disabled: sheet.page <= 1 },
+    { type: 2, style: 2, label: "下一頁", custom_id: growthCustomId(sheet, "next"), disabled: sheet.page >= pages },
+  ] });
+  rows.push({ type: 1, components: [
+    { type: 2, style: 2, label: "手動新增", custom_id: growthCustomId(sheet, "add") },
+    { type: 2, style: 1, label: "標記選定紀錄", custom_id: growthCustomId(sheet, "mark"), disabled: !sheet.selectedEventId },
+    { type: 2, style: 3, label: "開始成長", custom_id: growthCustomId(sheet, "start"), disabled: mergeGrowthItems(sheet.items, marks).length === 0 },
+    { type: 2, style: 4, label: "取消", custom_id: growthCustomId(sheet, "cancel") },
+  ] });
+  return rows;
+}
+
+function isFailedCheck(event: CocCheckEvent): boolean {
+  return event.level === "失敗" || event.level === "大失敗";
+}
+
+function growthNameKey(value: string): string {
+  return value.normalize("NFKC").trim().toLocaleLowerCase("zh-Hant");
+}
+
+function validateGrowthInput(skillName: string, skillValueText: string): string {
+  const cleanName = skillName.normalize("NFKC").trim().slice(0, 100);
+  const skillValue = Number(skillValueText.trim());
+  if (!cleanName) throw new Error("技能名稱不可為空");
+  if (!Number.isSafeInteger(skillValue) || skillValue < 0 || skillValue > 999) throw new Error("技能值必須是 0 到 999 的整數");
+  if (["克蘇魯神話", "信用評級"].some((name) => growthNameKey(name) === growthNameKey(cleanName))) {
+    throw new Error(`${cleanName} 不取得一般技能成長標記`);
+  }
+  return cleanName;
+}
+
+function upsertGrowthItem(items: GrowthItem[], item: GrowthItem): void {
+  const index = items.findIndex((existing) => growthNameKey(existing.skillName) === growthNameKey(item.skillName));
+  if (index >= 0) items[index] = item;
+  else items.push(item);
+}
+
+function uniqueGrowthItems(items: GrowthItem[]): GrowthItem[] {
+  const unique: GrowthItem[] = [];
+  for (const item of items) upsertGrowthItem(unique, item);
+  return unique;
+}
+
+function mergeGrowthItems(
+  manual: GrowthItem[],
+  marks: Array<{ skillName: string; skillValue: number }>,
+): GrowthItem[] {
+  const merged = uniqueGrowthItems(marks.map((mark) => ({ ...mark, source: "mark" as const })));
+  for (const item of manual) {
+    const existing = merged.find((candidate) => growthNameKey(candidate.skillName) === growthNameKey(item.skillName));
+    upsertGrowthItem(merged, existing?.source === "mark" ? { ...item, source: "mark" } : item);
+  }
+  return merged;
+}
+
+function sanitizeGrowthText(value: string): string {
+  return value.replace(/([\\`*_{}\[\]()#+\-.!|>])/gu, "\\$1").replace(/@/gu, "＠");
 }
 
 function rollCharacterStep(step: 1 | 2 | 3): CharacterCandidate[] {
@@ -522,15 +1113,12 @@ export function renderCharacterSheet(sheet: CharacterSheet): string {
     if (chosen) lines.push(`第 ${index + 1} 步已採用：`, chosen.map((candidate) => candidate.value).join("|"));
   });
   const records = sheet.records[sheet.step - 1];
-  lines.push(`本步共擲 ${records.length} 次`, "", `**【${CHARACTER_STEP_LABELS[sheet.step - 1]}】**`);
+  const marked = characterMarks(sheet);
+  lines.push(`本步共擲 ${records.length} 次｜已標記 ${marked.length}/10 組`, "", `**【${CHARACTER_STEP_LABELS[sheet.step - 1]}】**`);
   if (records.length === 0) lines.push("尚未擲骰。");
   else {
-    const visibleOffset = Math.max(0, records.length - 3);
-    records.slice(visibleOffset).forEach((record, index) => {
-      if (index > 0) lines.push("");
-      lines.push(`第 ${visibleOffset + index + 1} 次：`, ...formatCharacterCandidateValues(record, sheet.display));
-    });
-    if (visibleOffset > 0) lines.push("", `前 ${visibleOffset} 次仍保留，可從下拉選單選取；面板只展開最近 3 次。`);
+    const viewed = sheet.viewedRecordIndex ?? records.length - 1;
+    lines.push(`第 ${viewed + 1} 次${marked.includes(viewed) ? "｜★ 已標記" : ""}：`, ...formatCharacterCandidateValues(records[viewed]!, sheet.display));
   }
   if (sheet.choosing) {
     const selected = sheet.pendingRecordIndex ?? Math.max(0, records.length - 1);
@@ -543,10 +1131,8 @@ export function formatCharacterCandidateValues(
   values: CharacterCandidate[],
   display: "compact" | "verbose" = "verbose",
 ): string[] {
-  const formatted = values.map((candidate, index) => (
-    `${index + 1}# ${candidate.breakdown}\\*5 = ${candidate.value * 5}`
-  ));
-  return display === "compact" ? [formatted.join("｜")] : formatted;
+  if (display === "compact") return [values.map((candidate) => candidate.value).join("｜")];
+  return values.map((candidate, index) => `${index + 1}# ${candidate.breakdown}\\*5 = ${candidate.value * 5}`);
 }
 
 export function characterComponents(sheet: CharacterSheet): unknown[] {
@@ -558,18 +1144,18 @@ export function characterComponents(sheet: CharacterSheet): unknown[] {
   ] }];
   if (sheet.choosing) {
     const records = sheet.records[sheet.step - 1];
-    const offset = Math.max(0, records.length - 25);
+    const eligible = characterSelectionIndexes(sheet);
     const selected = sheet.pendingRecordIndex ?? records.length - 1;
     return [
       { type: 1, components: [{
         type: 3,
         custom_id: id("select"),
         placeholder: `選擇第 n/${records.length} 次擲骰`,
-        options: records.slice(offset).map((record, index) => ({
-          label: `第 ${offset + index + 1}/${records.length} 次`,
-          description: record.map((candidate) => candidate.value).join("｜").slice(0, 100),
-          value: String(offset + index),
-          default: offset + index === selected,
+        options: eligible.map((recordIndex) => ({
+          label: `第 ${recordIndex + 1}/${records.length} 次`,
+          description: records[recordIndex]!.map((candidate) => candidate.value).join("｜").slice(0, 100),
+          value: String(recordIndex),
+          default: recordIndex === selected,
         })),
       }] },
       { type: 1, components: [{
@@ -581,9 +1167,127 @@ export function characterComponents(sheet: CharacterSheet): unknown[] {
     ];
   }
   const hasRoll = sheet.records[sheet.step - 1].length > 0;
+  const records = sheet.records[sheet.step - 1];
+  const viewed = sheet.viewedRecordIndex ?? records.length - 1;
+  const marked = characterMarks(sheet);
   const buttons: unknown[] = hasRoll
-    ? [{ type: 2, style: 1, label: "重骰", custom_id: id("roll") }, { type: 2, style: 3, label: "確定", custom_id: id("confirm") }]
+    ? [
+      { type: 2, style: 1, label: "重骰", custom_id: id("roll") },
+      { type: 2, style: marked.includes(viewed) ? 3 : 2, label: marked.includes(viewed) ? "★ 已標記" : "☆ 標記", custom_id: id("toggle-mark") },
+      { type: 2, style: 3, label: "確定", custom_id: id("confirm") },
+    ]
     : [{ type: 2, style: 1, label: sheet.step === 1 ? "7 3D6" : sheet.step === 2 ? "4 2D6+6" : "2 3D6", custom_id: id("roll") }];
   if (sheet.step > 1) buttons.push({ type: 2, style: 2, label: "回上一步", custom_id: id("back") });
-  return [{ type: 1, components: buttons }];
+  const rows: unknown[] = [{ type: 1, components: buttons }];
+  const history = characterHistoryIndexes(sheet);
+  if (history.length > 0) rows.push({ type: 1, components: [{
+    type: 3,
+    custom_id: id("view-history"),
+    placeholder: "歷史骰組",
+    options: history.map((recordIndex) => ({
+      label: `${marked.includes(recordIndex) ? "★ " : ""}#${recordIndex + 1}`,
+      description: records[recordIndex]!.map((candidate) => candidate.value).join("｜").slice(0, 100),
+      value: String(recordIndex),
+      default: recordIndex === viewed,
+    })),
+  }] });
+  return rows;
+}
+
+function characterMarks(sheet: CharacterSheet): number[] {
+  sheet.markedRecordIndexes ??= [[], [], []];
+  return sheet.markedRecordIndexes[sheet.step - 1];
+}
+
+function characterSelectionIndexes(sheet: CharacterSheet): number[] {
+  const records = sheet.records[sheet.step - 1];
+  if (records.length <= 10) return records.map((_, index) => index);
+  return [...characterMarks(sheet)].sort((a, b) => a - b);
+}
+
+function characterHistoryIndexes(sheet: CharacterSheet): number[] {
+  const records = sheet.records[sheet.step - 1];
+  if (records.length < 2) return [];
+  const recentStart = Math.max(0, records.length - 6);
+  const recent = records.slice(recentStart, -1).map((_, index) => recentStart + index);
+  const recentSet = new Set(recent);
+  const olderMarked = characterMarks(sheet).filter((index) => !recentSet.has(index)).sort((a, b) => a - b);
+  return [...recent, ...olderMarked].slice(0, 15);
+}
+
+function drawTrait(sheet: TraitSheet, traits: GaslightTraitIndex): void {
+  const d6 = rollExpression({ expression: "1d6" }).results[0]!.value as number;
+  const d20 = rollExpression({ expression: "1d20" }).results[0]!.value as number;
+  const draw: TraitDraw = { id: sheet.draws.length + 1, d6, d20, trait: structuredClone(traits.get(d6, d20)) };
+  sheet.draws.push(draw);
+  sheet.viewedDrawId = draw.id;
+}
+
+function viewedTraitDraw(sheet: TraitSheet): TraitDraw | undefined {
+  return sheet.draws.find((draw) => draw.id === sheet.viewedDrawId) ?? sheet.draws.at(-1);
+}
+
+export function renderTraitSheet(sheet: TraitSheet): string {
+  const draw = viewedTraitDraw(sheet);
+  const lines = [
+    "**【煤氣燈特徵｜Gaslight Traits】**",
+    `已抽取：${sheet.draws.length}/20｜已採用：${sheet.acceptedDrawIds.length}`,
+  ];
+  if (!draw) lines.push("尚未抽取特徵；也可以直接按「確定」，採用 0 項。");
+  else {
+    lines.push(
+      `目前查看：第 ${draw.id} 次｜1D6=${draw.d6}｜1D20=${draw.d20}${sheet.acceptedDrawIds.includes(draw.id) ? "｜★ 已採用" : ""}`,
+      `**${sanitizeTraitText(draw.trait.name)}**`,
+      sanitizeTraitText(draw.trait.description),
+    );
+    if (draw.trait.disadvantage) lines.push("是否補償及如何分配由 KP 決定；骰塔不會自動發放技能點。");
+    if (draw.trait.special) lines.push("此項包含額外選擇／擲骰程序，請由玩家與 KP 依原文處理。");
+  }
+  return lines.join("\n");
+}
+
+export function renderTraitFinal(sheet: TraitSheet): string {
+  const accepted = sheet.acceptedDrawIds
+    .map((id) => sheet.draws.find((draw) => draw.id === id))
+    .filter((draw): draw is TraitDraw => Boolean(draw));
+  if (accepted.length === 0) return "**【煤氣燈特徵｜最終結果】**\n未採用任何特徵。";
+  const lines = ["**【煤氣燈特徵｜最終結果】**", `共採用 ${accepted.length} 項：`];
+  for (const draw of accepted) {
+    lines.push("", `**第 ${draw.id} 次｜${sanitizeTraitText(draw.trait.name)}**`, `1D6=${draw.d6}｜1D20=${draw.d20}`, sanitizeTraitText(draw.trait.description));
+    if (draw.trait.special) lines.push("待玩家／KP 依原文完成額外程序。");
+  }
+  return lines.join("\n");
+}
+
+export function traitComponents(sheet: TraitSheet): unknown[] {
+  if (sheet.done) return [];
+  const id = (action: string) => `coctrait:${sheet.id}:${action}:${sheet.revision}`;
+  const draw = viewedTraitDraw(sheet);
+  const accepted = draw ? sheet.acceptedDrawIds.includes(draw.id) : false;
+  const rows: unknown[] = [];
+  if (sheet.draws.length > 0) rows.push({ type: 1, components: [{
+    type: 3,
+    custom_id: id("view"),
+    placeholder: "抽取紀錄",
+    options: sheet.draws.map((item) => ({
+      label: `#${item.id} ${item.trait.name}`.slice(0, 100),
+      description: `1D6=${item.d6}｜1D20=${item.d20}`,
+      value: String(item.id),
+      default: item.id === draw?.id,
+    })),
+  }] });
+  rows.push({ type: 1, components: [
+    { type: 2, style: 1, label: "抽取特徵", custom_id: id("draw"), disabled: sheet.draws.length >= 20 },
+    { type: 2, style: accepted ? 2 : 3, label: accepted ? "取消採用" : "採用此特徵", custom_id: id("toggle"), disabled: !draw },
+    { type: 2, style: 3, label: "確定", custom_id: id("finish") },
+  ] });
+  rows.push({ type: 1, components: [
+    { type: 2, style: 2, label: "瀏覽特徵表", custom_id: id("browse") },
+    { type: 2, style: 2, label: "搜尋特徵", custom_id: id("search") },
+  ] });
+  return rows;
+}
+
+function sanitizeTraitText(value: string): string {
+  return value.replace(/@(everyone|here)/giu, "＠$1");
 }

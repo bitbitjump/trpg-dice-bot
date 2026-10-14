@@ -16,6 +16,10 @@ export type BotConfig = {
   botDisplayName: string;
   renderApiKey?: string;
   renderServiceId?: string;
+  heavyTaskConcurrency: number;
+  heavyTaskQueueLimit: number;
+  externalHttpTimeoutMs: number;
+  externalHttpMaxRetries: number;
 };
 
 export function loadConfig(): BotConfig {
@@ -48,6 +52,10 @@ export function loadConfig(): BotConfig {
     botDisplayName: process.env.BOT_DISPLAY_NAME?.trim() || "骰塔",
     renderApiKey: process.env.RENDER_API_KEY?.trim() || undefined,
     renderServiceId: process.env.RENDER_SERVICE_ID?.trim() || undefined,
+    heavyTaskConcurrency: parsePositiveInteger("HEAVY_TASK_CONCURRENCY", process.env.HEAVY_TASK_CONCURRENCY, 4),
+    heavyTaskQueueLimit: parsePositiveInteger("HEAVY_TASK_QUEUE_LIMIT", process.env.HEAVY_TASK_QUEUE_LIMIT, 40),
+    externalHttpTimeoutMs: parsePositiveInteger("EXTERNAL_HTTP_TIMEOUT_MS", process.env.EXTERNAL_HTTP_TIMEOUT_MS, 10_000),
+    externalHttpMaxRetries: parseNonNegativeInteger("EXTERNAL_HTTP_MAX_RETRIES", process.env.EXTERNAL_HTTP_MAX_RETRIES, 2),
   };
 }
 
@@ -55,4 +63,16 @@ function parsePort(value: string | undefined): number {
   const port = Number(value || 10_000);
   if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) throw new Error("PORT 必須是有效連接埠");
   return port;
+}
+
+function parsePositiveInteger(name: string, value: string | undefined, fallback: number): number {
+  const parsed = Number(value ?? fallback);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) throw new Error(`${name} 必須是正整數`);
+  return parsed;
+}
+
+function parseNonNegativeInteger(name: string, value: string | undefined, fallback: number): number {
+  const parsed = Number(value ?? fallback);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) throw new Error(`${name} 必須是非負整數`);
+  return parsed;
 }

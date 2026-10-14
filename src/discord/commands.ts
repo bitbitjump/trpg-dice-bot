@@ -21,8 +21,8 @@ export const COMMANDS = [
     options: [
       {
         type: SUBCOMMAND, name: "check", description: "一般百分骰檢定", options: [
-          { type: INTEGER, name: "value", description: "技能或屬性值", required: true, min_value: 0, max_value: 999 },
-          { type: STRING, name: "name", description: "檢定名稱", required: true, max_length: 100 },
+          { type: STRING, name: "target", description: "技能／屬性名稱，或手動數值", required: true, max_length: 100 },
+          { type: STRING, name: "note", description: "可選的檢定備註", required: false, max_length: 100 },
         ],
       },
       {
@@ -61,8 +61,9 @@ export const COMMANDS = [
       { type: SUBCOMMAND, name: "item", description: "新增或覆寫自己的持有物", options: [{ type: STRING, name: "name", description: "持有物名稱", required: true, max_length: 100 }] },
       {
         type: SUBCOMMAND, name: "growth", description: "技能成長檢定", options: [
-          { type: INTEGER, name: "value", description: "目前技能值", required: true, min_value: 0, max_value: 999 },
-          { type: STRING, name: "name", description: "技能名稱", required: true, max_length: 100 },
+          { type: STRING, name: "mode", description: "省略時開啟面板；marked 處理目前成長標記", required: false, choices: [{ name: "處理已標記技能", value: "marked" }] },
+          { type: INTEGER, name: "value", description: "單項模式的目前技能值", required: false, min_value: 0, max_value: 999 },
+          { type: STRING, name: "name", description: "單項模式的技能名稱", required: false, max_length: 100 },
         ],
       },
       {
@@ -91,6 +92,18 @@ export const COMMANDS = [
       { type: SUBCOMMAND, name: "create", description: "開啟 CoC 調查員基本屬性擲骰面板", options: [
         { type: STRING, name: "display", description: "候選骰值的排版方式", required: false, choices: [{ name: "精簡（同行）", value: "compact" }, { name: "完整（逐行）", value: "verbose" }] },
       ] },
+      { type: SUBCOMMAND, name: "trait", description: "開啟煤氣燈特徵互動面板" },
+      { type: SUBCOMMAND, name: "trait-roll", description: "開啟煤氣燈特徵面板並立即抽取一次" },
+      { type: SUBCOMMAND, name: "trait-list", description: "瀏覽完整煤氣燈特徵表" },
+      { type: SUBCOMMAND, name: "trait-search", description: "依名稱搜尋煤氣燈特徵", options: [
+        { type: STRING, name: "name", description: "特徵名稱", required: true, max_length: 100 },
+      ] },
+      { type: SUBCOMMAND, name: "login", description: "綁定自己的公開 Google 試算表角卡", options: [
+        { type: STRING, name: "url", description: "公開可檢視的 Google 試算表網址", required: true, max_length: 500 },
+      ] },
+      { type: SUBCOMMAND, name: "sheet", description: "私密查看自己的角卡綁定摘要" },
+      { type: SUBCOMMAND, name: "sheet-sync", description: "重新同步已綁定的 Google 試算表角卡" },
+      { type: SUBCOMMAND, name: "logout", description: "清除自己的角卡綁定與快取" },
       {
         type: SUBCOMMAND, name: "combat", description: "戰鬥面板", options: [
           { type: STRING, name: "action", description: "操作", required: false, choices: [{ name: "開始／查看", value: "start" }, { name: "下一回合", value: "next" }, { name: "結束", value: "end" }] },

@@ -220,6 +220,27 @@ export async function deferComponentUpdate(
   });
 }
 
+export async function deferInteractionResponse(
+  interaction: { id: string; token: string },
+  ephemeral: boolean,
+): Promise<void> {
+  await discordRequest(`/interactions/${interaction.id}/${interaction.token}/callback`, {
+    method: "POST",
+    body: { type: 5, data: ephemeral ? { flags: 64 } : {} },
+  });
+}
+
+export async function editDeferredInteraction(
+  applicationId: string,
+  interactionToken: string,
+  content: string,
+): Promise<void> {
+  await discordRequest(`/webhooks/${applicationId}/${interactionToken}/messages/@original`, {
+    method: "PATCH",
+    body: messageData(content, false),
+  });
+}
+
 export async function editDiscordMessage<T = { id: string }>(
   token: string,
   channelId: string,

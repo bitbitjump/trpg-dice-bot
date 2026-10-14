@@ -1,5 +1,6 @@
 .env
 data/*
 !data/coc_規則書詞條.csv
+!data/coc_gaslight_traits.json
 *.log
 node_modules/

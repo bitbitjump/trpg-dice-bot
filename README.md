@@ -16,7 +16,7 @@
 - `#1`、`#1-5` 範圍與 `@dice` 驗證
 - `/table roll`、`list`、`show`、`delete`
 - `/privacy` 直接查看資料保存方式
-- CoC 7版 `/cc check`、`/cc sc`、技能成長、一般對抗、車卡擲骰面板
+- CoC 7版 `/cc check`、`/cc sc`、單項／批次技能成長、場次檢定篩選與人工成長標記、一般對抗、車卡擲骰面板
 - `/help`、`/help robot`、`/cc help robot` 與 `/cc help <詞條>` 分層說明；CoC 規則詞條支援分類、別名、近似搜尋、KP 資料隔離與公開按鈕
 - `/trpg session`、CoC 狀態／資源、持有物、recap 白板、分流 Thread 與 `/save` JSON 備份
 - guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫

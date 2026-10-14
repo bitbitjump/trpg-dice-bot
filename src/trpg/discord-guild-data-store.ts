@@ -20,7 +20,7 @@ export class DiscordGuildDataStore implements GuildDataStore {
   private readonly channelCache = new Map<string, DiscordChannel>();
   private readonly topic: string;
   private readonly recordMarker: string;
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly writeQueues = new Map<string, Promise<void>>();
   private readonly token: string;
   private readonly applicationId: string;
 
@@ -56,7 +56,7 @@ export class DiscordGuildDataStore implements GuildDataStore {
 
   async update<T>(guildId: string, operation: (data: GuildTrpgData) => T | Promise<T>): Promise<T> {
     let result: T | undefined;
-    await this.enqueue(async () => {
+    await this.enqueue(guildId, async () => {
       const data = await this.read(guildId);
       result = await operation(data);
       await this.write(guildId, data);
@@ -132,10 +132,16 @@ export class DiscordGuildDataStore implements GuildDataStore {
     }
   }
 
-  private async enqueue(operation: () => Promise<void>): Promise<void> {
-    const next = this.writeQueue.then(operation, operation);
-    this.writeQueue = next.catch(() => undefined);
-    await next;
+  private async enqueue(guildId: string, operation: () => Promise<void>): Promise<void> {
+    const previous = this.writeQueues.get(guildId) ?? Promise.resolve();
+    const next = previous.then(operation, operation);
+    const settled = next.catch(() => undefined);
+    this.writeQueues.set(guildId, settled);
+    try {
+      await next;
+    } finally {
+      if (this.writeQueues.get(guildId) === settled) this.writeQueues.delete(guildId);
+    }
   }
 }
 

@@ -1,0 +1,1082 @@
+[
+  {
+    "id": "1-1",
+    "d6": 1,
+    "d20": 1,
+    "name": "任意",
+    "description": "任意選擇一個有(D)記號的特徵。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "1-2",
+    "d6": 1,
+    "d20": 2,
+    "name": "高齡(D)",
+    "description": "年齡追加[(1D3＋1)x10]歲。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "1-3",
+    "d6": 1,
+    "d20": 3,
+    "name": "優雅的歲數",
+    "description": "40歲開始對身體能力造成減值的規則改為從50歲開始。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "1-4",
+    "d6": 1,
+    "d20": 4,
+    "name": "白化病患者(D)",
+    "description": "STR、CON、SIZ、DEX、POW、APP中的任意一項減少15點。在明亮陽光下時「觀察」技能值減少(1D4-1)x5%，\n長時間受到光照的話會受到1點以上的傷害。白化病人在人群中很顯眼並可能被他人用有色目光看待。",
+    "disadvantage": true,
+    "special": true
+  },
+  {
+    "id": "1-5",
+    "d6": 1,
+    "d20": 5,
+    "name": "酒精中毒(D)",
+    "description": "CON-5。STR、DEX、POW、APP中任意一項減少5點。\n為了避免陷入酩酊大醉需要通過一個理智判定。陷入發瘋的情況下，調查員可能會尋求酒精來逃避現實。",
+    "disadvantage": true,
+    "special": true
+  },
+  {
+    "id": "1-6",
+    "d6": 1,
+    "d20": 6,
+    "name": "警戒",
+    "description": "不易被驚嚇到。被偷襲時總是能投擲「觀察」或者「聆聽」來判斷他是否察覺到了。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "1-7",
+    "d6": 1,
+    "d20": 7,
+    "name": "同盟者",
+    "description": "投擲1D100來決定同盟的力量／數量和出現的頻率(1D100的出點越大可能能夠獲得越有利的同盟)。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "1-8",
+    "d6": 1,
+    "d20": 8,
+    "name": "雙手靈活",
+    "description": "調查員可以靈活的使用他的任意一隻手而不會受到非慣用手的懲罰。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "1-9",
+    "d6": 1,
+    "d20": 9,
+    "name": "討厭動物(D)",
+    "description": "技能檢定涉及動物時(例如：騎馬、駕駛馬車、特定情況的潛行、潛行)，技能成功率-1D6x5點。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "1-10",
+    "d6": 1,
+    "d20": 10,
+    "name": "藝術天才",
+    "description": "音樂、寫作之類的藝術技能總共＋INT%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "1-11",
+    "d6": 1,
+    "d20": 11,
+    "name": "運動",
+    "description": "運動類技能獲得加值＝選擇一個技能＋30%，或者選擇兩個技能各＋20%，或者選擇三個技能各＋10%。\n運動類技能包括：  藝術／手藝(Art／Craft), 攀爬, 閃避, 潛行／隱身, 跳躍, 射擊(機關槍), 操作重機, 騎術, 游泳 和  投擲",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "1-12",
+    "d6": 1,
+    "d20": 12,
+    "name": "夜視強化",
+    "description": "黑暗相關的懲罰只有常人的一半。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "1-13",
+    "d6": 1,
+    "d20": 13,
+    "name": "累贅(D)",
+    "description": "調查員出生於世家但是卻沒能達到家人的期待，或者不服管教。對於交際類技能可能會造成影響-1D3x10%。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "1-14",
+    "d6": 1,
+    "d20": 14,
+    "name": "領導者資質",
+    "description": "POW＋1D2x5，任選交際類技能總共＋INT%。\n交際類技能包括： 藝術／手藝, 信譽／信譽, 喬裝, 話術／花言巧語, 外語, 母語, 說服, 心理學",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "1-15",
+    "d6": 1,
+    "d20": 15,
+    "name": "打鬥者",
+    "description": "「鬥毆」＋1D4x5%，每回合可以進行兩次「鬥毆」，攻擊成功時＋1點傷害。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "1-16",
+    "d6": 1,
+    "d20": 16,
+    "name": "笨拙(D)",
+    "description": "大失敗的幾率x2，並且大失敗時可能會招致災難。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "1-17",
+    "d6": 1,
+    "d20": 17,
+    "name": "收藏家",
+    "description": "調查員有收集硬幣、書、昆蟲、藝術作品、寶石、古董之類的愛好。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "1-18",
+    "d6": 1,
+    "d20": 18,
+    "name": "身體障礙(D)",
+    "description": "失去腳的話DEX-15、STR或CON-5，MOVE只有常人的一半，所有運動類技能-25%；\n失去手腕的話STR-5、DEX-10，所有的操作類技能-15%，使用武器會受到限制；\n失去眼睛的話，觀察，射擊技能和跟視覺有關的技能等全部-35%，另外投擲一個「幸運」，失敗的話APP-1D2x5；  以及\n失去耳朵的話APP- (1D3)x5，「聆聽」等和耳朵有關的技能全部-30%。\n運動類技能包括：  藝術／手藝(Art／Craft), 攀爬, 閃避, 潛行／隱身, 跳躍, 射擊(機關槍), 操作重機, 騎術, 游泳 和 投擲。\n操作類技能包括：  藝術／手藝(Art／Craft), 巧手, 喬裝, 汽車駕駛, 電器維修, 急救, 射擊(手槍),  鎖匠, 機械維修, 藝術／手藝(攝影), 導航(Pilot) , 射擊(步槍／霰彈槍) , 射擊(衝鋒槍)。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "1-19",
+    "d6": 1,
+    "d20": 19,
+    "name": "三選一",
+    "description": "再投擲三次，由玩家選擇其中一個作為特徵。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "1-20",
+    "d6": 1,
+    "d20": 20,
+    "name": "三選二",
+    "description": "再投擲三次，玩家和KP各選擇一個特徵。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "2-1",
+    "d6": 2,
+    "d20": 1,
+    "name": "運氣",
+    "description": "再投擲一次，獲得那個特徵，特徵具有(D)時，\n玩家可以再額外選擇一個其他任意特徵獲得。特徵沒有(D)時，玩家必須再同時選擇一個(D)特徵。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "2-2",
+    "d6": 2,
+    "d20": 2,
+    "name": "詛咒(D)",
+    "description": "調查員被吉普賽人、魔女、法師、外國原住民等施予了詛咒，詛咒效果等同「邪眼術」咒文或由KP決定。\nKP也可以決定解除詛咒的條件。「邪眼術」參考魔法第4007項",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "2-3",
+    "d6": 2,
+    "d20": 3,
+    "name": "黑暗先祖(D)",
+    "description": "調查員具有邪惡的一族，外國人、食人族、甚至神話生物的血統。投擲1D100，出點愈大，血統也愈恐怖。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "2-4",
+    "d6": 2,
+    "d20": 4,
+    "name": "聽覺障礙(D)",
+    "description": "「聆聽」減少2D4x5%。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "2-5",
+    "d6": 2,
+    "d20": 5,
+    "name": "絕症纏身(D)",
+    "description": "調查員身患絕症(癌症、失明、梅毒、肺結核等)，絕症對調查員造成惡劣影響，至少失去5點CON，\n如果病情繼續惡化的話還會繼續失去其他能力值。投擲1D100來決定剩餘壽命，出點越大壽命越長。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "2-6",
+    "d6": 2,
+    "d20": 6,
+    "name": "鐘樓怪人(D)",
+    "description": "調查員具有巨大的傷痕或者身體變形等特徵，APP至少-1D4 x5。對交際類技能也可能-(失去的APP)%。\n交際類技能包括： 藝術／手藝, 信譽／信譽, 喬裝, 話術／花言巧語, 外語, 母語, 說服, 心理學",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "2-7",
+    "d6": 2,
+    "d20": 7,
+    "name": "酒豪",
+    "description": "不易喝醉。酒精作為毒素處理的情況下， 毒藥級別下降一級或得到獎勵骰。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-8",
+    "d6": 2,
+    "d20": 8,
+    "name": "鷹眼",
+    "description": "「觀察」＋2D3x5%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-9",
+    "d6": 2,
+    "d20": 9,
+    "name": "敵人(D)",
+    "description": "有對調查員不利的敵人存在，投擲1D100來決定敵人的力量／數量以及出現頻率，數值越大越惡劣。用途似乎有限？",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "2-10",
+    "d6": 2,
+    "d20": 10,
+    "name": "優良武器",
+    "description": "一枝槍的正常射程＋50%；\n一樣近戰類武器，用家的技能成功率＋5%或者傷害＋1D2；  以及\n武器不易被破壞(具有更多的耐久度) 或 入手的武器具有比一般的武器更高的品質。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-11",
+    "d6": 2,
+    "d20": 11,
+    "name": "傳家寶",
+    "description": "調查員擁有繪畫、書籍、武器、傢俱等具有高價值的寶物。也可能是模組中追加的寶物的持有人。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-12",
+    "d6": 2,
+    "d20": 12,
+    "name": "俊足",
+    "description": "DEX＋5。再投擲1D6，1～4時MOVE＋1，5～6時MOVE＋2。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-13",
+    "d6": 2,
+    "d20": 13,
+    "name": "賭徒(D？)",
+    "description": "進行一次「幸運」鑒定。成功的話調查員獲得 (INT／5＋POW／5) x2%的「賭博」技能。\n失敗的話只有(INT／5 或 POW／5 )%的技能值，資產減少1D6x 10%，並且調查員遇到賭博時需要通過一個理智判定才能克制自己。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-14",
+    "d6": 2,
+    "d20": 14,
+    "name": "擅長料理",
+    "description": "獲得(INTorEDU)%的「藝術／手藝(料理)」技能。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-15",
+    "d6": 2,
+    "d20": 15,
+    "name": "聽力良好",
+    "description": "「聆聽」＋2D3x5%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-16",
+    "d6": 2,
+    "d20": 16,
+    "name": "洞察人心",
+    "description": "「心理學」＋2D3x5%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-17",
+    "d6": 2,
+    "d20": 17,
+    "name": "反應靈敏",
+    "description": "投擲1D6。1～3＝DEX＋5，4～5＝DEX＋10，6＝DEX＋15。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-18",
+    "d6": 2,
+    "d20": 18,
+    "name": "與動物相處",
+    "description": "技能和動物有關時＋(1D6＋1)x5%，例如騎馬、駕駛馬車、特定情況的潛行／隱身等。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "2-19",
+    "d6": 2,
+    "d20": 19,
+    "name": "天賦",
+    "description": "可以選擇任意技能(可多選)，獲得總計3D20點技能加值。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "2-20",
+    "d6": 2,
+    "d20": 20,
+    "name": "遊戲人生",
+    "description": "玩家自己選擇一個特徵。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-1",
+    "d6": 3,
+    "d20": 1,
+    "name": "三選二",
+    "description": "再投擲三次，玩家和KP各選擇一個特徵。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "3-2",
+    "d6": 3,
+    "d20": 2,
+    "name": "貪婪(D)",
+    "description": "對調查員來說金錢至上。任何狀況下都優先考慮金錢。為此或許會欺騙其他人…也許，其他調查員也包括在內？",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "3-3",
+    "d6": 3,
+    "d20": 3,
+    "name": "悲歎人生",
+    "description": "SAN-1D10，玩家和KP給調查員設定一個背景(失去愛人、子孫或者其他血親的悲劇)。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-4",
+    "d6": 3,
+    "d20": 4,
+    "name": "憎惡(D)",
+    "description": "玩家和KP商議決定，調查員對於特定的國籍、人種或者宗教信仰持有非理性的反感。\n(例如：愛爾蘭人，英國人，威爾士人，法國人，西班牙人，荷蘭人，德國人，阿拉伯人，天主教徒，執法人員，犯罪者…等)\nPL和KP應該討論(他們憎恨的)是甚麼人以及為甚麼調查員與這些人交流時幾乎不能收起自己(對他們)的敵意。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "3-5",
+    "d6": 3,
+    "d20": 5,
+    "name": "比馬還要健壯",
+    "description": "CON＋1D3x5。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-6",
+    "d6": 3,
+    "d20": 6,
+    "name": "快樂主義者",
+    "description": "追求個人的喜悅(美食、飲品、性、衣裝、音樂、傢俱等)。\n為此浪費了(1D4＋2)x10%的資產。通過一個「幸運」判定，\n失敗的話因為這種放縱的生活而失去5點STR、CON、INT、POW、DEX或APP。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-7",
+    "d6": 3,
+    "d20": 7,
+    "name": "騎手",
+    "description": "「騎馬」技能＋(1D6＋1)x10%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-8",
+    "d6": 3,
+    "d20": 8,
+    "name": "易衝動(D)",
+    "description": "有不考慮後果輕率的行動的傾向。根據情況可能需要通過一個減半的「靈感」判定來使頭腦冷靜。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "3-9",
+    "d6": 3,
+    "d20": 9,
+    "name": "巧妙",
+    "description": "A)「靈感」＋10%，獲得可以臨時組裝或者發明一些裝置的能力。\nB)武器以外的操縱類技能獲得加值，只選擇一個技能的話＋30%，選擇2個技能各＋20%，3個各＋10%。\n操作類技能包括：  藝術／手藝(Art／Craft), 巧手, 喬裝, 汽車駕駛, 電器維修, 急救, 射擊(手槍),  鎖匠, 機械維修, 藝術／手藝(攝影), 導航(Pilot) , 射擊(步槍／霰彈槍) , 射擊(衝鋒槍)。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-10",
+    "d6": 3,
+    "d20": 10,
+    "name": "瘋狂(D)",
+    "description": "SAN-1D8。玩家和KP商議給予調查員一個精神障礙。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "3-11",
+    "d6": 3,
+    "d20": 11,
+    "name": "土地勘測員",
+    "description": "調查員對某一篇地域瞭解的非常詳細(例建築配置、道路、商業、住民、歷史等)。\n對應的區域應為都市某一塊區域或者單個農村之類的較狹小的範圍。\n對於這篇區域的詳細情況調查員通過「知識」或「靈感」判定即可知曉。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-12",
+    "d6": 3,
+    "d20": 12,
+    "name": "意志頑強",
+    "description": "POW＋1D3x5，SAN也獲得對應的上升。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-13",
+    "d6": 3,
+    "d20": 13,
+    "name": "花花公子／狐狸精",
+    "description": "APP＋1D3x5，和異性溝通時交際類技能＋1D3x10%。\n交際類技能包括： 藝術／手藝, 信譽／信譽, 喬裝, 話術／花言巧語, 外語, 母語, 說服, 心理學",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-14",
+    "d6": 3,
+    "d20": 14,
+    "name": "巨大昂貴的物品",
+    "description": "調查員擁有某種巨大(大小上)而值錢的東西(例船隻、工廠、房屋、礦山、大塊的土地等)。\n對於這東西，玩家和KP要慎重討論，因為那東西或許需要花費調查員很多時間和精力。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-15",
+    "d6": 3,
+    "d20": 15,
+    "name": "語言學家",
+    "description": "調查員即使言語不通也有可能和其他人成功溝通，增加一個輔助技能「語言學家」，初期技能值為(INTorEDU)／5%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-16",
+    "d6": 3,
+    "d20": 16,
+    "name": "家人失蹤",
+    "description": "調查員有著失蹤很久的家人,有可能會在模組中登場(例兄弟／姐妹／或者其他親人遭遇海難、死在海外、被其他親戚帶走等情況)。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-17",
+    "d6": 3,
+    "d20": 17,
+    "name": "忠誠",
+    "description": "調查員不會拋棄或虧待自己的家人、朋友和夥伴，而且在力所能及的範圍內一定會幫助他們。\n這聲譽也使他在本地使用交際類技能(Communication)時成功率＋10%。\n交際類技能包括： 藝術／手藝, 信譽／信譽, 喬裝, 話術／花言巧語, 外語, 母語, 說服, 心理學",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-18",
+    "d6": 3,
+    "d20": 18,
+    "name": "魔法素質",
+    "description": "學習咒文時只需要正常的一半時間，成功率也增加INT／5%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-19",
+    "d6": 3,
+    "d20": 19,
+    "name": "社畜",
+    "description": "額外獲得3D20的技能點。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "3-20",
+    "d6": 3,
+    "d20": 20,
+    "name": "遊戲人生",
+    "description": "玩家自己選擇一個特徵。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-1",
+    "d6": 4,
+    "d20": 1,
+    "name": "橫財",
+    "description": "調查員的持有現金為通常規則的2倍。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-2",
+    "d6": 4,
+    "d20": 2,
+    "name": "魔法道具",
+    "description": "KP應給予調查員持有一些附魔道具 (例如是能傷害神話生物的武器、召喚(神話)生物時會用的道具、占卜用品和POW儲藏器等等)。\n如有需要，調查員可以通過一個POW／5的檢定來知道這件道具的本質。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-3",
+    "d6": 4,
+    "d20": 3,
+    "name": "射擊名人",
+    "description": "從射擊（手槍）和射擊（步槍／霰彈槍）中二擇一，選擇的這項技能＋2D3x5%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-4",
+    "d6": 4,
+    "d20": 4,
+    "name": "認錯人",
+    "description": "調查員被頻繁的被誤認為其他人，通常都會是些有著惡評的人物(罪犯、身懷醜聞的惡人之類的)。\n模組中在合適的情況下「幸運」可能會被降為原本的一半\n(簡單來說，調查員因為某些理由獲得其他人的犯罪歷史、惡名、通過詐騙獲得的財富或者權力這樣的身份或者特徵)。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-5",
+    "d6": 4,
+    "d20": 5,
+    "name": "天氣預報",
+    "description": "通過一個「靈感」判定，調查員就可以得知1D6＋1小時裡的正確天氣情況，有多大的降雨量、下雨的場所、風級、持續時間等等。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-6",
+    "d6": 4,
+    "d20": 6,
+    "name": "對外表的強迫症(D)",
+    "description": "APP＋5，但是調查員為了讓自己看起來亮麗動人而花費大量的金錢來購買華貴的服飾和飾物。儲蓄和資產減半。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "4-7",
+    "d6": 4,
+    "d20": 7,
+    "name": "古書",
+    "description": "調查員擁有和模組有關的重要手寫／複印資料 (例： 刊物、魔法書、歷史文獻、聖經、神話典籍、地圖等等)。\nKP可以決定這件道具的性質和價值。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-8",
+    "d6": 4,
+    "d20": 8,
+    "name": "試煉生還者(D)",
+    "description": "SAN-1D6。調查員擁有從恐怖環境中生還的經驗(海難、戰爭、恐怖分子劫持、地震等等)。\n因為這個經歷可能給調查員帶來某種長久的影響(通常程度的恐怖症狀，或者其他的精神障礙等)。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "4-9",
+    "d6": 4,
+    "d20": 9,
+    "name": "孤兒",
+    "description": "調查員相依為命的家人都不在了，或者不知道自己真正的家人是誰。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-10",
+    "d6": 4,
+    "d20": 10,
+    "name": "其他語言",
+    "description": "調查員可以追加獲得一項其他語言技能，技能值為1D4xINT／5%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-11",
+    "d6": 4,
+    "d20": 11,
+    "name": "野外活動愛好者",
+    "description": "「導航術」、「自然學」、「追蹤」各＋(2D3＋1)x5%(分別投擲)。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-12",
+    "d6": 4,
+    "d20": 12,
+    "name": "人情債主",
+    "description": "模組中登場的某位角色欠了調查員人情。由KP決定是哪位角色、為什麼以及人情有多大。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-13",
+    "d6": 4,
+    "d20": 13,
+    "name": "人情債(D)",
+    "description": "調查員欠了某人人情。由KP決定是欠了哪位角色的人情以及其因由...等等",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "4-14",
+    "d6": 4,
+    "d20": 14,
+    "name": "麻痹(D)",
+    "description": "調查員因精神、疾病等原因苦於身體抽搐、扭曲等症狀。DEX-1D2x5； 以及\n進行一次「幸運」判定，失敗的話APP-5。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "4-15",
+    "d6": 4,
+    "d20": 15,
+    "name": "超常現象經歷",
+    "description": "調查員曾經經歷過難以說明的遭遇(幽靈、黑魔法、神話生物、超能力等)。玩家和KP討論決定其內容並失去最多1D6點SAN值。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-16",
+    "d6": 4,
+    "d20": 16,
+    "name": "大肚子(D)",
+    "description": "這位調查員怎麼說也太胖了點。進行一次「幸運」判定，失敗的話投擲1D6，1～3 CON-5，4～6 APP-5。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "4-17",
+    "d6": 4,
+    "d20": 17,
+    "name": "說服力",
+    "description": "「說服」＋(2D3＋1)x5%。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-18",
+    "d6": 4,
+    "d20": 18,
+    "name": "寵物",
+    "description": "調查員有養狗、貓或者鳥類。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "4-19",
+    "d6": 4,
+    "d20": 19,
+    "name": "天賦",
+    "description": "任意技能獲得3D20點技能點。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "4-20",
+    "d6": 4,
+    "d20": 20,
+    "name": "運氣",
+    "description": "再投擲一次，獲得那個特徵，特徵具有(D)時，\n玩家可以再額外選擇一個其他任意特徵獲得。特徵沒有(D)時，玩家必須再同時選擇一個(D)特徵。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "5-1",
+    "d6": 5,
+    "d20": 1,
+    "name": "社畜(D)",
+    "description": "職業技能 額外獲得3D20點成長技能點。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "5-2",
+    "d6": 5,
+    "d20": 2,
+    "name": "恐怖症／瘋狂(D)",
+    "description": "調查員身患恐怖症狀或者瘋狂症狀。參考7版標準規則隨機決定症狀，\n或者選擇想要的症狀。遭遇到自身症狀根源的恐怖或者物品時，\n如果理智判定失敗，那麼調查員將無法抑制自己的恐怖或者被取悅。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "5-3",
+    "d6": 5,
+    "d20": 3,
+    "name": "權力／階級／企業地位",
+    "description": "調查員在政治,經濟或者甚至軍事環境裡持有某種程度的權力。投擲1D100，出點越大權力越大。\n企業地位影響融資，政治地位可能所屬某種政府機關，軍隊地位遠超本身擁有的軍銜也說不定。\n「信譽度」＋25%。詳細的情況和KP商議決定。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-4",
+    "d6": 5,
+    "d20": 4,
+    "name": "以前的經驗",
+    "description": "玩家可以選擇獲得(EDU)%的職業成長技能點數。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-5",
+    "d6": 5,
+    "d20": 5,
+    "name": "預知夢",
+    "description": "由KP決定,遊戲中玩家會做一個預言未來的夢，這會需要一個POW／5 x3%的判定。\n夢境沒有必須符合現實的必要，如果夢境中見到的景象十分恐怖的話那麼會失去一些SAN值\n(現實中見到相同景象失去SAN值的10%左右)。鑒定失敗的話玩家會獲得錯誤的預言\"",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-6",
+    "d6": 5,
+    "d20": 6,
+    "name": "繁榮",
+    "description": "以下二選一：\n調查員的業務規模變得更大而且更成功； 或\n調查員替富翁、持有權力的人做事或者與他們共事。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-7",
+    "d6": 5,
+    "d20": 7,
+    "name": "心理測量",
+    "description": "接觸某些物體時(或者抵達某個地方時)，通過一個POW／5的判定，\n成功的話可以窺視到這個物品／地方的過去。這個能力的正確度由KP決定。\n這個能力消耗1D6點MP。因為幻覺也可能失去SAN值(和上述的「預知夢」類似，損失通常的10%左右)。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-8",
+    "d6": 5,
+    "d20": 8,
+    "name": "健談者",
+    "description": "「話術」＋2D4x5%。調查員有著非常厲害的語言術，\n可以通過講故事獲得朋友的信任、降低敵人的敵意、賺到一頓免費的餐點也是可能的。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-9",
+    "d6": 5,
+    "d20": 9,
+    "name": "罕見的技能",
+    "description": "調查員通過一個INT／4的判定的話，可能會持有一些生活中完全不常見，\n或一般來說不會有的技能。罕見的語言、格鬥技、駕駛熱氣球之類，和KP商議決定。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-10",
+    "d6": 5,
+    "d20": 10,
+    "name": "紅髮",
+    "description": "調查員有著一頭好像燃燒著一般的紅髮，非常顯眼(沒有其他效果)。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-11",
+    "d6": 5,
+    "d20": 11,
+    "name": "評價(D？)",
+    "description": "調查員在自家所在的村子／都市中所有的交際類技能獲得15%的加值。 「幸運」判定失敗的話調查員的聲望受損(設定其理由)，\n自家所在的村子／都市所有的交際類技能-15%。KP也可以決定通過良好的業績來抵消這個惡評。\n交際類技能包括： 藝術／手藝, 信譽／信譽, 喬裝, 話術／花言巧語, 外語, 母語, 說服, 心理學",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-12",
+    "d6": 5,
+    "d20": 12,
+    "name": "報復追求者",
+    "description": "調查員相信自己受到了不公正的待遇並且對導致自己受到這種惡意的(壞)人進行報復行為。\n玩家和KP討論決定敵人的真身。投擲1D100來決定敵人的強度和調查員受到這種不公正的程度。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-13",
+    "d6": 5,
+    "d20": 13,
+    "name": "傷痕",
+    "description": "進行一次「幸運」判定。成功的話傷痕沒有影響調查員的外觀，甚至彰顯其英勇也說不定。失敗的話APP-1D3x5%，交際類技能-1D3x5%。\n交際類技能包括： 藝術／手藝, 信譽／信譽, 喬裝, 話術／花言巧語, 外語, 母語, 說服, 心理學",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-14",
+    "d6": 5,
+    "d20": 14,
+    "name": "作者權威",
+    "description": "「靈感」＋5%。並且選擇一個思考類技能＋30%，再選擇2個思考類技能＋20%，和一個思考類技能＋10%。\n思考類技能包括：會計, 考古學, 藝術／手藝, 科學(天文學,生物學,地質學,藥學,物理學,自然學,人類學), 克蘇魯神話(請和KP商量),\n歷史, 法律, 圖書館使用, 醫學,  導航(Navigate), 神秘學, 精神分析",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-15",
+    "d6": 5,
+    "d20": 15,
+    "name": "秘密(D？)",
+    "description": "調查員有著決不能告訴別人的秘密。調查員的鄰居可能會有些線索也說不定。\n調查員可能是個罪犯、間諜，或者賣國賊之類的也說不定。內容由玩家和KP商議決定。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-16",
+    "d6": 5,
+    "d20": 16,
+    "name": "秘密結社",
+    "description": "調查員所屬於秘密主義的團體，可能會是共濟會、薔薇十字團、神志主義者、煉金術師結社、\n光明會之類團體的一員。或者是地下醫學研究者之類的犯罪／陰謀組織的一員。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-17",
+    "d6": 5,
+    "d20": 17,
+    "name": "自學",
+    "description": "EDU＋1D3x5，並增加因此獲得的技能值。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "5-18",
+    "d6": 5,
+    "d20": 18,
+    "name": "可疑的過去／緋聞(D)",
+    "description": "調查員過去曾經做過一些惹人懷疑的事情(賣淫、偷人等)，或者曾經犯下過某些重大罪行。所有的交際類技能-1D3x10%。\n交際類技能包括： 藝術／手藝, 信譽／信譽, 喬裝, 話術／花言巧語, 外語, 母語, 說服, 心理學",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "5-19",
+    "d6": 5,
+    "d20": 19,
+    "name": "運氣",
+    "description": "再投擲一次，獲得那個特徵，特徵具有(D)時，玩家可以再額外選擇一個其他任意特徵獲得。\n特徵沒有(D)時，玩家必須再同時選擇一個(D)特徵。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "5-20",
+    "d6": 5,
+    "d20": 20,
+    "name": "雙重",
+    "description": "再投擲兩次並獲得那兩個特徵。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-1",
+    "d6": 6,
+    "d20": 1,
+    "name": "三選二",
+    "description": "再投擲三次，玩家和KP各選擇一個特徵。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "6-2",
+    "d6": 6,
+    "d20": 2,
+    "name": "病弱(D)",
+    "description": "CON-1D3x5。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "6-3",
+    "d6": 6,
+    "d20": 3,
+    "name": "巧妙的手法",
+    "description": "巧手技能＋DEX%，可以在偷竊或者魔術的時候使用。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-4",
+    "d6": 6,
+    "d20": 4,
+    "name": "遲緩(D)",
+    "description": "MOVE-1。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "6-5",
+    "d6": 6,
+    "d20": 5,
+    "name": "失去名譽(D)",
+    "description": "探索者因為國籍、性別、人種、宗教或者過去的犯罪記錄等原因失去了社會上的名譽地位。\n作為其影響，調查員可能減少自由活動時間甚至所有的交際類技能-1D4x10%甚至更多。具體的影響玩家和KP商議決定。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "6-6",
+    "d6": 6,
+    "d20": 6,
+    "name": "原軍人",
+    "description": "調查員獲得INT點的技能點加到士兵的職業技能上。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-7",
+    "d6": 6,
+    "d20": 7,
+    "name": "咒文知識",
+    "description": "由KP決定，調查員最多可以獲知1D3種咒文，SAN-1D6。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-8",
+    "d6": 6,
+    "d20": 8,
+    "name": "膽小(D)",
+    "description": "調查員見到血液或者流血就會感覺到身體不適，失去更多的SAN值。也可能因為疾病的原因無法靠近或通過流血現場。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "6-9",
+    "d6": 6,
+    "d20": 9,
+    "name": "堅毅",
+    "description": "調查員不受到現實中的血跡或者流血的影響。遭遇血跡和流血時SAN損失為最小值，\n即使見到最殘虐的場合(大量被撕裂的人,被獵奇殺死的屍體等)也最多只減少通常的一半。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-10",
+    "d6": 6,
+    "d20": 10,
+    "name": "比公牛還要強韌",
+    "description": "STR＋1D3x5。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-11",
+    "d6": 6,
+    "d20": 11,
+    "name": "迷信(D)",
+    "description": "調查員迷信不疑，依賴著護身符、儀式或者愚蠢的信念。\n遭遇超自然現象的時候比通常多損失1點SAN值，即使原本不損失的情況下可能變成損失1點。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "6-12",
+    "d6": 6,
+    "d20": 12,
+    "name": "同情心",
+    "description": "調查員選擇一個交際類技能＋30%或者選擇兩個各＋20%，然後額外再選擇一個＋10%。\n交際類技能包括： 藝術／手藝, 信譽／信譽, 喬裝, 話術／花言巧語, 外語, 母語, 說服, 心理學",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-13",
+    "d6": 6,
+    "d20": 13,
+    "name": "意外的幫手",
+    "description": "調查員因為一些緣由擁有一個對自己忠實並幫助自己的協助者。\nKP來決定這個協助者的真身和影響(依舊可以1D100來決定)。並且1D100也決定其頻率。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-14",
+    "d6": 6,
+    "d20": 14,
+    "name": "看不見的財產",
+    "description": "看不見的財產 \"調查員有一筆自己不知道的財產。這可能是親人遺贈的或者理事會之類授予的。\n這可能會是一塊土地、房屋或者事業……等。這依舊可以用1D100來決定其價值程度。(繼承)這筆財產可能會伴隨著意想不到的後果",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-15",
+    "d6": 6,
+    "d20": 15,
+    "name": "虛弱(D)",
+    "description": "STR-1D3x5。",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "6-16",
+    "d6": 6,
+    "d20": 16,
+    "name": "戴眼鏡(D)",
+    "description": "進行一個「幸運」判定，成功的話眼鏡只在讀書或者進行精細工作的時候才需要。\n失敗的話，(調查員在進行)激烈運動等情況時可能會丟失眼鏡，和視覺相關的技能-1D3x10%。\n(對於只需要在讀書時使用眼鏡的調查員，如果他們丟失了眼鏡，進行精細工作的時候以上懲罰同樣適用)",
+    "disadvantage": true,
+    "special": false
+  },
+  {
+    "id": "6-17",
+    "d6": 6,
+    "d20": 17,
+    "name": "彬彬有禮",
+    "description": "調查員的「信譽度」＋10%，真是個有禮貌的紳士(淑女)。",
+    "disadvantage": false,
+    "special": false
+  },
+  {
+    "id": "6-18",
+    "d6": 6,
+    "d20": 18,
+    "name": "孩子(D)",
+    "description": "調查員的年齡變成10＋2D3歲。\n最大EDU變成(年齡 ／ 2 ＋2)x5，DEX＋5，STR、CON、APP中任意一項＋5。\n玩家和KP商議決定，調查員大概和家人住在一起，職業等也需要重新修正。",
+    "disadvantage": true,
+    "special": true
+  },
+  {
+    "id": "6-19",
+    "d6": 6,
+    "d20": 19,
+    "name": "遊戲人生",
+    "description": "任意選擇一項特徵。",
+    "disadvantage": false,
+    "special": true
+  },
+  {
+    "id": "6-20",
+    "d6": 6,
+    "d20": 20,
+    "name": "人生",
+    "description": "投擲兩次，玩家任意選擇其中一項特徵。",
+    "disadvantage": false,
+    "special": true
+  }
+]

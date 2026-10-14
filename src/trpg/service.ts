@@ -3,6 +3,7 @@ import { rollExpression } from "../engine.ts";
 import type { GuildDataStore } from "./guild-data-store.ts";
 import type {
   CocBuff,
+  CocCheckEvent,
   CocPlayerState,
   GuildTrpgData,
   InventoryItem,
@@ -33,6 +34,7 @@ export class TrpgService {
         active: true,
         gameElapsedMinutes: 0,
         players: players.map((userId) => ({ userId })),
+        checkEvents: [],
       };
       data.sessions.push(session);
       return structuredClone(session);
@@ -42,6 +44,98 @@ export class TrpgService {
   async getSession(guildId: string, scopeId: string): Promise<TrpgSession | undefined> {
     const data = await this.store.read(guildId);
     return data.sessions.find((session) => session.scopeId === scopeId && session.active);
+  }
+
+  async recordCocCheck(
+    guildId: string,
+    scopeId: string,
+    event: Omit<CocCheckEvent, "id" | "occurredAt" | "growthMarked">,
+  ): Promise<boolean> {
+    const current = await this.store.read(guildId);
+    const active = current.sessions.find((item) => item.scopeId === scopeId && item.active);
+    if (!active || !active.playerUserIds.includes(event.userId)) return false;
+    return this.store.update(guildId, (data) => {
+      const session = data.sessions.find((item) => item.scopeId === scopeId && item.active);
+      if (!session || !session.playerUserIds.includes(event.userId)) return false;
+      session.checkEvents ??= [];
+      session.checkEvents.push({ ...event, id: randomUUID(), occurredAt: new Date().toISOString(), growthMarked: false });
+      return true;
+    });
+  }
+
+  async sessionPendingSummary(guildId: string, scopeId: string): Promise<{ checks: number; marks: number }> {
+    const session = await this.getSession(guildId, scopeId);
+    if (!session) return { checks: 0, marks: 0 };
+    return {
+      checks: session.checkEvents?.length ?? 0,
+      marks: session.players.reduce((total, player) => total + (player.growthMarks?.length ?? 0), 0),
+    };
+  }
+
+  async getCocGrowthData(
+    guildId: string,
+    scopeId: string,
+    userId: string,
+  ): Promise<{ active: boolean; events: CocCheckEvent[]; marks: Array<{ skillName: string; skillValue: number }> }> {
+    const data = await this.store.read(guildId);
+    const session = data.sessions.find((item) => item.scopeId === scopeId && item.active);
+    if (!session || !session.playerUserIds.includes(userId)) return { active: false, events: [], marks: [] };
+    const player = session.players.find((item) => item.userId === userId);
+    return {
+      active: true,
+      events: structuredClone((session.checkEvents ?? []).filter((event) => event.userId === userId)),
+      marks: structuredClone(player?.growthMarks ?? []),
+    };
+  }
+
+  async markGrowthEvent(
+    guildId: string,
+    scopeId: string,
+    userId: string,
+    eventId: string,
+    skillName: string,
+    skillValue: number,
+  ): Promise<{ added: boolean; skillName: string; skillValue: number }> {
+    const cleanName = validateGrowthSkill(skillName, skillValue);
+    return this.store.update(guildId, (data) => {
+      const session = requireSession(data, scopeId);
+      if (!session.playerUserIds.includes(userId)) throw new Error("你必須先登記為目前團務玩家");
+      const event = (session.checkEvents ?? []).find((item) => item.id === eventId && item.userId === userId);
+      if (!event) throw new Error("找不到這筆檢定紀錄");
+      if (event.level === "失敗" || event.level === "大失敗") {
+        throw new Error("這筆檢定不符合成長標記條件");
+      }
+      if (event.skillName && normalizeName(event.skillName) !== normalizeName(cleanName)) {
+        throw new Error(`這筆檢定已綁定技能「${event.skillName}」，不能改成其他技能`);
+      }
+      if (event.skillName && event.targetValue !== skillValue) {
+        throw new Error(`這筆檢定的技能值是 ${event.targetValue}，不能改成 ${skillValue}`);
+      }
+      const player = findPlayer(session, userId);
+      player.growthMarks ??= [];
+      const existing = player.growthMarks.find((mark) => normalizeName(mark.skillName) === normalizeName(cleanName));
+      event.growthMarked = true;
+      if (existing) return { added: false, ...structuredClone(existing) };
+      const mark = { skillName: cleanName, skillValue };
+      player.growthMarks.push(mark);
+      return { added: true, ...mark };
+    });
+  }
+
+  async getGrowthMarks(guildId: string, scopeId: string, userId: string): Promise<Array<{ skillName: string; skillValue: number }>> {
+    const growth = await this.getCocGrowthData(guildId, scopeId, userId);
+    if (!growth.active) throw new Error("你必須先登記為目前團務玩家");
+    return growth.marks;
+  }
+
+  async clearGrowthMarks(guildId: string, scopeId: string, userId: string, skillNames: string[]): Promise<void> {
+    const normalized = new Set(skillNames.map(normalizeName));
+    await this.store.update(guildId, (data) => {
+      const session = requireSession(data, scopeId);
+      if (!session.playerUserIds.includes(userId)) throw new Error("你必須先登記為目前團務玩家");
+      const player = findPlayer(session, userId);
+      player.growthMarks = (player.growthMarks ?? []).filter((mark) => !normalized.has(normalizeName(mark.skillName)));
+    });
   }
 
   async canViewKpReference(guildId: string | undefined, scopeId: string | undefined, userId: string): Promise<boolean> {
@@ -630,6 +724,16 @@ function uniqueIds(values: string[]): string[] {
 
 function normalizeName(value: string): string {
   return value.normalize("NFKC").trim().toLocaleLowerCase("zh-Hant");
+}
+
+function validateGrowthSkill(skillName: string, skillValue: number): string {
+  const cleanName = skillName.normalize("NFKC").trim().slice(0, 100);
+  if (!cleanName) throw new Error("技能名稱不可為空");
+  if (!Number.isSafeInteger(skillValue) || skillValue < 0 || skillValue > 999) throw new Error("技能值必須是 0 到 999 的整數");
+  if (["克蘇魯神話", "信用評級"].some((name) => normalizeName(name) === normalizeName(cleanName))) {
+    throw new Error(`${cleanName} 不取得一般技能成長標記`);
+  }
+  return cleanName;
 }
 
 function padPercentile(value: number): string {

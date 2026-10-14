@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CocHelpIndex } from "../src/coc/help.ts";
-import { CHARACTER_STEP_LABELS, FeatureInteractions, characterComponents, formatCharacterCandidateValues, renderCharacterSheet } from "../src/discord/feature-interactions.ts";
+import { CHARACTER_STEP_LABELS, FeatureInteractions, characterComponents, formatCharacterCandidateValues, growthComponents, renderCharacterSheet, renderGrowthSheet, renderTraitFinal, renderTraitSheet, traitComponents, type GrowthSheet } from "../src/discord/feature-interactions.ts";
+import { GaslightTraitIndex } from "../src/coc/gaslight-traits.ts";
 
 test("CoC 車卡候選值顯示完整乘法算式而非箭頭", () => {
   assert.deepEqual(formatCharacterCandidateValues([
@@ -19,6 +20,41 @@ test("CoC 車卡三步標題標明五圍、三圍與幸運", () => {
     "第二步｜三圍｜4 × (2D6+6)",
     "第三步｜幸運｜2 × 3D6",
   ]);
+});
+
+test("CoC 成長面板保留十筆一頁、篩選與獨立操作按鈕", () => {
+  const sheet: GrowthSheet = {
+    id: "growth", userId: "user", guildId: "guild", scopeId: "scope", revision: 2,
+    filter: "all", page: 1, items: [], done: false,
+  };
+  const events = Array.from({ length: 12 }, (_, index) => ({
+    id: `event-${index}`,
+    userId: "user",
+    occurredAt: `2026-10-14T12:${String(index).padStart(2, "0")}:00.000Z`,
+    targetValue: 50 + index,
+    roll: index + 1,
+    level: index === 0 ? "失敗" : "成功",
+    source: "manual" as const,
+    growthEligible: false,
+    growthMarked: false,
+  }));
+  const components = growthComponents(sheet, events, []) as any[];
+  assert.equal(components[0].components[0].options.length, 10);
+  assert.deepEqual(components[1].components.map((button: any) => button.label), ["全部", "成功", "失敗"]);
+  assert.deepEqual(components[2].components.map((button: any) => button.label), ["上一頁", "下一頁"]);
+  assert.deepEqual(components[3].components.map((button: any) => button.label), ["手動新增", "標記選定紀錄", "開始成長", "取消"]);
+  assert.match(renderGrowthSheet(sheet, events, [], true), /第 1\/2 頁/u);
+});
+
+test("沒有進行中團務仍可從成長面板手動新增技能", () => {
+  const sheet: GrowthSheet = {
+    id: "growth", userId: "user", guildId: "guild", scopeId: "scope", revision: 0,
+    filter: "all", page: 1, items: [], done: false,
+  };
+  const output = renderGrowthSheet(sheet, [], [], false);
+  assert.match(output, /目前沒有進行中的跑團紀錄/u);
+  const components = growthComponents(sheet, [], []) as any[];
+  assert.equal(components.at(-1).components[0].label, "手動新增");
 });
 
 test("CoC 車卡下拉選單下方提供獨立確定按鈕", () => {
@@ -43,7 +79,7 @@ test("CoC 車卡下拉選單下方提供獨立確定按鈕", () => {
   assert.match(components[1].components[0].custom_id, /:accept-selection:3$/u);
 });
 
-test("CoC 車卡已有骰值時先顯示重骰、再顯示確定", () => {
+test("CoC 車卡已有骰值時顯示重骰、標記與確定", () => {
   const candidate = { value: 8, breakdown: "8[3+3+2]" };
   const components = characterComponents({
     id: "sheet",
@@ -58,7 +94,7 @@ test("CoC 車卡已有骰值時先顯示重骰、再顯示確定", () => {
     done: false,
   }) as any[];
 
-  assert.deepEqual(components[0].components.map((button: any) => button.label), ["重骰", "確定"]);
+  assert.deepEqual(components[0].components.map((button: any) => button.label), ["重骰", "☆ 標記", "確定"]);
 });
 
 test("CoC 車卡進行中精簡已採用步驟並分隔每次擲骰", () => {
@@ -91,24 +127,46 @@ test("CoC 車卡進行中精簡已採用步驟並分隔每次擲骰", () => {
   assert.equal(output, [
     "第 1 步已採用：",
     "12|8|11",
-    "本步共擲 2 次",
+    "本步共擲 2 次｜已標記 0/10 組",
     "",
     "**【第二步｜三圍｜4 × (2D6+6)】**",
-    "第 1 次：",
-    "1# 10[1+3+6]\\*5 = 50",
-    "2# 11[1+4+6]\\*5 = 55",
-    "",
     "第 2 次：",
     "1# 11[4+1+6]\\*5 = 55",
     "2# 12[5+1+6]\\*5 = 60",
   ].join("\n"));
 });
 
-test("CoC 車卡精簡 display 同行顯示但仍公開每顆骰值", () => {
+test("CoC 車卡精簡 display 只同行顯示原始合計", () => {
   assert.deepEqual(formatCharacterCandidateValues([
     { value: 10, breakdown: "10[1+3+6]" },
     { value: 11, breakdown: "11[1+4+6]" },
-  ], "compact"), ["1# 10[1+3+6]\\*5 = 50｜2# 11[1+4+6]\\*5 = 55"]);
+  ], "compact"), ["10｜11"]);
+});
+
+test("CoC 車卡超過十次時採用選單只列已標記骰組", () => {
+  const record = [{ value: 8, breakdown: "8[3+3+2]" }];
+  const components = characterComponents({
+    id: "sheet", userId: "user", display: "compact", mode: "sequential", step: 1, revision: 4,
+    records: [Array.from({ length: 12 }, () => record), [], []],
+    chosen: [undefined, undefined, undefined], choosing: true, pendingRecordIndex: 9,
+    markedRecordIndexes: [[2, 9], [], []], done: false,
+  }) as any[];
+  assert.deepEqual(components[0].components[0].options.map((option: any) => option.value), ["2", "9"]);
+});
+
+test("煤氣燈特徵資料完整且面板區分查看與採用", async () => {
+  const traits = await GaslightTraitIndex.load();
+  assert.equal(traits.count(), 120);
+  assert.equal(traits.get(1, 1).name, "任意");
+  assert.equal(traits.get(1, 2).name, "高齡(D)");
+  assert.match(traits.get(1, 18).description, /失去腳/u);
+
+  const draw = { id: 1, d6: 1, d20: 2, trait: traits.get(1, 2) };
+  const sheet = { id: "traits", userId: "user", revision: 0, draws: [draw], viewedDrawId: 1, acceptedDrawIds: [], done: false };
+  assert.match(renderTraitSheet(sheet), /已抽取：1\/20｜已採用：0/u);
+  assert.deepEqual((traitComponents(sheet) as any[])[1].components.map((button: any) => button.label), ["抽取特徵", "採用此特徵", "確定"]);
+  sheet.acceptedDrawIds.push(1);
+  assert.match(renderTraitFinal(sheet), /高齡\(D\)/u);
 });
 
 test("CoC 車卡最終精簡結果使用三步單行摘要", () => {

@@ -9,6 +9,10 @@ import { DiscordGuildDataStore } from "./trpg/discord-guild-data-store.ts";
 import { TrpgService } from "./trpg/service.ts";
 import { CocHelpIndex } from "./coc/help.ts";
 import { FeatureInteractions } from "./discord/feature-interactions.ts";
+import { GaslightTraitIndex } from "./coc/gaslight-traits.ts";
+import { CocSheetClient } from "./coc/sheet-client.ts";
+import { CocSheetBindingStore } from "./coc/sheet-binding-store.ts";
+import { BoundedTaskQueue } from "./concurrency/bounded-task-queue.ts";
 
 const config = loadConfig();
 const tables = new DiscordChannelTableStore(config.token, config.applicationId);
@@ -24,9 +28,26 @@ const usage = new UsageMonitor(config.token, config.ownerUserId, config.renderAp
 const guildData = new DiscordGuildDataStore(config.token, config.applicationId);
 const trpg = new TrpgService(guildData);
 const help = await CocHelpIndex.load();
-const features = new FeatureInteractions(config.token, config.applicationId, trpg, help);
+const traits = await GaslightTraitIndex.load();
+const features = new FeatureInteractions(config.token, config.applicationId, trpg, help, traits);
+const sheetClient = new CocSheetClient(config.externalHttpTimeoutMs, config.externalHttpMaxRetries);
+const sheetBindings = new CocSheetBindingStore(config.token, config.applicationId);
+const heavyTasks = new BoundedTaskQueue(config.heavyTaskConcurrency, config.heavyTaskQueueLimit);
 console.log(`CoC Help 已載入 ${help.count()} 個詞條`);
-const handlers = new DiscordHandlers(config.token, config.applicationId, tables, trpg, help, features, approvals, usage);
+console.log(`煤氣燈特徵已載入 ${traits.count()} 格`);
+const handlers = new DiscordHandlers(
+  config.token,
+  config.applicationId,
+  tables,
+  trpg,
+  help,
+  features,
+  approvals,
+  usage,
+  sheetClient,
+  sheetBindings,
+  heavyTasks,
+);
 const gateway = new DiscordGateway(config.token, (eventName, data) => handlers.dispatch(eventName, data));
 const webServer = startWebServer({
   port: config.port,

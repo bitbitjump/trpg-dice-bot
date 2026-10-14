@@ -18,6 +18,11 @@ import type { ApprovalManager } from "../approval-manager.ts";
 import type { UsageMonitor } from "../usage-monitor.ts";
 import { FeatureInteractions, type FeatureInteraction } from "./feature-interactions.ts";
 import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT } from "./help-pages.ts";
+import type { CocSheetBinding, CocSheetClient } from "../coc/sheet-client.ts";
+import { CocSheetError, resolveCocSheetValue } from "../coc/sheet-client.ts";
+import type { CocSheetBindingStore } from "../coc/sheet-binding-store.ts";
+import type { BoundedTaskQueue } from "../concurrency/bounded-task-queue.ts";
+import { deferInteractionResponse, editDeferredInteraction } from "./rest.ts";
 
 type CommandOption = { name: string; type: number; value?: string | number | boolean; options?: CommandOption[] };
 type Interaction = FeatureInteraction & {
@@ -45,6 +50,11 @@ export class DiscordHandlers {
   private readonly features: FeatureInteractions;
   private readonly approvals?: ApprovalManager;
   private readonly usage?: UsageMonitor;
+  private readonly sheetClient?: CocSheetClient;
+  private readonly sheetBindings?: CocSheetBindingStore;
+  private readonly heavyTasks?: BoundedTaskQueue;
+  private readonly sheetMutationQueues = new Map<string, Promise<void>>();
+  private readonly seenInteractionIds = new Map<string, number>();
 
   constructor(
     token: string,
@@ -55,6 +65,9 @@ export class DiscordHandlers {
     features: FeatureInteractions,
     approvals?: ApprovalManager,
     usage?: UsageMonitor,
+    sheetClient?: CocSheetClient,
+    sheetBindings?: CocSheetBindingStore,
+    heavyTasks?: BoundedTaskQueue,
   ) {
     this.token = token;
     this.applicationId = applicationId;
@@ -64,6 +77,9 @@ export class DiscordHandlers {
     this.features = features;
     this.approvals = approvals;
     this.usage = usage;
+    this.sheetClient = sheetClient;
+    this.sheetBindings = sheetBindings;
+    this.heavyTasks = heavyTasks;
   }
 
   async dispatch(eventName: string, data: unknown): Promise<void> {
@@ -88,6 +104,13 @@ export class DiscordHandlers {
   }
 
   private async handleInteraction(interaction: Interaction): Promise<void> {
+    const now = Date.now();
+    for (const [id, expiresAt] of this.seenInteractionIds) if (expiresAt <= now) this.seenInteractionIds.delete(id);
+    const route = interaction.data?.custom_id
+      ?? `${interaction.data?.name ?? ""}:${interaction.data?.options?.[0]?.name ?? ""}`;
+    const interactionKey = `${interaction.id}:${interaction.type}:${route}`;
+    if (this.seenInteractionIds.has(interactionKey)) return;
+    this.seenInteractionIds.set(interactionKey, now + 15 * 60_000);
     try {
       if (this.approvals && await this.approvals.handleComponent(interaction)) return;
       if (await this.features.handle(interaction)) return;
@@ -112,6 +135,7 @@ export class DiscordHandlers {
             "**資料與隱私**",
             "- 不保存一般擲骰、暗骰、聊天內容、Help 查詢或操作紀錄。",
             "- 自訂骰表、團務狀態、玩家主動提交的 recap 與持有物，只保存在目前 Discord 伺服器自己的隱藏資料頻道。",
+            "- 你主動以 `/cc login` 綁定的 Google 角卡網址與快取，只保存在你和 Bot 的 Discord 私訊附件；不放進 Bot 擁有者私訊。",
             "- 不把伺服器資料集中傳回 Bot 擁有者、GitHub 或 Render 檔案系統。",
             "- 只有 `/table import` 與 `/trpg note recap` 開啟的 5 分鐘視窗會讀取同一使用者、同一頻道的下一則訊息。",
             "- 團務結束會刪除 session 狀態，但 recap、持有物與玩家主動產生的備份會保留。",
@@ -147,15 +171,19 @@ export class DiscordHandlers {
     if (!sub) throw new Error("缺少 cc 子指令");
     switch (sub.name) {
       case "check": {
-        const value = requiredNested<number>(sub, "value");
-        const label = requiredNested<string>(sub, "name");
-        const result = runCocCheck(value);
-        await this.reply(interaction, [
-          `**${escapeMarkdown(label)} ${value}**`,
-          `1D100 = ${padPercentile(result.roll)}`,
-          `**${result.level}**`,
-          `一般：${result.regular}｜困難：${result.hard}｜極難：${result.extreme}`,
-        ].join("\n"), false);
+        const target = requiredNested<string>(sub, "target").trim();
+        const note = nestedOption<string>(sub, "note")?.trim();
+        if (!/^\d+$/u.test(target)) {
+          await this.runDeferred(interaction, false, false, async () => {
+            const binding = await this.requireSheetBinding(context.userId);
+            const resolved = resolveCocSheetValue(binding.character, target);
+            return this.performCocCheck(context, resolved.value, note, resolved.name);
+          });
+          return;
+        }
+        const value = Number(target);
+        if (!Number.isSafeInteger(value) || value < 0 || value > 999) throw new Error("檢定數值必須是 0 到 999 的整數");
+        await this.reply(interaction, await this.performCocCheck(context, value, note), false);
         return;
       }
       case "help": {
@@ -226,8 +254,19 @@ export class DiscordHandlers {
         return;
       }
       case "growth": {
-        const value = requiredNested<number>(sub, "value");
-        const name = requiredNested<string>(sub, "name");
+        const mode = nestedOption<string>(sub, "mode");
+        const value = nestedOption<number>(sub, "value");
+        const name = nestedOption<string>(sub, "name");
+        if (mode === "marked") {
+          if (value !== undefined || name !== undefined) throw new Error("marked 模式不能同時提供 value 或 name");
+          await this.features.processMarkedGrowth(interaction, context.guildId, context.channelId, context.userId);
+          return;
+        }
+        if (value === undefined && name === undefined) {
+          await this.features.startGrowthSheet(interaction, context.guildId, context.channelId, context.userId);
+          return;
+        }
+        if (value === undefined || name === undefined) throw new Error("單項成長模式必須同時提供 value 與 name");
         if (["克蘇魯神話", "信用評級"].includes(name.normalize("NFKC").trim())) throw new Error(`${name} 不取得一般技能成長標記`);
         const check = rollNumber("1d100");
         const success = check > value || check >= 96;
@@ -292,6 +331,51 @@ export class DiscordHandlers {
         context.userId,
         nestedOption<"compact" | "verbose">(sub, "display") ?? "verbose",
       ); return;
+      case "trait": await this.features.startTraitSheet(interaction, context.userId, false); return;
+      case "trait-roll": await this.features.startTraitSheet(interaction, context.userId, true); return;
+      case "trait-list": await this.features.startTraitList(interaction, context.userId); return;
+      case "trait-search": await this.reply(interaction, this.features.formatTraitSearch(requiredNested<string>(sub, "name")), false); return;
+      case "login": {
+        const url = requiredNested<string>(sub, "url");
+        await this.runDeferred(interaction, true, true, () => this.withSheetMutation(context.userId, async () => {
+          const binding = await this.requireSheetClient().load(url);
+          await this.requireSheetStore().save(context.userId, binding);
+          return this.formatSheetSummary(binding, "已綁定並同步角卡");
+        }));
+        return;
+      }
+      case "sheet": {
+        await this.runDeferred(interaction, true, false, async () => {
+          const binding = await this.requireSheetStore().get(context.userId);
+          if (!binding) throw new Error("尚未綁定角卡；請先使用 /cc login");
+          return this.formatSheetSummary(binding, "目前綁定角卡");
+        });
+        return;
+      }
+      case "sheet-sync": {
+        await this.runDeferred(interaction, true, true, () => this.withSheetMutation(context.userId, async () => {
+          const previous = await this.requireSheetStore().get(context.userId);
+          if (!previous) throw new Error("尚未綁定角卡；請先使用 /cc login");
+          try {
+            const binding = await this.requireSheetClient().load(previous.sourceUrl);
+            await this.requireSheetStore().save(context.userId, binding);
+            return this.formatSheetSummary(binding, "角卡同步完成");
+          } catch (error) {
+            if (error instanceof CocSheetError && error.code === "permission") {
+              await this.requireSheetStore().markAccessRevoked(context.userId);
+            }
+            throw error;
+          }
+        }));
+        return;
+      }
+      case "logout": {
+        await this.runDeferred(interaction, true, false, () => this.withSheetMutation(context.userId, async () => {
+          const removed = await this.requireSheetStore().delete(context.userId);
+          return removed ? "已清除你的角卡綁定與本地快取。Google 試算表本身沒有被修改。" : "你目前沒有綁定角卡。";
+        }));
+        return;
+      }
       case "combat": {
         const action = nestedOption<"start" | "next" | "end">(sub, "action") ?? "start";
         await this.reply(interaction, await this.trpg.combat(context.guildId, context.channelId, context.userId, action), false);
@@ -395,9 +479,11 @@ export class DiscordHandlers {
       const session = await this.trpg.getSession(context.guildId, context.channelId);
       if (!session) throw new Error("目前此範圍沒有進行中的團務");
       if (session.kpUserId !== context.userId) throw new Error("只有目前團務 KP 可以結束團務");
+      const pending = await this.trpg.sessionPendingSummary(context.guildId, context.channelId);
       await replyInteractionData(interaction, {
         content: [
           "**【結束團務確認】**",
+          `本場檢定紀錄：${pending.checks} 筆｜尚未處理的成長標記：${pending.marks} 筆`,
           "會刪除：session status、Combat／Chase、buff／hbuff、近期資源紀錄、本次成長標記與 active 分流狀態。",
           "會保留：recap 白板、玩家持有物、已由 /save 產生的備份附件。",
           "若要保留目前狀態快照，請先取消並使用 /save。",
@@ -537,6 +623,102 @@ export class DiscordHandlers {
   private requireManageGuild(interaction: Interaction): void {
     const permissions = BigInt(interaction.member?.permissions ?? "0");
     if ((permissions & MANAGE_GUILD) === 0n) throw new Error("需要「管理伺服器」權限");
+  }
+
+  private async performCocCheck(
+    context: { guildId: string; channelId: string; userId: string },
+    value: number,
+    note?: string,
+    sourceName?: string,
+  ): Promise<string> {
+    const result = runCocCheck(value);
+    const label = sourceName ? `${escapeMarkdown(sourceName)} ${value}` : `${note ? `${escapeMarkdown(note)} ` : ""}${value}`;
+    const successful = !["失敗", "大失敗"].includes(result.level);
+    const forbiddenGrowth = sourceName ? ["克蘇魯神話", "信用評級"].includes(sourceName.normalize("NFKC").trim()) : false;
+    const recorded = await this.trpg.recordCocCheck(context.guildId, context.channelId, {
+      userId: context.userId,
+      targetValue: value,
+      roll: result.roll,
+      level: result.level,
+      source: sourceName ? "sheet" : "manual",
+      skillName: sourceName,
+      note,
+      growthEligible: Boolean(sourceName) && successful && !forbiddenGrowth,
+    });
+    return [
+      `**${label}**`,
+      ...(sourceName && note ? [`備註：${escapeMarkdown(note)}`] : []),
+      `1D100 = ${padPercentile(result.roll)}`,
+      `**${result.level}**`,
+      `一般：${result.regular}｜困難：${result.hard}｜極難：${result.extreme}`,
+      ...(!recorded ? ["目前未開團，本次檢定不計入場次紀錄。"] : []),
+    ].join("\n");
+  }
+
+  private requireSheetClient(): CocSheetClient {
+    if (!this.sheetClient) throw new Error("角卡讀取服務尚未啟用");
+    return this.sheetClient;
+  }
+
+  private requireSheetStore(): CocSheetBindingStore {
+    if (!this.sheetBindings) throw new Error("角卡綁定服務尚未啟用");
+    return this.sheetBindings;
+  }
+
+  private async requireSheetBinding(userId: string): Promise<CocSheetBinding> {
+    const binding = await this.requireSheetStore().get(userId);
+    if (!binding) throw new Error("尚未綁定角卡；請先使用 /cc login");
+    if (binding.accessRevokedAt) throw new Error("角卡來源已無法匿名讀取；請重新公開角卡後執行 /cc sheet-sync，或重新 /cc login");
+    return binding;
+  }
+
+  private formatSheetSummary(binding: CocSheetBinding, heading: string): string {
+    const resources = binding.character.summary;
+    const resourceText = [
+      resources.hp === undefined ? undefined : `HP ${resources.hp}`,
+      resources.mp === undefined ? undefined : `MP ${resources.mp}`,
+      resources.san === undefined ? undefined : `SAN ${resources.san}`,
+      resources.luck === undefined ? undefined : `Luck ${resources.luck}`,
+    ].filter(Boolean).join("｜");
+    return [
+      `**${heading}**`,
+      `角色：${escapeMarkdown(binding.character.name)}`,
+      `格式：${binding.character.template === "coc7_auto_v3" ? "COC7 自動角色卡 V3" : "冰川角色卡"}`,
+      `可查詢欄位：${binding.character.values.length}`,
+      ...(resourceText ? [`摘要：${resourceText}`] : []),
+      `最後同步：${binding.syncedAt}`,
+      ...(binding.accessRevokedAt ? ["狀態：來源已無法匿名讀取；名稱檢定已停用，重新公開後請執行 /cc sheet-sync。"] : []),
+    ].join("\n");
+  }
+
+  private async runDeferred(
+    interaction: Interaction,
+    ephemeral: boolean,
+    heavy: boolean,
+    operation: () => Promise<string>,
+  ): Promise<void> {
+    await deferInteractionResponse(interaction, ephemeral);
+    try {
+      const execute = () => operation();
+      const content = heavy && this.heavyTasks ? await this.heavyTasks.run(execute) : await execute();
+      await editDeferredInteraction(this.applicationId, interaction.token, content);
+    } catch (error) {
+      await editDeferredInteraction(this.applicationId, interaction.token, `執行失敗：${userFacingError(error)}`);
+    }
+  }
+
+  private async withSheetMutation<T>(userId: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.sheetMutationQueues.get(userId) ?? Promise.resolve();
+    let result!: T;
+    const next = previous.then(async () => { result = await operation(); }, async () => { result = await operation(); });
+    const settled = next.catch(() => undefined);
+    this.sheetMutationQueues.set(userId, settled);
+    try {
+      await next;
+      return result;
+    } finally {
+      if (this.sheetMutationQueues.get(userId) === settled) this.sheetMutationQueues.delete(userId);
+    }
   }
 
   private async reply(interaction: Interaction, content: string, ephemeral: boolean): Promise<void> {
