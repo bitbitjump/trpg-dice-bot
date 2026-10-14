@@ -56,6 +56,7 @@ Discord
 
 - 使用 Free Web Service。
 - 允許閒置後休眠，不使用保活服務。
+- Discord Gateway 是服務主動連出的連線，使用者操作不一定會被 Render Web 入口計為入站活動；收到真人 Interaction 或有效訊息時，Bot 應以公開 Web URL 送出一次受限流的活動觸發。不得建立排程或無人操作時的循環保活，最後一次真人操作後仍須進入正常閒置倒數。
 - 不使用付費資料庫或 Persistent Disk。
 - Ephemeral filesystem 不作為永久資料庫。
 - 骰子 Bot 使用獨立 Hobby Workspace，不與卡牌 Bot 共用免費時數。

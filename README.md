@@ -22,6 +22,7 @@
 - guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫
 - Discord Gateway 斷線重連、session resume 及 rate-limit 基本處理
 - Render 免費主機喚醒頁與 `/healthz` 上線狀態
+- 真人使用 Discord 指令、按鈕或有效訊息時更新 Render Web 活動時間；不做排程保活，停止操作後仍正常休眠
 - Discord OAuth 管理員身分驗證、擁有者私訊核准與核准前禁止安裝
 - 完整機器人網站：首頁可喚醒 Bot，另有公開指令說明與 Discord 登入管理中心
 - 網頁骰表管理：只列出本人仍是成員且 Bot 已加入的伺服器；一般成員即可新增、查看、編輯／改名、下載及刪除該 guild 的骰表

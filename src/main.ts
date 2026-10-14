@@ -15,6 +15,7 @@ import { CocSheetBindingStore } from "./coc/sheet-binding-store.ts";
 import { BoundedTaskQueue } from "./concurrency/bounded-task-queue.ts";
 import { COMMANDS } from "./discord/commands.ts";
 import { ensureCommandsRegistered } from "./discord/rest.ts";
+import { isDiscordUserActivity, RenderActivityTouch } from "./render-activity.ts";
 
 const config = loadConfig();
 const tables = new DiscordChannelTableStore(config.token, config.applicationId);
@@ -35,6 +36,7 @@ const features = new FeatureInteractions(config.token, config.applicationId, trp
 const sheetClient = new CocSheetClient(config.externalHttpTimeoutMs, config.externalHttpMaxRetries);
 const sheetBindings = new CocSheetBindingStore(config.token, config.applicationId);
 const heavyTasks = new BoundedTaskQueue(config.heavyTaskConcurrency, config.heavyTaskQueueLimit);
+const renderActivity = new RenderActivityTouch(config.publicUrl);
 console.log(`CoC Help 已載入 ${help.count()} 個詞條`);
 console.log(`煤氣燈特徵已載入 ${traits.count()} 格`);
 const handlers = new DiscordHandlers(
@@ -52,6 +54,7 @@ const handlers = new DiscordHandlers(
 );
 let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {
+  if (isDiscordUserActivity(eventName, data)) renderActivity.touch();
   await handlers.dispatch(eventName, data);
   if (eventName === "READY" && !commandSyncStarted) {
     commandSyncStarted = true;
