@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { COMMANDS } from "../src/discord/commands.ts";
 import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT } from "../src/discord/help-pages.ts";
+import { registeredCommandsMatch } from "../src/discord/rest.ts";
 
 test("新版 Slash Commands 結構符合 Discord 的選項數與 required 排序", () => {
   assert.deepEqual(COMMANDS.map((command) => command.name), ["r", "sr", "cc", "help", "trpg", "save", "thread", "table", "privacy"]);
@@ -14,6 +15,15 @@ test("擲骰次數在 Discord 指令介面不再設 20 次上限", () => {
     const times = command.options?.find((item: any) => item.name === "times") as any;
     assert.equal(times.max_value, undefined);
   }
+});
+
+test("Slash Commands 只在結構不同時重新註冊", () => {
+  const current = structuredClone(COMMANDS) as Array<Record<string, unknown>>;
+  current.forEach((command, index) => Object.assign(command, { id: String(index), version: "remote-version", application_id: "app" }));
+  assert.equal(registeredCommandsMatch(current, COMMANDS), true);
+  const cc = current.find((command) => command.name === "cc") as any;
+  cc.options.find((option: any) => option.name === "growth").options[0].required = true;
+  assert.equal(registeredCommandsMatch(current, COMMANDS), false);
 });
 
 test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {

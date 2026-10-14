@@ -119,6 +119,51 @@ export async function registerCommands(
   return discordRequest(path, { token, method: "PUT", body: commands });
 }
 
+export async function ensureCommandsRegistered(
+  token: string,
+  applicationId: string,
+  commands: unknown[],
+  guildId?: string,
+): Promise<boolean> {
+  const path = guildId
+    ? `/applications/${applicationId}/guilds/${guildId}/commands`
+    : `/applications/${applicationId}/commands`;
+  const current = await discordRequest<unknown[]>(path, { token, attempts: 1 });
+  if (registeredCommandsMatch(current, commands)) return false;
+  await registerCommands(token, applicationId, commands, guildId);
+  return true;
+}
+
+export function registeredCommandsMatch(current: unknown[], expected: unknown[]): boolean {
+  if (current.length !== expected.length) return false;
+  const currentByName = new Map(current.map((command) => [objectName(command), command]));
+  return expected.every((command) => {
+    const name = objectName(command);
+    return Boolean(name) && matchesExpectedShape(currentByName.get(name), command);
+  });
+}
+
+function objectName(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const name = (value as Record<string, unknown>).name;
+  return typeof name === "string" ? name : undefined;
+}
+
+function matchesExpectedShape(actual: unknown, expected: unknown): boolean {
+  if (Array.isArray(expected)) {
+    return Array.isArray(actual)
+      && actual.length === expected.length
+      && expected.every((item, index) => matchesExpectedShape(actual[index], item));
+  }
+  if (expected && typeof expected === "object") {
+    if (!actual || typeof actual !== "object" || Array.isArray(actual)) return false;
+    const actualRecord = actual as Record<string, unknown>;
+    return Object.entries(expected as Record<string, unknown>)
+      .every(([key, value]) => matchesExpectedShape(actualRecord[key], value));
+  }
+  return Object.is(actual, expected);
+}
+
 export async function replyInteraction(
   applicationId: string,
   interaction: { id: string; token: string },

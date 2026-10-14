@@ -13,6 +13,8 @@ import { GaslightTraitIndex } from "./coc/gaslight-traits.ts";
 import { CocSheetClient } from "./coc/sheet-client.ts";
 import { CocSheetBindingStore } from "./coc/sheet-binding-store.ts";
 import { BoundedTaskQueue } from "./concurrency/bounded-task-queue.ts";
+import { COMMANDS } from "./discord/commands.ts";
+import { ensureCommandsRegistered } from "./discord/rest.ts";
 
 const config = loadConfig();
 const tables = new DiscordChannelTableStore(config.token, config.applicationId);
@@ -48,7 +50,16 @@ const handlers = new DiscordHandlers(
   sheetBindings,
   heavyTasks,
 );
-const gateway = new DiscordGateway(config.token, (eventName, data) => handlers.dispatch(eventName, data));
+let commandSyncStarted = false;
+const gateway = new DiscordGateway(config.token, async (eventName, data) => {
+  await handlers.dispatch(eventName, data);
+  if (eventName === "READY" && !commandSyncStarted) {
+    commandSyncStarted = true;
+    void ensureCommandsRegistered(config.token, config.applicationId, COMMANDS, config.guildId)
+      .then((changed) => console.log(changed ? "Slash Commands 已同步新版結構" : "Slash Commands 已是最新版本"))
+      .catch((error) => console.error("Slash Commands 背景同步失敗；Bot 其餘功能仍可使用", error));
+  }
+});
 const webServer = startWebServer({
   port: config.port,
   applicationId: config.applicationId,
@@ -82,8 +93,8 @@ process.on("uncaughtException", (error) => {
 
 async function initializeBackgroundServices(): Promise<void> {
   // 冷啟動不得先呼叫 Discord REST：Render 共用出口若正被 Cloudflare 限制，
-  // 這些非必要請求會在使用者完成 OAuth 前就打開全域熔斷器。
-  // 核准紀錄會在真正需要驗證/建立申請時才讀取；Slash Commands 只由
-  // `npm run register` 明確同步，不在每次免費服務喚醒時重送。
+  // 這些非必要請求會在使用者喚醒 Gateway 前就打開全域熔斷器。
+  // 核准紀錄會在真正需要驗證/建立申請時才讀取；Slash Commands 會等
+  // Gateway READY 後比對現有結構，只有版本不同時才重送。
   await usage.initialize();
 }
