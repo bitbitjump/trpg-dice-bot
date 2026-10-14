@@ -111,3 +111,20 @@ test("NPC 可先不填數值，KP 首次補資料，已知 HP 不能靠初始化
   npc = (await trpg.getSession("1", "2"))!.npcs![0]!; assert.equal(npc.hpCurrent, 10); assert.equal(npc.buildValue, 1);
   await assert.rejects(scenes.updateNpc("1", "2", "3", id, { hpCurrent: 10, hpMax: 10 }), /不.*重設/u);
 });
+test("他人準備不使自己的武器欄失效，同一準備按鈕不能重複寫入", async () => {
+  const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
+  const controller = new SceneInteractions("fake", "bot", trpg), session = (await trpg.getSession("1", "2"))!;
+  const base = (controller as any).base("1", "2", session, "combat");
+  const panel = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, session);
+  const slot = panel.components[1].components[0].custom_id;
+  await scenes.configureCombat("1", "2", "5", "5", 60); await scenes.ready("1", "2", "5", "5", true);
+  const calls: any[] = [], original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => { calls.push(JSON.parse(String(options?.body))); return new Response("{}", { status: 200 }); };
+  const click = { id: "s", token: "t", type: 3, guild_id: "1", channel_id: "2", member: { user: { id: "4" } }, data: { custom_id: slot, values: ["none"] } };
+  try {
+    await controller.handle(click);
+    assert.match(calls.at(-1).content, /個人準備/u);
+    await controller.handle({ ...click, id: "s2" });
+    assert.match(calls.at(-1).data.content, /過期|不是你的/u);
+  } finally { globalThis.fetch = original; }
+});

@@ -8,7 +8,7 @@ import { deferInteractionResponse, discordRequest, editDiscordMessage, replyInte
 
 type Kind = "combat" | "chase";
 type Action = { guild: string; scope: string; channel: string; session: string | undefined; revision: number; scene: Kind;
-  kind: string; owner?: string; target?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; expires: number };
+  kind: string; owner?: string; target?: string; actorFingerprint?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; expires: number };
 
 /** All player actions are re-authorized against live guild/session state, not the visible button. */
 export class SceneInteractions {
@@ -92,7 +92,11 @@ export class SceneInteractions {
         if (!this.actions.has(id)) throw new Error("這個操作已處理，請使用最新面板");
         const session = await this.requireSession(action.guild, action.scope);
         if (session.sessionId !== action.session) throw new Error("團務已結束或變更");
-        if (!["page", "self", "npc-select"].includes(action.kind) && action.kind !== "npc" && (session[action.scene]?.revision ?? 0) !== action.revision) throw new Error("場景已更新，請使用最新面板，尚未擲骰或修改資料");
+        const personalPreparation = ["config-submit", "weapon-submit", "slot", "ready", "modify", "npc-edit-submit"].includes(action.kind) && action.actorFingerprint;
+        if (personalPreparation) {
+          const participant = session.combat?.actors?.find((item) => item.id === action.target);
+          if (!participant || JSON.stringify(participant) !== action.actorFingerprint) throw new Error("你的準備資料已更新，請開啟最新個人面板");
+        } else if (!["page", "self", "npc-select"].includes(action.kind) && action.kind !== "npc" && (session[action.scene]?.revision ?? 0) !== action.revision) throw new Error("場景已更新，請使用最新面板，尚未擲骰或修改資料");
         const target = action.target ?? actor;
         if (["self", "npc-select", "config-submit", "weapon-submit", "slot", "ready", "modify", "chase-config-submit"].includes(action.kind)) this.authorize(session, actor, target);
         const args = [action.guild, action.scope, actor] as const;
@@ -244,6 +248,7 @@ export class SceneInteractions {
     if (action.scene === "chase") return { content: "登記本次追逐角色與速度資料；確認後只擲一次速度檢定，不自動讀角卡。", components: [row(this.button(action, "chase-config", "設定追逐角色"))] };
     const participant = session.combat?.actors?.find((item) => item.id === action.target);
     if (!participant || session.combat?.phase !== "preparing") throw new Error("目前不是你的戰鬥準備階段");
+    action = { ...action, actorFingerprint: JSON.stringify(participant) };
     const lines = [`**【個人準備】**｜DEX ${participant.dex ?? "未填"}｜${participant.ready ? "已锁定，先按修改才能變更" : "尚未鎖定"}`];
     const rows: unknown[] = [];
     if (!participant.ready) {
