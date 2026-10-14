@@ -4,6 +4,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-10-14",
   "workers_dev": true,
+  "queues": {
+    "producers": [{ "binding": "WAKE_QUEUE", "queue": "dice-tower-wake" }],
+    "consumers": [{ "queue": "dice-tower-wake", "max_batch_size": 10, "max_batch_timeout": 1, "max_retries": 2, "max_concurrency": 1 }]
+  },
   "vars": {
     "RENDER_WAKE_URL": "https://dice-tower-bitbitjump-oregon.onrender.com/api/wake"
   }

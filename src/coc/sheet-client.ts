@@ -53,6 +53,12 @@ export class CocSheetClient {
 
   async load(sourceUrl: string): Promise<CocSheetBinding> {
     const spreadsheetId = parseSpreadsheetId(sourceUrl);
+    const directory = await this.fetchGoogleText(new URL(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/htmlview`), true);
+    if (directory.kind === "permission") {
+      throw new CocSheetError("permission", "無法讀取此角卡，請確認 Google 試算表已開啟「知道連結的任何人」檢視權限。");
+    }
+    if (directory.kind !== "ok") throw new CocSheetError("unsupported", "尚未支援此角卡格式，或連結不存在");
+    const sheets = parseSheetDirectory(directory.text);
     const candidates: Array<{ sheet: string; parse: (rows: string[][]) => CocSheetCharacter | undefined }> = [
       { sheet: "人物卡", parse: parseAutoV3 },
       { sheet: "空白角卡", parse: parseIcehand },
@@ -60,7 +66,13 @@ export class CocSheetClient {
     let sawReadableSheet = false;
     let sawPermissionFailure = false;
     for (const candidate of candidates) {
-      const result = await this.fetchSheet(spreadsheetId, candidate.sheet);
+      const gid = sheets.get(candidate.sheet);
+      if (gid === undefined) continue;
+      // gviz 會合併標題、略過空白列，不能用它搭配固定 A1 座標。
+      const url = new URL(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/export`);
+      url.searchParams.set("format", "csv");
+      url.searchParams.set("gid", gid);
+      const result = await this.fetchGoogleText(url);
       if (result.kind === "permission") {
         sawPermissionFailure = true;
         continue;
@@ -84,12 +96,9 @@ export class CocSheetClient {
     throw new CocSheetError("unsupported", "尚未支援此角卡格式");
   }
 
-  private async fetchSheet(spreadsheetId: string, sheet: string): Promise<
+  private async fetchGoogleText(url: URL, allowHtml = false): Promise<
     { kind: "ok"; text: string } | { kind: "permission" | "missing" }
   > {
-    const url = new URL(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq`);
-    url.searchParams.set("tqx", "out:csv");
-    url.searchParams.set("sheet", sheet);
     for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
       let response: Response;
       try {
@@ -102,7 +111,9 @@ export class CocSheetClient {
         if (attempt < this.maxRetries) continue;
         throw new CocSheetError("temporary", "Google 試算表暫時無法讀取，請稍後重試");
       }
-      if (!isAllowedGoogleHost(new URL(response.url || url).hostname)) {
+      const responseHost = new URL(response.url || url).hostname;
+      if (responseHost === "accounts.google.com") return { kind: "permission" };
+      if (!isAllowedGoogleHost(responseHost)) {
         throw new CocSheetError("temporary", "Google 試算表回應了不安全的重新導向");
       }
       if (response.status === 403 || response.status === 401) return { kind: "permission" };
@@ -116,11 +127,29 @@ export class CocSheetClient {
       if (contentLength > 2_000_000) throw new CocSheetError("invalid-data", "角卡資料超過 2 MB 安全上限");
       const text = await response.text();
       if (text.length > 2_000_000) throw new CocSheetError("invalid-data", "角卡資料超過 2 MB 安全上限");
-      if (/accounts\.google\.com|<html|<!doctype/iu.test(text)) return { kind: "permission" };
+      if (!allowHtml && /<html|<!doctype/iu.test(text)) return { kind: "permission" };
       return { kind: "ok", text };
     }
     throw new CocSheetError("temporary", "Google 試算表暫時無法讀取，請稍後重試");
   }
+}
+
+export function parseSheetDirectory(html: string): Map<string, string> {
+  const sheets = new Map<string, string>();
+  // 只讀公開 htmlview 的工作表名稱／ID 對照；不執行來源 script。
+  const entries = /items\.push\(\{\s*name:\s*"((?:\\.|[^"\\])*)",\s*pageUrl:\s*"(?:\\.|[^"\\])*",\s*gid:\s*"(\d+)"/gu;
+  for (const match of html.matchAll(entries)) {
+    try {
+      const escaped = match[1]!.replace(/\\x([0-9a-f]{2})/giu, "\\u00$1");
+      const name = JSON.parse(`"${escaped}"`) as string;
+      if (sheets.has(name)) throw new CocSheetError("unsupported", "角卡工作表名稱不唯一");
+      sheets.set(name, match[2]!);
+    } catch (error) {
+      if (error instanceof CocSheetError) throw error;
+      throw new CocSheetError("unsupported", "無法辨識公開角卡工作表，請稍後重試");
+    }
+  }
+  return sheets;
 }
 
 export function resolveCocSheetValue(character: CocSheetCharacter, query: string): CocSheetValue {
@@ -148,7 +177,8 @@ export function parseSpreadsheetId(sourceUrl: string): string {
 }
 
 function parseAutoV3(rows: string[][]): CocSheetCharacter | undefined {
-  if (!cell(rows, "A1").includes("COC 克蘇魯神話7版") || cell(rows, "O5") !== "人物屬性") return undefined;
+  if (!cell(rows, "A1").includes("COC 克蘇魯神話7版") || cell(rows, "O4") !== "人物屬性"
+    || cell(rows, "S5") !== "最終值" || cell(rows, "L25") !== "合計" || cell(rows, "Y25") !== "合計") return undefined;
   const name = cell(rows, "B5").trim();
   const attributes = [
     attribute("力量", "STR", numberCell(rows, "S6")), attribute("敏捷", "DEX", numberCell(rows, "S7")),
@@ -159,8 +189,13 @@ function parseAutoV3(rows: string[][]): CocSheetCharacter | undefined {
   ];
   const skills: CocSheetValue[] = [];
   for (let row = 27; row <= 76; row += 1) {
-    addSkill(skills, combineSkillName(cell(rows, `B${row}`), cell(rows, `C${row}`)), numberCell(rows, `L${row}`));
-    addSkill(skills, combineSkillName(cell(rows, `P${row}`), cell(rows, `Q${row}`)), numberCell(rows, `Y${row}`));
+    // CSV 不會重複填入合併儲存格；專精群組按已核對的固定範圍讀取。
+    const left = row >= 59 && row <= 71 ? cell(rows, "B59") : cell(rows, `B${row}`);
+    const right = row >= 27 && row <= 32 ? cell(rows, "P27")
+      : row >= 47 && row <= 54 ? cell(rows, "P47")
+      : row >= 56 && row <= 64 ? cell(rows, "P56") : cell(rows, `P${row}`);
+    addSkill(skills, combineSkillName(left, cell(rows, `C${row}`)), numberCell(rows, `L${row}`));
+    addSkill(skills, combineSkillName(right, cell(rows, `Q${row}`)), numberCell(rows, `Y${row}`));
   }
   return finishCharacter("coc7_auto_v3", name, attributes, skills, {
     hp: numberCell(rows, "V11"), mp: numberCell(rows, "V12"), san: numberCell(rows, "V13"), luck: numberCell(rows, "Q14"),
@@ -168,7 +203,8 @@ function parseAutoV3(rows: string[][]): CocSheetCharacter | undefined {
 }
 
 function parseIcehand(rows: string[][]): CocSheetCharacter | undefined {
-  if (!cell(rows, "B4").includes("調查員姓名") || cell(rows, "B17") !== "屬性") return undefined;
+  if (!cell(rows, "B4").includes("調查員姓名") || cell(rows, "B17") !== "屬性"
+    || cell(rows, "K17") !== "最終值" || cell(rows, "R88") !== "一般成功" || cell(rows, "AQ88") !== "一般成功") return undefined;
   const name = cell(rows, "H4").trim();
   const attributes = [
     attribute("力量", "STR", numberCell(rows, "K18")), attribute("體質", "CON", numberCell(rows, "K20")),
@@ -180,7 +216,9 @@ function parseIcehand(rows: string[][]): CocSheetCharacter | undefined {
   const skills: CocSheetValue[] = [];
   for (let row = 89; row <= 139; row += 1) {
     addSkill(skills, combineSkillName(cell(rows, `B${row}`), cell(rows, `D${row}`)), numberCell(rows, `R${row}`));
-    addSkill(skills, combineSkillName(cell(rows, `AA${row}`), cell(rows, `AC${row}`)), numberCell(rows, `AQ${row}`));
+    const art = row >= 130 && row <= 133;
+    const artName = art ? cell(rows, `AC${row}`) || cell(rows, `AA${row}`) : cell(rows, `AC${row}`);
+    addSkill(skills, combineSkillName(art ? cell(rows, "AA130") : cell(rows, `AA${row}`), artName), numberCell(rows, `AQ${row}`));
   }
   return finishCharacter("coc7_icehand", name, attributes, skills, {
     hp: numberCell(rows, "Y5"), mp: numberCell(rows, "Y7"), san: numberCell(rows, "Y9"), luck: numberCell(rows, "Y11"),
@@ -196,7 +234,8 @@ function finishCharacter(
 ): CocSheetCharacter {
   if (!name) throw new CocSheetError("invalid-data", "角卡資料不完整或數值無效：缺少角色名稱");
   const validAttributes = attributes.filter((entry) => Number.isSafeInteger(entry.value));
-  if (validAttributes.length < 8) throw new CocSheetError("invalid-data", "角卡資料不完整或數值無效：缺少人物屬性");
+  const core = validAttributes.filter((entry) => !entry.aliases.includes("Luck"));
+  if (core.length !== 8 || core.every((entry) => entry.value === 0)) throw new CocSheetError("invalid-data", "角卡資料不完整或數值無效：缺少人物屬性，或仍為空白模板");
   return { template, name, values: [...validAttributes, ...skills], summary };
 }
 
@@ -206,7 +245,7 @@ function attribute(name: string, english: string, value: number | undefined): Co
 
 function addSkill(target: CocSheetValue[], rawName: string, value: number | undefined): void {
   const name = cleanSkillName(rawName);
-  if (!name || name.includes("【】") || value === undefined || !Number.isSafeInteger(value) || /^(?:其他|特殊|語言|駕駛|科學|藝術|美術工藝)[：:]?[【\[]?[】\]]?$/u.test(name)) return;
+  if (!name || name.includes("【】") || name === "放棄的技能點" || value === undefined || !Number.isSafeInteger(value) || /^(?:其他|特殊|語言|母語|駕駛|生存|學問|科學|藝術|格鬥|射擊|藝術[／/]手藝|美術工藝)[：:]?[【\[]?[】\]]?$/u.test(name)) return;
   target.push({ name, aliases: skillAliases(name), value, kind: "skill" });
 }
 
@@ -216,7 +255,7 @@ function combineSkillName(primary: string, secondary: string): string {
   if (!b) return a;
   if (a === "藝術手工藝") return `藝術／手藝（${b}）`;
   if (a === "其他語言") return `語言（${b}）`;
-  if (!a || /^(?:☐|［.+］|\[.+\]|社交|移動|醫療|特殊|戰鬥|槍枝|知識學問|職業興趣|調查)$/u.test(a)) return b;
+  if (!a || /^(?:☐|［.+］|\[.+\]|社交|移動|醫療|特殊|戰鬥|槍枝|知識學問|職業興趣|調查|其他)$/u.test(a)) return b;
   if (a.includes(b)) return a;
   if (/[：:]$|【】|\(\)|（）/u.test(a) || /^(?:科學|射擊|格鬥|藝術[／/]手藝|駕駛|生存|學問|語言)/u.test(a)) {
     return `${a.replace(/[：:]$/u, "").replace(/【】|\(\)|（）/gu, "")}（${b}）`;

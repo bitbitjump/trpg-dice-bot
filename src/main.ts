@@ -68,6 +68,7 @@ const webServer = startWebServer({
   applicationId: config.applicationId,
   displayName: config.botDisplayName,
   getGatewayStatus: () => gateway.status(),
+  buildRevision: process.env.RENDER_GIT_COMMIT,
   wakeGateway: () => gateway.start(),
   approvals,
   tables,

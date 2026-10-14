@@ -21,6 +21,7 @@ import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT } from "./help-pages.ts";
 import type { CocSheetBinding, CocSheetClient } from "../coc/sheet-client.ts";
 import { CocSheetError, resolveCocSheetValue } from "../coc/sheet-client.ts";
 import type { CocSheetBindingStore } from "../coc/sheet-binding-store.ts";
+import { CocSheetPanel } from "../coc/sheet-panel.ts";
 import type { BoundedTaskQueue } from "../concurrency/bounded-task-queue.ts";
 import { deferInteractionResponse, editDeferredInteraction } from "./rest.ts";
 
@@ -52,6 +53,7 @@ export class DiscordHandlers {
   private readonly usage?: UsageMonitor;
   private readonly sheetClient?: CocSheetClient;
   private readonly sheetBindings?: CocSheetBindingStore;
+  private readonly sheetPanel?: CocSheetPanel;
   private readonly heavyTasks?: BoundedTaskQueue;
   private readonly sheetMutationQueues = new Map<string, Promise<void>>();
   private readonly seenInteractionIds = new Map<string, number>();
@@ -79,6 +81,7 @@ export class DiscordHandlers {
     this.usage = usage;
     this.sheetClient = sheetClient;
     this.sheetBindings = sheetBindings;
+    if (sheetBindings) this.sheetPanel = new CocSheetPanel(applicationId, sheetBindings);
     this.heavyTasks = heavyTasks;
   }
 
@@ -112,6 +115,7 @@ export class DiscordHandlers {
     if (this.seenInteractionIds.has(interactionKey)) return;
     this.seenInteractionIds.set(interactionKey, now + 15 * 60_000);
     try {
+      if (await this.sheetPanel?.handle(interaction)) return;
       if (this.approvals && await this.approvals.handleComponent(interaction)) return;
       if (await this.features.handle(interaction)) return;
       if (interaction.type !== 2 || !interaction.data?.name) return;
@@ -345,11 +349,8 @@ export class DiscordHandlers {
         return;
       }
       case "sheet": {
-        await this.runDeferred(interaction, true, false, async () => {
-          const binding = await this.requireSheetStore().get(context.userId);
-          if (!binding) throw new Error("尚未綁定角卡；請先使用 /cc login");
-          return this.formatSheetSummary(binding, "目前綁定角卡");
-        });
+        if (!this.sheetPanel) throw new Error("角卡查詢服務尚未啟用");
+        await this.sheetPanel.open(interaction, context.userId);
         return;
       }
       case "sheet-sync": {
@@ -683,7 +684,7 @@ export class DiscordHandlers {
     return [
       `**${heading}**`,
       `角色：${escapeMarkdown(binding.character.name)}`,
-      `格式：${binding.character.template === "coc7_auto_v3" ? "COC7 自動角色卡 V3" : "冰川角色卡"}`,
+      `格式：${binding.character.template === "coc7_auto_v3" ? "COC7 自動角色卡 V3" : "冰涼小手版 CoC7 角卡"}`,
       `可查詢欄位：${binding.character.values.length}`,
       ...(resourceText ? [`摘要：${resourceText}`] : []),
       `最後同步：${binding.syncedAt}`,

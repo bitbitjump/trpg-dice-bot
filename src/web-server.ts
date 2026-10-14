@@ -13,6 +13,7 @@ export type WebServerOptions = {
   applicationId: string;
   displayName: string;
   getGatewayStatus: () => GatewayStatus;
+  buildRevision?: string;
   wakeGateway?: () => void;
   approvals?: ApprovalManager;
   tables?: TableStore;
@@ -52,6 +53,7 @@ async function handleRequest(
           gateway_ready: gateway.gatewayReady,
           user: gateway.user ?? null,
           uptime_seconds: Math.floor((Date.now() - startedAt) / 1_000),
+          revision: options.buildRevision && /^[a-f0-9]{7,40}$/iu.test(options.buildRevision) ? options.buildRevision : null,
         }));
         return;
       }

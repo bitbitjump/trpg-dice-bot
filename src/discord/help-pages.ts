@@ -38,6 +38,7 @@ export const COC_HELP_ROBOT = [
   "- `/cc growth`：開啟本場檢定／批次技能成長面板；也可提供技能值與名稱進行單項成長，或用 `mode:marked` 處理既有標記。",
   "- `/cc trait`、`/cc trait-roll`、`/cc trait-list`、`/cc trait-search`：煤氣燈特徵工具。",
   "- `/cc login`、`/cc sheet`、`/cc sheet-sync`、`/cc logout`：綁定、查看、同步或清除 Google 試算表角卡。",
+  "- `/cc sheet`：以自己的私密角卡選單分頁查詢屬性、技能與成功門檻；選擇欄位不擲骰。",
   "- `/cc opposed`：一般對抗檢定。",
   "- `/cc buff`、`/cc hbuff`：建立公開／KP 秘密持續效果。",
   "- `/cc time`：推進遊戲內相對時間。",

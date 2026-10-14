@@ -101,7 +101,7 @@ export const COMMANDS = [
       { type: SUBCOMMAND, name: "login", description: "綁定自己的公開 Google 試算表角卡", options: [
         { type: STRING, name: "url", description: "公開可檢視的 Google 試算表網址", required: true, max_length: 500 },
       ] },
-      { type: SUBCOMMAND, name: "sheet", description: "私密查看自己的角卡綁定摘要" },
+      { type: SUBCOMMAND, name: "sheet", description: "開啟自己的角卡選單，查詢屬性與技能數值" },
       { type: SUBCOMMAND, name: "sheet-sync", description: "重新同步已綁定的 Google 試算表角卡" },
       { type: SUBCOMMAND, name: "logout", description: "清除自己的角卡綁定與快取" },
       {

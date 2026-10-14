@@ -265,6 +265,8 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 
 不得回傳任何秘密、User ID、Guild ID 或骰表資料。
 
+部署驗證可另回傳 `revision`，內容僅限 Render 的 `RENDER_GIT_COMMIT` Git commit hash；非合法 hash 或本機未設定時回 `null`。它用於確認實際運行的是哪一版程式，不包含登入／授權資料。
+
 ### 7.3 Gateway
 
 - 實作 heartbeat、ACK、session resume 與 reconnect。
@@ -272,6 +274,16 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - 重連採指數退避及 jitter。
 - 致命錯誤不得無限重連。
 - `GUILD_CREATE` 在冷啟動也可能針對既有 guild 觸發，不得重複申請或私訊。
+
+### 7.4 Discord `/wake` 入口（獨立喚醒 Application）
+
+- 程式位置：`wake-worker/`。主骰塔仍透過 Gateway 接收指令；喚醒器使用另一個 Discord Application，把 Interactions Endpoint 指向 Cloudflare Worker。
+- Worker 驗證 Discord Ed25519 簽章，接收 `/wake` 後私密回覆「已收到喚醒請求」，並將一次性請求放入 Cloudflare Queue。
+- Queue consumer 對主服務 `/api/wake` 發出 POST。這同時觸發 Render 冷啟動，並讓 Bot 啟動 Gateway。首次啟動可能超過一分鐘；使用者待 Bot 上線後重送原本要執行的指令。
+- 不使用排程保活；一批請求只敲門一次，單次 HTTP 最多等待 90 秒、失敗最多重試 2 次，每次間隔 60 秒；超過 5 分鐘的喚醒請求丟棄。
+- Worker 不保存角色卡、骰值、聊天、Discord Bot Token 或玩家名單；Queue 只保存請求時間，消費後移除。
+- 使用 Cloudflare Workers Free 與 Queues Free，額度與該 Cloudflare 帳號其他服務共用，不加入付費方案。部署步驟及註冊指令見 `wake-worker/README.md`。
+- `/wake` 接受請求不代表 Gateway 已經 Ready；不得把排隊成功宣稱成 Bot 已上線。正式驗收須包含真實 `/wake`、Render 休眠後冷啟動及原有指令可用。
 
 
 ## 7A. 多人同時操作與效能保護
