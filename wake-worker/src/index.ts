@@ -16,7 +16,7 @@ type Interaction = { id?: string; application_id?: string; type?: number; token?
 export default {
   async fetch(request: Request, env: WakeWorkerEnv, context: WakeWorkerContext): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/healthz") {
-      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.0.1" });
+      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.0.2" });
     }
     if (request.method !== "POST") return new Response("Discord interaction endpoint", { status: 405, headers: { Allow: "POST" } });
     const receivedAt = Date.now();
@@ -35,17 +35,10 @@ export default {
 
     if (interaction.type === 2 && interaction.data?.name === "wake") {
       // Never enqueue tokens, IDs, guild data or command content. No permanent Bot credential at the edge.
-      const pending = enqueueWake(env);
-      context.waitUntil(pending.catch(() => console.error("Wake enqueue failed")));
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await Promise.race([pending, new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error("Queue timeout")), 1_200);
-        })]);
-        return discordMessage("🌤️ 已送出骰塔喚醒請求，通常需要約一分鐘，偶爾更久。這不代表已上線；請稍候再用其他指令。\n網址喚醒也保留：https://dice-tower-bitbitjump.onrender.com/");
-      } catch {
-        return discordMessage("暫時無法確認喚醒請求，請使用網址喚醒：https://dice-tower-bitbitjump.onrender.com/");
-      } finally { clearTimeout(timer); }
+      // Discord's ACK must not wait for Queue I/O (even a bounded race spends its deadline).
+      // waitUntil keeps the timestamp-only enqueue alive after this immediate HTTP reply.
+      context.waitUntil(Promise.resolve().then(() => enqueueWake(env)).catch(() => console.error("Wake enqueue failed")));
+      return discordMessage("🌤️ 已收到 /wake，正在背景嘗試送出骰塔喚醒請求。通常需要約一分鐘，偶爾更久；這則回覆不代表已送達或已上線。\n稍候可試其他指令；若仍無法使用，網址喚醒也保留：https://dice-tower-bitbitjump.onrender.com/");
     }
 
     // Do not defer every interaction here: buttons that open modals require their original type-9 ACK.

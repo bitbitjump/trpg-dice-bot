@@ -4,7 +4,7 @@
 
 ## 行為
 
-- `/wake`：驗證 Discord Ed25519 簽章、Application ID 與新鮮度，Queue 接受後立即私密回覆。Queue 只有 `requestedAt`，consumer POST 原 Render `/api/wake`。等待約一分鐘、可能更久後再使用其他指令，不假稱已上線。
+- `/wake`：驗證 Discord Ed25519 簽章、Application ID 與新鮮度後立即私密回覆；不得等待 Queue I/O 或 Render。以 `waitUntil` 在背景排入只有 `requestedAt` 的 Queue，consumer POST 原 Render `/api/wake`。回覆明確區分「收到指令」與「成功送達／已上線」，並保留網址作為備援。等待約一分鐘、可能更久後再使用其他指令。
 - 其他 Slash Commands、按鈕、選單、modal submit：帶原簽章及短送達期限轉送 `/api/interactions`。Render 重新驗證並立即回空 202，沿用既有 REST callback，所以私密回覆、defer 與 type-9 modal 不變。
 - Render 冷啟動造成送達逾期：不執行、不排隊重播原操作，只排喚醒；網路錯誤回覆提醒先確認是否有結果，禁止自動重試修改。
 - 所有 Worker 對外 fetch 明確使用 `redirect: "manual"`，並只接受預期的 202；不得自動跟隨 3xx 把互動內容傳到另一個站台。Cloudflare Workers 不支援 Node fetch 可接受的 `redirect: "error"`；測試須包含此執行環境差異，不能只測 Node mock。

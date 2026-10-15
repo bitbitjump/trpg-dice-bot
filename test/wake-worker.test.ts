@@ -157,11 +157,42 @@ test("冷啟動不重送原操作；Queue 只有時間戳，偽造、過期或�
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("Queue 無法接受時不謊稱已送出", async () => {
+test("Queue 無法接受時仍即時 ACK，不謊稱已送出，也不洩漏失敗內容", async () => {
   const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const env = { DISCORD_APPLICATION_ID: "123", DISCORD_PUBLIC_KEY: hex(await crypto.subtle.exportKey("raw", keys.publicKey)), RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => { throw new Error("quota"); } } };
-  const response = await wakeWorker.fetch(await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "private", data: { name: "wake" } }), keys.privateKey), env, context());
-  assert.match((await response.json() as any).data.content, /暫時無法確認/u);
+  const pending: Promise<unknown>[] = [];
+  const response = await wakeWorker.fetch(await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "private", data: { name: "wake" } }), keys.privateKey), env, { waitUntil: (promise) => pending.push(promise) });
+  const payload = await response.json() as any;
+  assert.match(payload.data.content, /不代表已送達或已上線/u);
+  assert.doesNotMatch(payload.data.content, /quota|private/u);
+  await Promise.all(pending);
+});
+
+test("/wake ACK 完全不等待慢速 Queue；背景僅保留時間戳而非互動權杖", async () => {
+  const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => { release = resolve; });
+  const queued: unknown[] = [];
+  const pending: Promise<unknown>[] = [];
+  const env: WakeWorkerEnv = { DISCORD_APPLICATION_ID: "123", DISCORD_PUBLIC_KEY: hex(await crypto.subtle.exportKey("raw", keys.publicKey)), RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async (message) => { await blocked; queued.push(message); } } };
+  const request = await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "never-store", data: { name: "wake" } }), keys.privateKey);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const response = await Promise.race([
+      wakeWorker.fetch(request, env, { waitUntil: (promise) => pending.push(promise) }),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("ACK waited for Queue")), 200); }),
+    ]);
+    assert.equal(response.status, 200);
+    const payload = await response.json() as any;
+    assert.equal(payload.type, 4);
+    assert.equal(payload.data.flags, 64);
+    assert.deepEqual(queued, []);
+    assert.equal(pending.length, 1);
+    release();
+    await Promise.all(pending);
+    assert.equal(queued.length, 1);
+    assert.deepEqual(Object.keys(queued[0] as object), ["requestedAt"]);
+  } finally { clearTimeout(timer); release(); }
 });
 
 test("Workers runtime redirect contract: wake/interaction never follow 3xx to another host", async () => {
