@@ -37,6 +37,7 @@ test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", asyn
   const originalFetch = globalThis.fetch;
   let wakeRequest: Request | undefined;
   globalThis.fetch = async (input, init) => {
+    assert.equal(init?.redirect, "manual", "Cloudflare Workers rejects redirect:error before any request is sent");
     wakeRequest = new Request(input, init);
     return new Response('{"ok":true}', { status: 202 });
   };
@@ -122,7 +123,7 @@ test("同一隻的所有一般指令、按鈕和 modal 原樣轉送，回空 202
         assert.equal(init?.body, body);
         assert.equal(new Headers(init?.headers).get("X-Signature-Ed25519")?.length, 128);
         assert.ok(Number(new Headers(init?.headers).get("X-Dice-Deliver-By")) > Date.now());
-        assert.equal(init?.redirect, "error");
+        assert.equal(init?.redirect, "manual");
         return new Response(null, { status: 202 });
       };
       const response = await wakeWorker.fetch(await signedRequest(body, keys.privateKey), env, context());
@@ -161,4 +162,30 @@ test("Queue 無法接受時不謊稱已送出", async () => {
   const env = { DISCORD_APPLICATION_ID: "123", DISCORD_PUBLIC_KEY: hex(await crypto.subtle.exportKey("raw", keys.publicKey)), RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => { throw new Error("quota"); } } };
   const response = await wakeWorker.fetch(await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "private", data: { name: "wake" } }), keys.privateKey), env, context());
   assert.match((await response.json() as any).data.content, /暫時無法確認/u);
+});
+
+test("Workers runtime redirect contract: wake/interaction never follow 3xx to another host", async () => {
+  const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const queued: unknown[] = [];
+  const env: WakeWorkerEnv = { DISCORD_APPLICATION_ID: "123", DISCORD_PUBLIC_KEY: hex(await crypto.subtle.exportKey("raw", keys.publicKey)), RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async (message) => { queued.push(message); } } };
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  let retries = 0;
+  globalThis.fetch = async (_input, init) => {
+    calls++;
+    // The actual Workers runtime rejects 'error'; Node fetch alone does not expose this regression.
+    if (init?.redirect === "error") throw new TypeError("Invalid redirect value");
+    assert.equal(init?.redirect, "manual");
+    return new Response(null, { status: 302, headers: { Location: "https://untrusted.example/" } });
+  };
+  try {
+    await wakeWorker.queue({ messages: [{ body: { requestedAt: Date.now() }, ack: () => assert.fail("redirect must not count as accepted"), retry: () => { retries++; } }] }, env);
+    assert.equal(calls, 1);
+    assert.equal(retries, 1);
+    const response = await wakeWorker.fetch(await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "private", data: { name: "r" } }), keys.privateKey), env, context());
+    assert.equal(response.status, 200);
+    assert.match((await response.json() as any).data.content, /未能確認送達/u);
+    assert.equal(calls, 2, "must not follow the redirect or repeat the interaction");
+    assert.equal(queued.length, 1);
+  } finally { globalThis.fetch = originalFetch; }
 });

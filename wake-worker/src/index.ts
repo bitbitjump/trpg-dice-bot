@@ -16,7 +16,7 @@ type Interaction = { id?: string; application_id?: string; type?: number; token?
 export default {
   async fetch(request: Request, env: WakeWorkerEnv, context: WakeWorkerContext): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/healthz") {
-      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.0.0" });
+      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.0.1" });
     }
     if (request.method !== "POST") return new Response("Discord interaction endpoint", { status: 405, headers: { Allow: "POST" } });
     const receivedAt = Date.now();
@@ -53,7 +53,8 @@ export default {
     const deliverBy = Math.min(receivedAt + 1_500, interactionCreatedAt(interaction.id) + 2_200);
     try {
       const response = await fetch(httpsUrl(env.RENDER_INTERACTIONS_URL), {
-        method: "POST", redirect: "error", body,
+        // Workers only supports follow/manual. Manual also prevents signed payloads following redirects.
+        method: "POST", redirect: "manual", body,
         headers: {
           "Content-Type": "application/json", "X-Signature-Ed25519": signature!, "X-Signature-Timestamp": timestamp!,
           "X-Dice-Deliver-By": String(deliverBy),
@@ -79,7 +80,7 @@ export default {
     try {
       const response = await fetch(httpsUrl(env.RENDER_WAKE_URL), {
         method: "POST", headers: { "User-Agent": "dice-tower-wake-worker/2.0" },
-        redirect: "error", signal: AbortSignal.timeout(90_000),
+        redirect: "manual", signal: AbortSignal.timeout(90_000),
       });
       const result = await response.json() as { ok?: boolean };
       if (response.status !== 202 || result.ok !== true) throw new Error("Wake not accepted");
