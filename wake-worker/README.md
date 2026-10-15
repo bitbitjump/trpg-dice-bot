@@ -1,45 +1,27 @@
-# 骰塔 `/wake` 喚醒器
+# 同一隻骰塔的 `/wake`
 
-這是獨立於主 Bot 的 Cloudflare Worker，只處理 `/wake`：
+不建立第二個 Discord Application／Bot。原骰塔的所有 interactions 改由此 Cloudflare Worker 接收；Gateway 繼續處理伺服器事件及限時聊天匯入。網站喚醒仍保留。
 
-1. Discord 把 `/wake` 送到 Worker。
-2. Worker 驗證 Discord 的 Ed25519 簽章並立即私密回覆。
-3. Worker 將一次性喚醒請求交給免費 Queue，由 consumer 對 Render 的 `/api/wake` 發出請求，觸發免費服務冷啟動。採用 Queue 是因為 HTTP 回覆後 `waitUntil` 只有 30 秒，可能短於 Render 冷啟動；不是排程保活。
-4. 約 30～60 秒後，使用者重新輸入原本想用的骰塔指令。
+## 行為
 
-主骰塔仍透過 Gateway 接收全部既有指令；因此喚醒器必須使用另一個 Discord Application，避免 Discord 將主骰塔的所有 Interaction 改送到 Worker。
+- `/wake`：驗證 Discord Ed25519 簽章、Application ID 與新鮮度，Queue 接受後立即私密回覆。Queue 只有 `requestedAt`，consumer POST 原 Render `/api/wake`。等待約一分鐘、可能更久後再使用其他指令，不假稱已上線。
+- 其他 Slash Commands、按鈕、選單、modal submit：帶原簽章及短送達期限轉送 `/api/interactions`。Render 重新驗證並立即回空 202，沿用既有 REST callback，所以私密回覆、defer 與 type-9 modal 不變。
+- Render 冷啟動造成送達逾期：不執行、不排隊重播原操作，只排喚醒；網路錯誤回覆提醒先確認是否有結果，禁止自動重試修改。
+- 無 cron、無定時輪詢、無保活。Queue 一批敲門一次；HTTP 90 秒、失敗最多重試 2 次、間隔 60 秒，超過 5 分鐘丟棄。
+- 不放 Bot Token／OAuth Client Secret 到 Worker；不記錄 payload、角卡、玩家或短效 interaction token。關閉 Worker logs，普通互動不入 Queue。
 
-## 部署
+## 部署順序
 
-1. 在 Discord Developer Portal 建立名為「骰塔喚醒器」的新 Application，於 **Bot** 頁建立 Bot。
-2. 從 **General Information** 複製 Public Key。
-3. 安裝依賴並登入 Cloudflare：
+1. 先部署主程式（包含 `/wake` 指令及簽章驗證入口），啟動 Gateway 後自動同步完整指令。
+2. 使用 Workers Free、Queues Free；建立 `dice-tower-wake` Queue。
+3. Worker vars 依 `wrangler.jsonc`：同一隻的 `DISCORD_APPLICATION_ID`、`DISCORD_PUBLIC_KEY`，及固定 `RENDER_WAKE_URL`、`RENDER_INTERACTIONS_URL`。自行架設其他 Application 時必須改成自己的值，Render 也需設定 `DISCORD_PUBLIC_KEY`。
+4. Producer binding `WAKE_QUEUE` 連上述 Queue；consumer 指向同 Worker，batch 10／wait 1 秒／max retries 2／concurrency 1。停用 observability logs，不設定 cron。
+5. 可用 Wrangler 部署；或執行 `node build-dashboard.mjs`，將 `dist/worker.js` 模組上傳 Cloudflare Dashboard，並手動設定上述 vars、binding 及 consumer。
+6. 驗證 `/healthz` 及拒絕無效簽章後，才把**原骰塔** Developer Portal → General Information → Interactions Endpoint URL 設成 Worker URL。Discord 會驗證 PONG 及錯誤簽章 401。
+7. 用真實 Discord `/wake`、一般指令、按鈕及彈出表單測試。不要把本機 mock 測試宣稱為真實冷啟動驗收。
 
-   ```powershell
-   npm install
-   npx wrangler login
-   ```
+**回復方式：**清空原 Application 的 Interactions Endpoint URL 並保存，恢復原 Gateway 接收。不要刪 Application、換 Token 或重邀請機器人。
 
-4. 保存 Public Key 並部署：
+只使用免費方案、不新增付款方式、不升級。Workers／Queues 額度與帳號內其他服務共用；超額可能不可用，不能保證無限免費。刪除了舊版要求第二隻 Bot 的註冊腳本，以免誤用。
 
-   ```powershell
-   npx wrangler secret put DISCORD_PUBLIC_KEY
-   npx wrangler queues create dice-tower-wake
-   npm run deploy
-   ```
-
-5. 把部署完成的 `https://dice-tower-wake.<帳號>.workers.dev/` 填入 Discord Application 的 **Interactions Endpoint URL**。
-6. 在本機暫時設定喚醒器 Application ID 與 Bot Token，註冊 `/wake`：
-
-   ```powershell
-   $env:WAKE_DISCORD_APPLICATION_ID="喚醒器的 Application ID"
-   $env:WAKE_DISCORD_BOT_TOKEN="喚醒器的 Bot Token"
-   node register-command.mjs
-   Remove-Item Env:WAKE_DISCORD_BOT_TOKEN
-   ```
-
-7. 以 Guild Install 邀請喚醒器到需要的伺服器；它不需要讀訊息、傳訊息或管理伺服器等權限，只需要 `applications.commands`。
-
-`DISCORD_PUBLIC_KEY` 不是 Bot Token，但仍透過 Worker secret 管理。Bot Token 只用於本機一次性註冊指令，不應寫入檔案、GitHub 或 Worker。
-
-只使用 Workers Free 與 Queues Free；目前 Queue 每帳號每天含 10,000 次讀／寫／刪操作，Worker 每帳號每天含 100,000 次請求，額度與同帳號其他服務共用。不要升級付費方案。consumer 單次最長等待 90 秒、最多重試 2 次；超過 5 分鐘的喚醒請求不再執行，避免延遲佇列在很久以後意外叫醒 Bot。只要 `/api/wake` 確認接受請求就停止，沒有定時喚醒或輪詢保活。
+官方： [Discord HTTP + REST callback](https://docs.discord.com/developers/interactions/receiving-and-responding)、[Workers Free](https://developers.cloudflare.com/workers/platform/pricing/)、[Queues Free](https://developers.cloudflare.com/queues/platform/pricing/)。

@@ -22,7 +22,7 @@
 - guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫
 - Discord Gateway 斷線重連、session resume 及 rate-limit 基本處理
 - Render 免費主機喚醒頁與 `/healthz` 上線狀態
-- 選配的 Cloudflare Worker `/wake` 指令喚醒器（見 `wake-worker/`）
+- 原本同一隻骰塔的 Cloudflare Worker `/wake` 指令入口；網站喚醒並行保留（見 `wake-worker/`）
 - `/cc sheet` 私密角卡選單：分頁查詢自己的屬性、技能與成功門檻；與 `/cc create` 骰組完全獨立
 - `/cc heal firstaid|medicine|recovery`：治療、瀕死穩定與經遊戲時間確認的自然恢復／重傷週檢
 - `/cc time day|hour|minute`：遊戲時間、MP 恢復、SAN 日基準與瘋狂持續時間；不依現實時間背景觸發
@@ -104,11 +104,11 @@ test/                      Node 內建測試
 
 網站首頁提供 Bot 狀態、邀請申請、公開指令說明與「使用 Discord 登入並管理伺服器骰表」。安裝 Bot 仍限具管理權限者申請，但管理頁允許該伺服器的所有成員使用。成員可直接新增、查看、編輯／改名、下載及刪除骰表；新增與修改沿用 `/table import` 的完整格式驗證，並以單次 guild 資料更新寫入。管理 session 保存於一小時有效的 HttpOnly 簽章 Cookie；若手機 WebView 不接受 Cookie，則改用只保存在 Render 記憶體的一小時短效隨機代碼，不把 Discord 身分資料放進網址。每次操作都會檢查 OAuth 確認的 guild 成員身分及 Bot 核准狀態。網頁不建立持久化資料庫，所有骰表仍直接讀寫各 guild 自己的 `dice-bot-data` 頻道。
 
-Discord Gateway 採延遲啟動：單純進入管理頁或指令頁只會喚醒 Web Service，Bot 仍保持離線，並以 Discord REST 讀寫骰表；只有開啟首頁，或在網站導覽按下固定連往首頁的「喚醒機器人」時，首頁才呼叫 `/api/wake` 讓 Bot 連上 Gateway。
+Discord Gateway 採延遲啟動：單純進入管理頁或指令頁只會喚醒 Web Service，Bot 仍保持離線，並以 Discord REST 讀寫骰表。開啟首頁、按「喚醒機器人」或原骰塔的 `/wake` 都可呼叫 `/api/wake` 讓 Bot 連上 Gateway；HTTP 接收到有效一般指令也會啟動 Gateway。Cloudflare 只在真人呼叫時轉送，不排程保活、不新增第二隻機器人。
 
 若設定 Render API Key，機器人每 5 分鐘及執行指令前檢查自身服務的當月執行時間。約 600 小時（80%）時私訊擁有者，約 712.5 小時（95%）時通知最後使用頻道並呼叫 Render Suspend API。`.github/workflows/resume-render.yml` 會於每月 1 日嘗試重新啟動服務；需在 GitHub Actions Secrets 設定同名 `RENDER_API_KEY` 與 `RENDER_SERVICE_ID`。
 
-這個設定不使用付費保活。Render 免費 Web Service 閒置後會休眠；下次開啟任一網站頁面會先喚醒 Web Service，而只有首頁會再喚醒 Discord Bot。免費方案的時數、流量與冷啟動限制仍以 [Render 官方說明](https://render.com/docs/free) 為準。
+這個設定不使用付費保活。Render 免費 Web Service 閒置後會休眠；下次開啟任一網站頁面會先喚醒 Web Service，首頁或 Discord `/wake` 可再喚醒 Discord Bot。免費方案的時數、流量與冷啟動限制仍以 [Render 官方說明](https://render.com/docs/free) 為準。
 
 ## 執行
 

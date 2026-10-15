@@ -7,6 +7,7 @@ try {
 export type BotConfig = {
   token: string;
   applicationId: string;
+  discordPublicKey: string;
   clientSecret: string;
   ownerUserId: string;
   publicUrl: string;
@@ -43,6 +44,9 @@ export function loadConfig(): BotConfig {
   return {
     token,
     applicationId,
+    // Verification keys are PUBLIC, not Bot Tokens. Other self-hosted apps must set their own key.
+    discordPublicKey: process.env.DISCORD_PUBLIC_KEY?.trim()
+      || (applicationId === "1556983102121844776" ? "9982d9b7795ec2d7f8ebd5ac34fa49701b913d33d0b295ada59e5471b21d5c78" : ""),
     clientSecret,
     ownerUserId,
     publicUrl: normalizedPublicUrl,

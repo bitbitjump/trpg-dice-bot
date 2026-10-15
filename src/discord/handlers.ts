@@ -131,6 +131,10 @@ export class DiscordHandlers {
   }
 
   private async handleInteraction(interaction: Interaction): Promise<void> {
+    if (interaction.type === 2 && interaction.data?.name === "wake") {
+      await this.reply(interaction, "骰塔已收到喚醒請求；請稍候確認上線後，再使用其他指令。", true);
+      return;
+    }
     const now = Date.now();
     for (const [id, expiresAt] of this.seenInteractionIds) if (expiresAt <= now) this.seenInteractionIds.delete(id);
     const route = interaction.data?.custom_id

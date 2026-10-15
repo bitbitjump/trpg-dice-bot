@@ -5,3 +5,4 @@ data/*
 !data/coc_insanity_tables.json
 *.log
 node_modules/
+dist/

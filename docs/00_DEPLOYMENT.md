@@ -275,15 +275,18 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - 致命錯誤不得無限重連。
 - `GUILD_CREATE` 在冷啟動也可能針對既有 guild 觸發，不得重複申請或私訊。
 
-### 7.4 Discord `/wake` 入口（獨立喚醒 Application）
+### 7.4 Discord `/wake` 入口（原本同一隻骰塔）
 
-- 程式位置：`wake-worker/`。主骰塔仍透過 Gateway 接收指令；喚醒器使用另一個 Discord Application，把 Interactions Endpoint 指向 Cloudflare Worker。
+- 程式位置：`wake-worker/`。使用原本同一個 Discord Application，不建立第二隻 Bot、不要求伺服器重新邀請。把原骰塔的 Interactions Endpoint 指向 Cloudflare Worker；因 Discord 接收方式互斥，所有指令、按鈕、選單及 modal submit 改由此 HTTP 入口轉送。Gateway 保留給伺服器事件與限時訊息匯入。
 - Worker 驗證 Discord Ed25519 簽章，接收 `/wake` 後私密回覆「已收到喚醒請求」，並將一次性請求放入 Cloudflare Queue。
 - Queue consumer 對主服務 `/api/wake` 發出 POST。這同時觸發 Render 冷啟動，並讓 Bot 啟動 Gateway。首次啟動可能超過一分鐘；使用者待 Bot 上線後重送原本要執行的指令。
 - 不使用排程保活；一批請求只敲門一次，單次 HTTP 最多等待 90 秒、失敗最多重試 2 次，每次間隔 60 秒；超過 5 分鐘的喚醒請求丟棄。
-- Worker 不保存角色卡、骰值、聊天、Discord Bot Token 或玩家名單；Queue 只保存請求時間，消費後移除。
+- Worker 只暫時處理 Discord 簽章覆蓋的互動 payload，不記錄或持久化角色卡、骰值、聊天、短效 interaction token 或玩家名單；不部署永久 Discord Bot Token／OAuth Client Secret。關閉 Worker invocation logs。Queue 只保存請求時間，消費後移除。
+- 一般互動原樣轉送 `/api/interactions`，Render 再次驗證 Ed25519、Application ID、snowflake 時間及短送達期限，立即回空 202，再沿用現有 REST callback（含 modal／私密旗標／defer）。不得在 Worker 一律 defer 而破壞彈出表單。
+- 冷啟動或過期時不得排隊／重播一般指令；只排喚醒。網路中斷可能無法確認送達，回覆必須提醒先確認結果，不可假稱原操作未執行並鼓勵重複修改。
+- Render 的 `DISCORD_PUBLIC_KEY` 使用原 Application 的 Public Key（非秘密）；本專案原骰塔 ID 附有公開驗證鍵 fallback，其他自行部署者必須改填自己的 key。兩端均拒絕偽造、過期及其他 Application 的請求，Render 以互動 ID 去重。
 - 使用 Cloudflare Workers Free 與 Queues Free，額度與該 Cloudflare 帳號其他服務共用，不加入付費方案。部署步驟及註冊指令見 `wake-worker/README.md`。
-- `/wake` 接受請求不代表 Gateway 已經 Ready；不得把排隊成功宣稱成 Bot 已上線。正式驗收須包含真實 `/wake`、Render 休眠後冷啟動及原有指令可用。
+- `/wake` 接受請求不代表 Gateway 已經 Ready；不得把排隊成功宣稱成 Bot 已上線。網址喚醒仍保留。正式驗收須包含真實 `/wake`、Render 休眠後冷啟動、原有指令、按鈕與 modal 可用。失敗回復：清空原 Application 的 Interactions Endpoint，恢復原 Gateway 接收；不更換 Token、不刪除 Application。
 
 
 ## 7A. 多人同時操作與效能保護

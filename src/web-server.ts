@@ -17,6 +17,7 @@ export type WebServerOptions = {
   wakeGateway?: () => void;
   approvals?: ApprovalManager;
   tables?: TableStore;
+  handleHttpInteraction?: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
 };
 
 export function startWebServer(options: WebServerOptions) {
@@ -45,6 +46,10 @@ async function handleRequest(
     try {
       applySecurityHeaders(response);
       const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+      if (request.method === "POST" && url.pathname === "/api/interactions" && options.handleHttpInteraction) {
+        await options.handleHttpInteraction(request, response);
+        return;
+      }
       if (request.method === "GET" && url.pathname === "/healthz") {
         const gateway = options.getGatewayStatus();
         response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -477,6 +482,7 @@ function tableSource(table: StoredDiceTable): string {
 function renderCommandsPage(displayName: string): string {
   const groups = [
     ["基本功能", [
+      ["/wake", "原本同一隻骰塔的喚醒指令；稍候再用其他指令，網址喚醒也保留"],
       ["/help", "查看骰塔功能與目前收錄的 TRPG 系統"],
       ["/help robot", "查看機器人的全域指令"],
       ["/r", "公開擲骰；支援多次擲骰、精簡／完整顯示與註解"],

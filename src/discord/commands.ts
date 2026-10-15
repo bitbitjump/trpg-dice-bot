@@ -13,6 +13,7 @@ const baselineOptions = [
 ];
 
 export const COMMANDS = [
+  { name: "wake", description: "叫醒骰塔；稍候上線後再使用其他指令" },
   { name: "r", description: "公開擲骰", options: rollOptions() },
   { name: "sr", description: "暗骰；結果只有你看得到", options: rollOptions() },
   {

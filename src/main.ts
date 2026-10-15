@@ -16,6 +16,7 @@ import { BoundedTaskQueue } from "./concurrency/bounded-task-queue.ts";
 import { COMMANDS } from "./discord/commands.ts";
 import { ensureCommandsRegistered } from "./discord/rest.ts";
 import { isDiscordUserActivity, RenderActivityTouch } from "./render-activity.ts";
+import { createHttpInteractionHandler } from "./discord/http-interactions.ts";
 
 const config = loadConfig();
 const tables = new DiscordChannelTableStore(config.token, config.applicationId);
@@ -72,6 +73,14 @@ const webServer = startWebServer({
   wakeGateway: () => gateway.start(),
   approvals,
   tables,
+  handleHttpInteraction: config.discordPublicKey ? createHttpInteractionHandler({
+    publicKey: config.discordPublicKey,
+    applicationId: config.applicationId,
+    dispatch: async (interaction) => {
+      gateway.start();
+      await handlers.dispatch("INTERACTION_CREATE", interaction);
+    },
+  }) : undefined,
 });
 
 void initializeBackgroundServices().catch((error) => {

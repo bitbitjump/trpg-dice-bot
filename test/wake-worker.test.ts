@@ -5,15 +5,15 @@ import wakeWorker, { type WakeWorkerContext, type WakeWorkerEnv } from "../wake-
 test("wake worker 驗證 Discord 簽章並回覆 PONG", async () => {
   const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const publicKey = await crypto.subtle.exportKey("raw", keys.publicKey);
-  const env = { DISCORD_PUBLIC_KEY: hex(publicKey), RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => undefined } };
-  const response = await wakeWorker.fetch(await signedRequest('{"type":1}', keys.privateKey), env, context());
+  const env = { DISCORD_APPLICATION_ID: "123", RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", DISCORD_PUBLIC_KEY: hex(publicKey), RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => undefined } };
+  const response = await wakeWorker.fetch(await signedRequest('{"type":1,"application_id":"123"}', keys.privateKey), env, context());
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { type: 1 });
 });
 
 test("wake worker 拒絕偽造請求", async () => {
-  const env = { DISCORD_PUBLIC_KEY: "00".repeat(32), RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => undefined } };
+  const env = { DISCORD_APPLICATION_ID: "123", RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", DISCORD_PUBLIC_KEY: "00".repeat(32), RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => undefined } };
   const request = new Request("https://wake.example/", {
     method: "POST",
     headers: { "X-Signature-Ed25519": "00".repeat(64), "X-Signature-Timestamp": "123" },
@@ -28,6 +28,7 @@ test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", asyn
   const publicKey = await crypto.subtle.exportKey("raw", keys.publicKey);
   const queued: Array<{ requestedAt: number }> = [];
   const env: WakeWorkerEnv = {
+    DISCORD_APPLICATION_ID: "123", RENDER_INTERACTIONS_URL: "https://example.com/api/interactions",
     DISCORD_PUBLIC_KEY: hex(publicKey),
     RENDER_WAKE_URL: "https://example.com/api/wake",
     WAKE_QUEUE: { send: async (message) => { queued.push(message); } },
@@ -42,14 +43,14 @@ test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", asyn
 
   try {
     const response = await wakeWorker.fetch(
-      await signedRequest('{"type":2,"guild_id":"123","data":{"name":"wake"}}', keys.privateKey),
+      await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "test-token", data: { name: "wake" } }), keys.privateKey),
       env,
       { waitUntil: (promise) => pending.push(promise) },
     );
     const payload = await response.json() as { type: number; data: { flags: number; content: string } };
     assert.equal(payload.type, 4);
     assert.equal(payload.data.flags, 64);
-    assert.match(payload.data.content, /30～60 秒/u);
+    assert.match(payload.data.content, /約一分鐘/u);
     await Promise.all(pending);
     assert.equal(wakeRequest, undefined);
     assert.equal(queued.length, 1);
@@ -69,7 +70,7 @@ test("喚醒 Queue 對逾期請求不敲門，Render 失敗有限退避", async 
   let acknowledgements = 0;
   let retries = 0;
   globalThis.fetch = async () => { requests++; return new Response("Render loading", { status: 503 }); };
-  const env: WakeWorkerEnv = { DISCORD_PUBLIC_KEY: "", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => undefined } };
+  const env: WakeWorkerEnv = { DISCORD_APPLICATION_ID: "123", RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", DISCORD_PUBLIC_KEY: "", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => undefined } };
   const message = (requestedAt: number) => ({ body: { requestedAt }, ack: () => { acknowledgements++; }, retry: (options: { delaySeconds: number }) => { assert.equal(options.delaySeconds, 60); retries++; } });
   try {
     await wakeWorker.queue({ messages: [message(Date.now() - 6 * 60_000)] }, env);
@@ -86,7 +87,7 @@ function context(): WakeWorkerContext {
 }
 
 async function signedRequest(body: string, privateKey: CryptoKey): Promise<Request> {
-  const timestamp = "1791979200";
+  const timestamp = String(Math.floor(Date.now() / 1_000));
   const signature = await crypto.subtle.sign(
     { name: "Ed25519" },
     privateKey,
@@ -105,3 +106,59 @@ async function signedRequest(body: string, privateKey: CryptoKey): Promise<Reque
 function hex(value: ArrayBuffer): string {
   return [...new Uint8Array(value)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+function snowflake(now = Date.now()): string { return ((BigInt(now) - 1_420_070_400_000n) << 22n).toString(); }
+
+test("同一隻的所有一般指令、按鈕和 modal 原樣轉送，回空 202 不搶 ACK", async () => {
+  const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const publicKey = await crypto.subtle.exportKey("raw", keys.publicKey);
+  const env: WakeWorkerEnv = { DISCORD_APPLICATION_ID: "123", DISCORD_PUBLIC_KEY: hex(publicKey), RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => assert.fail("warm requests must not enqueue") } };
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const type of [2, 3, 5]) {
+      const body = JSON.stringify({ type, application_id: "123", id: snowflake(), token: "secret", data: { name: "cc", custom_id: "modal" } });
+      globalThis.fetch = async (input, init) => {
+        assert.equal(String(input), env.RENDER_INTERACTIONS_URL);
+        assert.equal(init?.body, body);
+        assert.equal(new Headers(init?.headers).get("X-Signature-Ed25519")?.length, 128);
+        assert.ok(Number(new Headers(init?.headers).get("X-Dice-Deliver-By")) > Date.now());
+        assert.equal(init?.redirect, "error");
+        return new Response(null, { status: 202 });
+      };
+      const response = await wakeWorker.fetch(await signedRequest(body, keys.privateKey), env, context());
+      assert.equal(response.status, 202);
+      assert.equal(await response.text(), "");
+    }
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("冷啟動不重送原操作；Queue 只有時間戳，偽造、過期或別隻 app 不轉送", async () => {
+  const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const publicKey = await crypto.subtle.exportKey("raw", keys.publicKey);
+  const queued: unknown[] = [];
+  const pending: Promise<unknown>[] = [];
+  const env: WakeWorkerEnv = { DISCORD_APPLICATION_ID: "123", DISCORD_PUBLIC_KEY: hex(publicKey), RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async (message) => { queued.push(message); } } };
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response(null, { status: 409 }); };
+  try {
+    const body = { type: 2, application_id: "123", id: snowflake(), token: "private", data: { name: "cc" } };
+    const response = await wakeWorker.fetch(await signedRequest(JSON.stringify(body), keys.privateKey), env, { waitUntil: (promise) => pending.push(promise) });
+    const payload = await response.json() as any;
+    assert.equal(payload.data.flags, 64);
+    assert.match(payload.data.content, /請勿連點/u);
+    await Promise.all(pending);
+    assert.equal(calls, 1);
+    assert.deepEqual(Object.keys(queued[0] as object), ["requestedAt"]);
+    assert.equal((await wakeWorker.fetch(await signedRequest(JSON.stringify({ ...body, id: snowflake(Date.now() - 10_000) }), keys.privateKey), env, context())).status, 409);
+    assert.equal((await wakeWorker.fetch(await signedRequest(JSON.stringify({ ...body, application_id: "other" }), keys.privateKey), env, context())).status, 403);
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Queue 無法接受時不謊稱已送出", async () => {
+  const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const env = { DISCORD_APPLICATION_ID: "123", DISCORD_PUBLIC_KEY: hex(await crypto.subtle.exportKey("raw", keys.publicKey)), RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => { throw new Error("quota"); } } };
+  const response = await wakeWorker.fetch(await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "private", data: { name: "wake" } }), keys.privateKey), env, context());
+  assert.match((await response.json() as any).data.content, /暫時無法確認/u);
+});
