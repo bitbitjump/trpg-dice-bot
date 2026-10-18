@@ -403,13 +403,13 @@ export class DiscordHandlers {
         const action = nestedOption<string>(sub, "action") ?? "panel";
         if (action === "panel" || action === "roll") await this.features.startTraitSheet(interaction, context.userId, action === "roll");
         else if (action === "list") await this.features.startTraitList(interaction, context.userId);
-        else if (action === "search") await this.reply(interaction, this.features.formatTraitSearch(requiredNested<string>(sub, "name")), false);
+        else if (action === "search") await this.reply(interaction, this.features.formatTraitSearch(requiredNested<string>(sub, "name")), true);
         else throw new Error("不支援此特徵操作");
         return;
       }
       case "trait-roll": await this.features.startTraitSheet(interaction, context.userId, true); return;
       case "trait-list": await this.features.startTraitList(interaction, context.userId); return;
-      case "trait-search": await this.reply(interaction, this.features.formatTraitSearch(requiredNested<string>(sub, "name")), false); return;
+      case "trait-search": await this.reply(interaction, this.features.formatTraitSearch(requiredNested<string>(sub, "name")), true); return;
       case "login": {
         const url = requiredNested<string>(sub, "url");
         await this.runDeferred(interaction, true, true, () => this.withSheetMutation(context.userId, async () => {

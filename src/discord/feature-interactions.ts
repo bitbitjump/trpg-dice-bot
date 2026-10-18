@@ -60,7 +60,11 @@ type SanAction = {
   flowId?: string;
 };
 type TraitListAction = { kind: "trait-list"; userId: string; page: number };
-type TimedAction = (HelpAction | SessionEndAction | ItemAction | NoteAction | SanAction | TraitListAction) & { expiresAt: number };
+type TraitAdoptAction = {
+  kind: "trait-adopt"; userId: string; sheetId: string; drawId: number; revision: number;
+  channelId: string; messageId: string;
+};
+type TimedAction = (HelpAction | SessionEndAction | ItemAction | NoteAction | SanAction | TraitListAction | TraitAdoptAction) & { expiresAt: number };
 type NoteCapture = { userId: string; guildId: string; channelId: string; expiresAt: number };
 
 export type CharacterCandidate = {
@@ -286,6 +290,7 @@ export class FeatureInteractions {
     await replyInteractionData(interaction, {
       content: this.formatTraitList(page),
       components: this.traitListComponents(userId, page),
+      flags: 64,
     });
   }
 
@@ -364,6 +369,11 @@ export class FeatureInteractions {
       return true;
     }
     const actorId = interaction.member?.user?.id ?? interaction.user?.id;
+    // Anyone may privately browse a list without editing or consuming the source panel.
+    if (action.kind === "trait-list" && actorId) {
+      await this.startTraitList(interaction, actorId, action.page);
+      return true;
+    }
     if (actorId !== action.userId) {
       await replyInteraction(this.applicationId, interaction, ["只有原本執行指令的使用者能操作。"], true);
       return true;
@@ -398,15 +408,27 @@ export class FeatureInteractions {
       for (const chunk of chunks.slice(1)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk, true);
       return true;
     }
-    if (action.kind === "trait-list") {
-      await deferComponentUpdate(interaction);
+    if (action.kind === "trait-adopt") {
+      const sheet = this.traitSheets.get(action.sheetId);
+      if (!sheet || sheet.done || sheet.userId !== actorId || sheet.revision !== action.revision) {
+        await replyInteraction(this.applicationId, interaction, ["此採用操作已失效，請從目前的面板重新查看。"], true);
+        return true;
+      }
+      const draw = sheet.draws.find((item) => item.id === action.drawId);
+      if (!draw) throw new Error("選擇的抽取紀錄無效");
+      // Reserve before awaiting ACK so duplicate clicks cannot toggle the result twice.
+      sheet.revision += 1;
       this.actions.delete(id);
-      await updateDeferredComponentMessage(
-        this.applicationId,
-        interaction,
-        this.formatTraitList(action.page),
-        this.traitListComponents(action.userId, action.page),
-      );
+      await deferInteractionResponse(interaction, true);
+      const at = sheet.acceptedDrawIds.indexOf(draw.id);
+      if (at >= 0) sheet.acceptedDrawIds.splice(at, 1);
+      else sheet.acceptedDrawIds.push(draw.id);
+      sheet.acceptedDrawIds.sort((a, b) => a - b);
+      sheet.viewedDrawId = draw.id;
+      await editDiscordMessage(this.token, action.channelId, action.messageId, {
+        content: renderTraitSheet(sheet), components: traitComponents(sheet), allowed_mentions: { parse: [] },
+      });
+      await updateDeferredComponentMessage(this.applicationId, interaction, `${at >= 0 ? "已取消採用" : "已採用"}第 ${draw.id} 次的特徵：${sanitizeTraitText(draw.trait.name)}。`, []);
       return true;
     }
     if (action.kind === "session-end") {
@@ -804,11 +826,47 @@ export class FeatureInteractions {
   private async handleTrait(interaction: FeatureInteraction): Promise<boolean> {
     const [, id, action, revisionText] = interaction.data!.custom_id!.split(":");
     const sheet = id ? this.traitSheets.get(id) : undefined;
-    if (!sheet || sheet.done) {
+    if (!sheet) {
       await replyInteraction(this.applicationId, interaction, ["此特徵面板已完成或失效，請重新開啟。"], true);
       return true;
     }
     const actorId = interaction.member?.user?.id ?? interaction.user?.id;
+    if (!actorId) throw new Error("無法辨識操作使用者");
+    if (action === "browse") {
+      await this.startTraitList(interaction, actorId, 1);
+      return true;
+    }
+    if (action === "search") {
+      await showInteractionModal(interaction, `coctrait:${sheet.id}:search-submit:${sheet.revision}`, "搜尋煤氣燈特徵", [
+        textInput("name", "特徵名稱", true, 1, 100),
+      ]);
+      return true;
+    }
+    if (action === "view") {
+      const drawId = Number(interaction.data?.values?.[0]);
+      const draw = sheet.draws.find((item) => item.id === drawId);
+      if (!Number.isSafeInteger(drawId) || !draw) {
+        await replyInteraction(this.applicationId, interaction, ["選擇的抽取紀錄無效。"], true);
+        return true;
+      }
+      const components: unknown[] = [];
+      // A private preview must not move the shared selection or change the revision.
+      if (actorId === sheet.userId && !sheet.done && interaction.channel_id && interaction.message?.id) {
+        components.push({ type: 1, components: [{
+          type: 2, style: 3, label: sheet.acceptedDrawIds.includes(draw.id) ? "取消採用此特徵" : "採用此特徵",
+          custom_id: this.actionId({ kind: "trait-adopt", userId: actorId, sheetId: sheet.id, drawId: draw.id,
+            revision: sheet.revision, channelId: interaction.channel_id, messageId: interaction.message.id }),
+        }] });
+      }
+      await replyInteractionData(interaction, {
+        content: renderTraitSheet({ ...sheet, viewedDrawId: draw.id }), components, flags: 64,
+      });
+      return true;
+    }
+    if (sheet.done) {
+      await replyInteraction(this.applicationId, interaction, ["此特徵面板已完成，不能修改。"], true);
+      return true;
+    }
     if (actorId !== sheet.userId) {
       await replyInteraction(this.applicationId, interaction, ["只有啟動這份面板的玩家可以操作。"], true);
       return true;
@@ -821,24 +879,10 @@ export class FeatureInteractions {
       await replyInteraction(this.applicationId, interaction, ["這份面板已達 20 次抽取上限。"], true);
       return true;
     }
-    if (action === "browse") {
-      await this.startTraitList(interaction, actorId, 1);
-      return true;
-    }
-    if (action === "search") {
-      await showInteractionModal(interaction, `coctrait:${sheet.id}:search-submit:${sheet.revision}`, "搜尋煤氣燈特徵", [
-        textInput("name", "特徵名稱", true, 1, 100),
-      ]);
-      return true;
-    }
     await deferComponentUpdate(interaction);
     if (action === "draw") {
       if (!this.traits) throw new Error("煤氣燈特徵資料尚未載入");
       drawTrait(sheet, this.traits);
-    } else if (action === "view") {
-      const drawId = Number(interaction.data?.values?.[0]);
-      if (!Number.isSafeInteger(drawId) || !sheet.draws.some((draw) => draw.id === drawId)) throw new Error("選擇的抽取紀錄無效");
-      sheet.viewedDrawId = drawId;
     } else if (action === "toggle") {
       const draw = viewedTraitDraw(sheet);
       if (!draw) throw new Error("目前沒有可採用的特徵");
@@ -862,16 +906,11 @@ export class FeatureInteractions {
   }
 
   private async handleTraitSearchModal(interaction: FeatureInteraction): Promise<boolean> {
-    const [, id, action, revisionText] = interaction.data!.custom_id!.split(":");
+    const [, id, action] = interaction.data!.custom_id!.split(":");
     if (action !== "search-submit") return false;
     const sheet = id ? this.traitSheets.get(id) : undefined;
-    if (!sheet || sheet.done) {
+    if (!sheet) {
       await replyInteraction(this.applicationId, interaction, ["此特徵面板已完成或失效，請重新開啟。"], true);
-      return true;
-    }
-    const actorId = interaction.member?.user?.id ?? interaction.user?.id;
-    if (actorId !== sheet.userId || Number(revisionText) !== sheet.revision) {
-      await replyInteraction(this.applicationId, interaction, ["這不是你目前可操作的特徵面板。"], true);
       return true;
     }
     await replyInteraction(this.applicationId, interaction, [this.formatTraitSearch(modalValue(interaction, "name") ?? "")], true);
