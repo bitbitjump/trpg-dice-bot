@@ -90,7 +90,7 @@ Discord
 - Guild Messages
 - Message Content Intent
 
-Message Content Intent 只用於兩種明確啟動的短期擷取流程：伺服器成員執行 `/table import` 後的下一則多行訊息，以及玩家執行 `/trpg note recap` 後的下一則多行團務筆記。兩者都必須綁定指定 user、guild、channel，預設 5 分鐘逾時；平常不得解析或保存一般聊天。
+Message Content Intent 用於辨識整則訊息是否為文字骰式，以及兩種明確啟動的短期擷取：`/table import` 後的下一則多行訊息、`/trpg note recap` 後的下一則多行團務筆記。擷取綁定 user、guild、channel，預設 5 分鐘逾時。普通聊天不進行內容分析、不保存、也不觸發延後休眠；不回補離線期間的訊息。
 
 ### 3.3 Bot 權限
 
@@ -391,7 +391,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 2. `/healthz` 可回覆健康狀態，首頁可正常開啟安裝／狀態入口。
 3. Discord Gateway 可正常連線並註冊 Slash Commands。
 4. 必要環境變數缺失時啟動失敗且錯誤清楚，不得把秘密輸出到日誌。
-5. Message Content Intent 只為 `01_GLOBAL.md` 明確定義的短期訊息擷取流程啟用，不得作一般聊天監控。
+5. Message Content Intent 只為 `01_GLOBAL.md` 定義的文字骰式辨識和短期訊息擷取使用，不得作一般聊天監控。
 6. Render 休眠、重啟或重新部署後，Bot 可重新連線，從 Discord guild-owned storage 讀取 guild 資料，並從使用者自己的 Discord 私訊附件讀取 CoC 角卡綁定。
 7. 不使用 Render ephemeral filesystem 作為永久 guild 資料庫。
 8. 免費額度達保護門檻時依本文件規則降載／停止，且下月可恢復。

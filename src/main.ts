@@ -56,7 +56,7 @@ const handlers = new DiscordHandlers(
 let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {
   if (isDiscordUserActivity(eventName, data)) renderActivity.touch();
-  await handlers.dispatch(eventName, data);
+  await handlers.dispatch(eventName, data, () => renderActivity.touch());
   if (eventName === "READY" && !commandSyncStarted) {
     commandSyncStarted = true;
     void ensureCommandsRegistered(config.token, config.applicationId, COMMANDS, config.guildId)

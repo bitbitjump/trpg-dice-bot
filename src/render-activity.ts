@@ -30,11 +30,10 @@ export class RenderActivityTouch {
 export function isDiscordUserActivity(eventName: string, data: unknown): boolean {
   if (!data || typeof data !== "object") return false;
   const event = data as {
-    author?: { bot?: boolean };
     member?: { user?: { bot?: boolean } };
     user?: { bot?: boolean };
   };
   if (eventName === "INTERACTION_CREATE") return !(event.member?.user?.bot ?? event.user?.bot ?? false);
-  if (eventName === "MESSAGE_CREATE") return !event.author?.bot;
+  // Message activity is reported separately by the handler after it accepts the message.
   return false;
 }

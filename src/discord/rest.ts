@@ -228,6 +228,20 @@ export async function sendChannelMessage(token: string, channelId: string, conte
   });
 }
 
+export async function replyToChannelMessage(token: string, channelId: string, messageId: string, content: string): Promise<void> {
+  const reference = { message_id: messageId, fail_if_not_exists: false };
+  if (content.length > 1_900) {
+    await sendChannelAttachment(token, channelId, "骰值太長，完整擲骰結果請見附件。", "dice-roll.txt", content, messageId);
+    return;
+  }
+  await discordRequest(`/channels/${channelId}/messages`, {
+    token,
+    method: "POST",
+    attempts: 1,
+    body: { content, message_reference: reference, allowed_mentions: { parse: [], replied_user: false } },
+  });
+}
+
 export async function createDm(token: string, recipientId: string): Promise<{ id: string }> {
   return discordRequest("/users/@me/channels", {
     token,
@@ -317,17 +331,25 @@ export async function sendChannelAttachment(
   content: string,
   filename: string,
   data: string,
+  replyToMessageId?: string,
 ): Promise<void> {
+  assertDiscordApiAvailable();
   const form = new FormData();
-  form.set("payload_json", JSON.stringify({ content, allowed_mentions: { parse: [] } }));
-  form.set("files[0]", new Blob([data], { type: "application/json" }), filename);
+  form.set("payload_json", JSON.stringify({
+    content,
+    allowed_mentions: { parse: [], replied_user: false },
+    ...(replyToMessageId ? { message_reference: { message_id: replyToMessageId, fail_if_not_exists: false } } : {}),
+  }));
+  form.set("files[0]", new Blob([data], { type: filename.endsWith(".txt") ? "text/plain;charset=utf-8" : "application/json" }), filename);
   const response = await fetch(`${API_BASE}/channels/${channelId}/messages`, {
     method: "POST",
     headers: { Authorization: `Bot ${token}`, "User-Agent": DISCORD_USER_AGENT },
     body: form,
+    signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {
     const details = await response.text();
+    if (recordDiscordCloudflareBlock(response, details)) throw new DiscordApiCircuitOpenError();
     throw new Error(`Discord 附件傳送失敗 ${response.status}：${details.slice(0, 500)}`);
   }
 }

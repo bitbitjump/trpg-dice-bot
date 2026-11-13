@@ -5,7 +5,7 @@ import { isDiscordUserActivity, RenderActivityTouch } from "../src/render-activi
 test("真人 Discord 操作才更新 Render 活動時間", () => {
   assert.equal(isDiscordUserActivity("INTERACTION_CREATE", { member: { user: { bot: false } } }), true);
   assert.equal(isDiscordUserActivity("INTERACTION_CREATE", { user: { bot: false } }), true);
-  assert.equal(isDiscordUserActivity("MESSAGE_CREATE", { author: { bot: false } }), true);
+  assert.equal(isDiscordUserActivity("MESSAGE_CREATE", { author: { bot: false } }), false);
   assert.equal(isDiscordUserActivity("MESSAGE_CREATE", { author: { bot: true } }), false);
   assert.equal(isDiscordUserActivity("READY", { user: { bot: false } }), false);
 });

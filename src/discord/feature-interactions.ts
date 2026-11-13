@@ -204,6 +204,11 @@ export class FeatureInteractions {
     return replaced;
   }
 
+  hasNoteCapture(guildId: string, channelId: string, userId: string): boolean {
+    const capture = this.noteCaptures.get(captureKey(guildId, channelId, userId));
+    return Boolean(capture && capture.expiresAt > Date.now());
+  }
+
   async captureNoteMessage(message: { guild_id?: string; channel_id: string; content: string; author: { id: string } }): Promise<boolean> {
     if (!message.guild_id) return false;
     this.prune();

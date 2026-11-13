@@ -1,5 +1,7 @@
 import { parseDiceExpression } from "../parser.ts";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
+import { DiceEvaluationError } from "../errors.ts";
+import { parseTextRoll, rollTextDice } from "./text-roll.ts";
 import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from "../coc/checks.ts";
 import { CocHelpIndex, formatHelpEntry, isDelayedStatBlock } from "../coc/help.ts";
 import { parseDiceTable } from "../tables/table-parser.ts";
@@ -11,6 +13,7 @@ import {
   createPrivateThread,
   replyInteraction,
   replyInteractionData,
+  replyToChannelMessage,
   sendChannelAttachment,
   sendChannelMessage,
 } from "./rest.ts";
@@ -38,9 +41,12 @@ type Interaction = FeatureInteraction & {
   user?: { id: string };
 };
 type Message = {
+  id: string;
   guild_id?: string;
   channel_id: string;
   content: string;
+  type?: number;
+  webhook_id?: string;
   author: { id: string; bot?: boolean };
 };
 
@@ -102,7 +108,7 @@ export class DiscordHandlers {
     this.opposed = new OpposedInteractions(applicationId);
   }
 
-  async dispatch(eventName: string, data: unknown): Promise<void> {
+  async dispatch(eventName: string, data: unknown, onMessageActivity?: () => void): Promise<void> {
     if (eventName === "READY") {
       for (const guild of (data as { guilds?: Array<{ id?: string }> }).guilds ?? []) {
         if (guild.id) this.initialGuildIds.add(guild.id);
@@ -117,7 +123,7 @@ export class DiscordHandlers {
         catch (error) { console.warn("狀態面板刷新失敗", error instanceof Error ? error.name : "UnknownError"); }
       }
     }
-    if (eventName === "MESSAGE_CREATE") await this.handleMessage(data as Message);
+    if (eventName === "MESSAGE_CREATE") await this.handleMessage(data as Message, onMessageActivity);
     if (eventName === "GUILD_CREATE" && this.approvals) {
       const guildId = (data as { id?: string }).id;
       // READY 後 Discord 會把本來就已加入的 guild 再送一次 GUILD_CREATE。
@@ -179,7 +185,8 @@ export class DiscordHandlers {
             "- 自訂骰表、團務狀態、玩家主動提交的 recap 與持有物，只保存在目前 Discord 伺服器自己的隱藏資料頻道。",
             "- 你主動以 `/cc login` 綁定的 Google 角卡網址與快取，只保存在你和 Bot 的 Discord 私訊附件；不放進 Bot 擁有者私訊。",
             "- 不把伺服器資料集中傳回 Bot 擁有者、GitHub 或 Render 檔案系統。",
-            "- 只有 `/table import` 與 `/trpg note recap` 開啟的 5 分鐘視窗會讀取同一使用者、同一頻道的下一則訊息。",
+            "- 醒著時辨識整則訊息是否為文字骰式；不保存一般聊天、不掃描歷史，也不靠普通聊天延後休眠。",
+            "- `/table import` 與 `/trpg note recap` 只在開啟的 5 分鐘視窗內擷取同一使用者、同一頻道的下一則訊息。",
             "- 團務結束會刪除 session 狀態，但 recap、持有物與玩家主動產生的備份會保留。",
           ].join("\n"), true);
           return;
@@ -665,13 +672,41 @@ export class DiscordHandlers {
     }
   }
 
-  private async handleMessage(message: Message): Promise<void> {
-    if (message.author.bot || !message.guild_id) return;
-    this.usage?.noteChannel(message.channel_id);
-    if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
-    if (await this.features.captureNoteMessage(message)) return;
+  private async handleMessage(message: Message, onMessageActivity?: () => void): Promise<void> {
+    if (!message?.author?.id || message.author.bot || message.webhook_id || !message.guild_id
+      || !message.channel_id || !message.id || typeof message.content !== "string"
+      || (message.type !== undefined && message.type !== 0 && message.type !== 19)) return;
     const session = this.sessions.get(message.guild_id, message.channel_id, message.author.id);
+    const notePending = this.features.hasNoteCapture(message.guild_id, message.channel_id, message.author.id);
+    // Unrelated chat never reaches approval REST checks, usage tracking, or the dice evaluator.
+    const roll = notePending || session ? undefined : parseTextRoll(message.content);
+    if (!notePending && !session && !roll) return;
+    if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
+    if (notePending && await this.features.captureNoteMessage(message)) {
+      this.usage?.noteChannel(message.channel_id);
+      onMessageActivity?.();
+      return;
+    }
+    if (roll) {
+      try {
+        const result = rollTextDice(roll);
+        this.usage?.noteChannel(message.channel_id);
+        onMessageActivity?.();
+        await replyToChannelMessage(this.token, message.channel_id, message.id, result);
+      } catch (error) {
+        if (error instanceof DiceEvaluationError) {
+          await replyToChannelMessage(this.token, message.channel_id, message.id, `擲骰失敗：${error.message}`)
+            .catch(() => console.warn("無法傳送文字擲骰錯誤回覆"));
+        } else {
+          console.warn("文字擲骰處理失敗", error instanceof Error ? error.name : "UnknownError");
+        }
+      }
+      return;
+    }
     if (!session) return;
+    if (this.sessions.get(session.guildId, session.channelId, session.userId) !== session) return;
+    this.usage?.noteChannel(message.channel_id);
+    onMessageActivity?.();
     if (message.content.trim().toLocaleLowerCase() === "cancel") {
       this.sessions.cancel(session.guildId, session.channelId, session.userId);
       await sendChannelMessage(this.token, message.channel_id, `已取消匯入「${escapeMarkdown(session.name)}」。`);
