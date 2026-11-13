@@ -75,7 +75,7 @@ test("Gateway 探測不重複連線、認對同一隻 Bot，重連只去 Discord
   } finally { gateway.stop(); }
 });
 
-test("Render 的指定試跑頻道不再擲文字骰，原明確擷取仍優先", async () => {
+test("指定頻道的完整骰式只走 Cloudflare，Render 仍接收明確提交的筆記", async () => {
   let pending = false;
   let captured = 0;
   let activity = 0;
@@ -92,6 +92,9 @@ test("Render 的指定試跑頻道不再擲文字骰，原明確擷取仍優先"
   assert.equal(activity, 0);
   pending = true;
   await handlers.dispatch("MESSAGE_CREATE", event, () => { activity++; });
+  assert.equal(captured, 0);
+  assert.equal(activity, 0);
+  await handlers.dispatch("MESSAGE_CREATE", { ...event, content: "團務筆記\n這場使用 2d6。" }, () => { activity++; });
   assert.equal(captured, 1);
   assert.equal(activity, 1);
 });

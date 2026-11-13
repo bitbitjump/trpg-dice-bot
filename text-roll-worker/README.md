@@ -15,7 +15,7 @@
 1. 以 `wrangler deploy --config text-roll-worker/wrangler.jsonc` 發布，初始 `DICE_GATEWAY_MODE=off`，不連線、不回覆。必須確認帳號是 Free。
 2. 在 Cloudflare Dashboard 此 Worker 的 Variables and Secrets 直接設定 `DISCORD_TOKEN` 為 Secret。不要為了試跑逕自重設原骰塔 Token；若沒有現有 Token，需另行規劃兩邊同步更新。
 3. 將 Worker 模式改為 `probe`，等排程觸發；以 `/healthz` 驗證 `ready: true`。此時仍不回骰、不轉送任何內容。確認跨數次排程仍能連線，再切換。
-4. 將已部署此版本的 Render 設定 `CLOUD_TEXT_ROLL_CHANNELS` 為相同的 `guildId/channelId` 清單。該清單只停用 Render 在這些頻道的文字骰，不影響原有擷取與細指令。其他頻道仍維持原流程。
+4. 將已部署此版本的 Render 設定 `CLOUD_TEXT_ROLL_CHANNELS` 為相同的 `guildId/channelId` 清單。試跑頻道的完整單行骰式只走文字骰；細指令、一般筆記、骰表匯入與 `cancel` 仍由 Render 處理。若筆記正文剛好只有一行骰式，請放進 Markdown 程式碼區塊或加一行說明，以免被當成擲骰。其他頻道仍維持原流程。
 5. 將 Worker 模式設為 `live`。在 Render 休眠時，在指定頻道傳一次 `2d6`，確認恰好一則原骰塔的公開結果，再確認原有細指令。兩邊的 Discord 回覆共用同一訊息 nonce，可防止切換期間重複貼出。
 
 回復：先將 Worker 模式設為 `off`（或關閉排程），再將 Render 的 `CLOUD_TEXT_ROLL_CHANNELS` 清空，恢復原本喚醒後的文字骰。保留既有喚醒 Worker 和 Discord 設定。新 Worker 只有在 `live` 才會送出文字骰；任何未完成切換不得宣稱已支援免喚醒。

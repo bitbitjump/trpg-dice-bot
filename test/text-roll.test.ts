@@ -74,6 +74,8 @@ test("只讓有效文字骰與明確擷取更新活動；公開回原訊息且�
     const short = bodies[0] as any;
     assert.match(short.content, /\[\d\+\d\] = \d+/u);
     assert.deepEqual(short.message_reference, { message_id: "message", fail_if_not_exists: false });
+    assert.equal(short.nonce, "message");
+    assert.equal(short.enforce_nonce, true);
     assert.deepEqual(short.allowed_mentions, { parse: [], replied_user: false });
 
     await dispatch({ id: "long-message", content: "2 777d6" });
@@ -81,6 +83,8 @@ test("只讓有效文字骰與明確擷取更新活動；公開回原訊息且�
     const long = bodies[1] as FormData;
     const payload = JSON.parse(String(long.get("payload_json")));
     assert.equal(payload.message_reference.message_id, "long-message");
+    assert.equal(payload.nonce, "long-message");
+    assert.equal(payload.enforce_nonce, true);
     assert.deepEqual(payload.allowed_mentions, { parse: [], replied_user: false });
     assert.match(await (long.get("files[0]") as File).text(), /1# .*\n2# /u);
 

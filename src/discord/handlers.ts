@@ -683,8 +683,10 @@ export class DiscordHandlers {
     const session = this.sessions.get(message.guild_id, message.channel_id, message.author.id);
     const notePending = this.features.hasNoteCapture(message.guild_id, message.channel_id, message.author.id);
     // Unrelated chat never reaches approval REST checks, usage tracking, or the dice evaluator.
-    const roll = notePending || session || this.cloudTextRollScopes.has(textRollScope(message.guild_id, message.channel_id))
-      ? undefined : parseTextRoll(message.content);
+    const cloudOwnsRoll = this.cloudTextRollScopes.has(textRollScope(message.guild_id, message.channel_id));
+    // Keep exact dice messages exclusively on the cloud route, even during an open capture.
+    if (cloudOwnsRoll && (!notePending && !session || parseTextRoll(message.content))) return;
+    const roll = notePending || session ? undefined : parseTextRoll(message.content);
     if (!notePending && !session && !roll) return;
     if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
     if (notePending && await this.features.captureNoteMessage(message)) {
