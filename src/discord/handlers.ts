@@ -2,6 +2,7 @@ import { parseDiceExpression } from "../parser.ts";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
 import { DiceEvaluationError } from "../errors.ts";
 import { parseTextRoll, rollTextDice } from "./text-roll.ts";
+import { textRollScope } from "./text-roll-scope.ts";
 import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from "../coc/checks.ts";
 import { CocHelpIndex, formatHelpEntry, isDelayedStatBlock } from "../coc/help.ts";
 import { parseDiceTable } from "../tables/table-parser.ts";
@@ -67,6 +68,7 @@ export class DiscordHandlers {
   private readonly sheetBindings?: CocSheetBindingStore;
   private readonly sheetPanel?: CocSheetPanel;
   private readonly heavyTasks?: BoundedTaskQueue;
+  private readonly cloudTextRollScopes: ReadonlySet<string>;
   private readonly sheetMutationQueues = new Map<string, Promise<void>>();
   private readonly seenInteractionIds = new Map<string, number>();
   private readonly deferred = new WeakSet<object>();
@@ -88,6 +90,7 @@ export class DiscordHandlers {
     sheetClient?: CocSheetClient,
     sheetBindings?: CocSheetBindingStore,
     heavyTasks?: BoundedTaskQueue,
+    cloudTextRollScopes: ReadonlySet<string> = new Set(),
   ) {
     this.token = token;
     this.applicationId = applicationId;
@@ -101,6 +104,7 @@ export class DiscordHandlers {
     this.sheetBindings = sheetBindings;
     if (sheetBindings) this.sheetPanel = new CocSheetPanel(applicationId, sheetBindings);
     this.heavyTasks = heavyTasks;
+    this.cloudTextRollScopes = cloudTextRollScopes;
     this.resources = new ResourceInteractions(token, applicationId, trpg);
     this.scenes = new SceneInteractions(token, applicationId, trpg);
     this.checks = new CheckInteractions(token, applicationId, trpg);
@@ -679,7 +683,8 @@ export class DiscordHandlers {
     const session = this.sessions.get(message.guild_id, message.channel_id, message.author.id);
     const notePending = this.features.hasNoteCapture(message.guild_id, message.channel_id, message.author.id);
     // Unrelated chat never reaches approval REST checks, usage tracking, or the dice evaluator.
-    const roll = notePending || session ? undefined : parseTextRoll(message.content);
+    const roll = notePending || session || this.cloudTextRollScopes.has(textRollScope(message.guild_id, message.channel_id))
+      ? undefined : parseTextRoll(message.content);
     if (!notePending && !session && !roll) return;
     if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
     if (notePending && await this.features.captureNoteMessage(message)) {

@@ -1,0 +1,20 @@
+{
+  "name": "dice-tower-text-roll",
+  "account_id": "e1af8fe8b0bfdb24b461b21b5f73ff18",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-13",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": {
+    "bindings": [{ "name": "DICE_GATEWAY", "class_name": "DiceGateway" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DiceGateway"] }],
+  "triggers": { "crons": ["*/2 * * * *"] },
+  "vars": {
+    "DICE_GATEWAY_MODE": "off",
+    "DISCORD_APPLICATION_ID": "1556983102121844776",
+    "TEXT_ROLL_CHANNELS": "1444374687290495100/1444380239982497956"
+  }
+}

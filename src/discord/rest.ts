@@ -238,7 +238,7 @@ export async function replyToChannelMessage(token: string, channelId: string, me
     token,
     method: "POST",
     attempts: 1,
-    body: { content, message_reference: reference, allowed_mentions: { parse: [], replied_user: false } },
+    body: { content, message_reference: reference, nonce: messageId, enforce_nonce: true, allowed_mentions: { parse: [], replied_user: false } },
   });
 }
 
@@ -338,7 +338,10 @@ export async function sendChannelAttachment(
   form.set("payload_json", JSON.stringify({
     content,
     allowed_mentions: { parse: [], replied_user: false },
-    ...(replyToMessageId ? { message_reference: { message_id: replyToMessageId, fail_if_not_exists: false } } : {}),
+    ...(replyToMessageId ? {
+      message_reference: { message_id: replyToMessageId, fail_if_not_exists: false },
+      nonce: replyToMessageId, enforce_nonce: true,
+    } : {}),
   }));
   form.set("files[0]", new Blob([data], { type: filename.endsWith(".txt") ? "text/plain;charset=utf-8" : "application/json" }), filename);
   const response = await fetch(`${API_BASE}/channels/${channelId}/messages`, {

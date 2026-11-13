@@ -17,6 +17,7 @@ import { COMMANDS } from "./discord/commands.ts";
 import { ensureCommandsRegistered } from "./discord/rest.ts";
 import { isDiscordUserActivity, RenderActivityTouch } from "./render-activity.ts";
 import { createHttpInteractionHandler } from "./discord/http-interactions.ts";
+import { textRollScopes } from "./discord/text-roll-scope.ts";
 
 const config = loadConfig();
 const tables = new DiscordChannelTableStore(config.token, config.applicationId);
@@ -52,6 +53,7 @@ const handlers = new DiscordHandlers(
   sheetClient,
   sheetBindings,
   heavyTasks,
+  textRollScopes(process.env.CLOUD_TEXT_ROLL_CHANNELS),
 );
 let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {
