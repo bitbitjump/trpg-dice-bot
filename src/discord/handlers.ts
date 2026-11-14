@@ -169,7 +169,7 @@ export class DiscordHandlers {
       if (interaction.type !== 2 || !interaction.data?.name) return;
       const ccName = interaction.data.name === "cc" ? interaction.data.options?.[0]?.name : undefined;
       if (ccName && ["check", "hp", "mp", "luck", "sc", "heal", "time", "buff", "hbuff", "combat", "chase"].includes(ccName)) {
-        await deferInteractionResponse(interaction, ccName === "hbuff" || ccName === "buff");
+        await deferInteractionResponse(interaction, ccName === "hbuff" || ccName === "buff" || ccName === "combat");
         this.deferred.add(interaction);
       }
       this.usage?.noteChannel(interaction.channel_id);

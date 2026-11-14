@@ -458,7 +458,7 @@ const steps = {
   weapon: {
     actor: "小雨",
     get prompt() { return "選擇武器。武器欄 1 已放「" + state.weaponSlot.name + "」。"; },
-    buttons: [["武器 1", () => "attack-form"]],
+    get buttons() { return [["1｜" + state.weaponSlot.name, () => "attack-form"]]; },
   },
   "attack-form": {
     actor: "小雨", prompt: "確認本次攻擊；練習使用武器欄內的傷害和技能值。",

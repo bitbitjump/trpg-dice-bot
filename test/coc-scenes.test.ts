@@ -212,3 +212,50 @@ test("武器範本顯示可編輯預填值，保存使用者改寫的武器欄�
     assert.equal(weapon.fault, 98);
   } finally { globalThis.fetch = original; }
 });
+
+test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按鈕", async () => {
+  const { trpg, scenes } = await setup([40, 90, 2]);
+  await prepared(scenes, trpg);
+  const controller = new SceneInteractions("fake", "bot", trpg);
+  (controller as any).engine = scenes;
+  const requests: { url: string; method: string; body: any }[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url: String(url), method: options?.method ?? "GET", body: options?.body ? JSON.parse(String(options.body)) : undefined });
+    return new Response('{"id":"42"}');
+  };
+  const interaction = (id: string, actor: string, data?: any, type = 2) => ({
+    id, token: id, type, guild_id: "1", channel_id: "2", member: { user: { id: actor } }, data,
+    ...(type === 2 ? {} : { message: { id: "42", content: "" } }),
+  });
+  const getPanel = () => requests.filter(({ url, method }) => url.endsWith("/channels/2/messages/42") && method === "PATCH").at(-1)!.body;
+  const controls = () => getPanel().components.flatMap((row: any) => row.components);
+  try {
+    await controller.open(interaction("open", "3"), "combat");
+    await controller.open(interaction("view", "5"), "combat");
+    assert.equal(requests.filter(({ url, method }) => url.endsWith("/channels/2/messages") && method === "POST").length, 1);
+    assert.ok(requests.some(({ body }) => body?.content?.includes("https://discord.com/channels/1/2/42")));
+
+    const target = controls().find((button: any) => button.placeholder?.startsWith("選擇攻擊目標"));
+    await controller.handle(interaction("wrong", "5", { custom_id: target.custom_id, values: ["5"] }, 3));
+    assert.equal(requests.at(-1)!.body.data.flags, 64);
+    await controller.handle(interaction("select", "4", { custom_id: target.custom_id, values: ["5"] }, 3));
+    assert.match(getPanel().content, /目標：\*\* <@5>/u);
+    const weapon = controls().find((button: any) => button.label === "1｜武器");
+    await controller.handle(interaction("attack", "4", { custom_id: weapon.custom_id }, 3));
+    const attack = requests.at(-1)!.body.data.custom_id;
+    await controller.handle(interaction("declare", "4", { custom_id: attack }, 5));
+    assert.match(getPanel().content, /待回應/u);
+    const dodge = controls().find((button: any) => button.label === "閃避");
+    await controller.handle(interaction("dodge", "5", { custom_id: dodge.custom_id }, 3));
+    const defense = requests.at(-1)!.body.data.custom_id;
+    await controller.handle(interaction("resolve", "5", { custom_id: defense, components: [{ components: [{ custom_id: "skill", value: "50" }] }] }, 5));
+    assert.match(getPanel().content, /\*\*【最近結果】\*\*[\s\S]*HP 12 → 10/u);
+    assert.match(getPanel().content, /目前行動：<@5>/u);
+    assert.equal(requests.filter(({ url, method, body }) => url.includes("/webhooks/") && method === "POST" && !body.flags).length, 0);
+
+    await controller.open(interaction("end", "3"), "combat", "end");
+    assert.match(getPanel().content, /戰鬥已結束/u);
+    assert.deepEqual(getPanel().components, []);
+  } finally { globalThis.fetch = original; }
+});

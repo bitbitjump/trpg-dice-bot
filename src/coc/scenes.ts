@@ -24,7 +24,9 @@ export type CombatRules = "coc" | "pulp";
 export type CombatState = {
   active: boolean; round: number; phase?: "preparing" | "running"; revision?: number;
   rules?: CombatRules;
-  actors?: CombatActor[]; order?: string[]; panel?: { channelId: string; messageId: string };
+  actors?: CombatActor[]; order?: string[]; panel?: { channelId: string; messageId: string; page?: number };
+  selectedTarget?: string;
+  lastResult?: string;
   pending?: { attackerId: string; targetId: string; weapon: QuickWeapon; maneuver: boolean; bonus: number; shots: number; fault?: number; damage: string; rules?: CombatRules };
 };
 export type ChaseActor = { id: string; role: "pursuer" | "escape" | "observer"; mov: number; dex: number; checkValue: number; vehicle: boolean; speedRoll: number; adjustedMov: number; position: number; ap: number; apMax: number; done: boolean };
@@ -111,6 +113,20 @@ export class CocScenes {
     });
   }
 
+  async selectCombatTarget(guild: string, scope: string, actor: string, target?: string): Promise<void> {
+    await this.trpg.mutateSession(guild, scope, (session) => {
+      const combat = requireCombat(session, "running");
+      const attacker = currentCombat(combat);
+      ownActor(session, actor, attacker.id);
+      if (combat.pending) throw new Error("請先完成目前待回應的攻防");
+      if (target !== undefined && (target === attacker.id || !combat.actors?.some((item) => item.id === target) || resourcePlayer(session, target).hpDead)) {
+        throw new Error("請選一名仍可參戰的目標");
+      }
+      combat.selectedTarget = target;
+      combat.revision = (combat.revision ?? 0) + 1;
+    });
+  }
+
   async combatAction(guild: string, scope: string, actor: string, action: "done" | "delay" | "aim" | "reload", afterId?: string, slot = 0): Promise<SceneResult> {
     return this.trpg.mutateSession(guild, scope, (session) => {
       const combat = requireCombat(session, "running"); const current = currentCombat(combat);
@@ -134,6 +150,7 @@ export class CocScenes {
         }
       }
       combat.revision = (combat.revision ?? 0) + 1;
+      combat.selectedTarget = undefined;
       return { text: action === "delay" ? "已延後，本輪結束後恢復正常 DEX 順序。" : action === "reload" ? "換彈已完成，消耗本輪完整行動；已發射計數歸零。" : action === "aim" ? "本輪已用於瞄準，下次相關射擊可取得 1 顆獎勵骰。" : "已完成一次行動。" };
     });
   }
@@ -164,6 +181,7 @@ export class CocScenes {
       if (!options.maneuver && (resourcePlayer(session, target).hpCurrent === undefined || resourcePlayer(session, target).hpMax === undefined)) throw new Error("目標 HP 未知，請先提供 HP；尚未擲出攻擊骰");
       if (resourcePlayer(session, attacker.id).hpDead || resourcePlayer(session, target).hpDead) throw new Error("已死亡角色不可參與本次攻防");
       combat.pending = { attackerId: attacker.id, targetId: target, weapon, maneuver: Boolean(options.maneuver), bonus, shots, fault, damage, rules: options.rules };
+      combat.selectedTarget = undefined;
       combat.revision = (combat.revision ?? 0) + 1;
       return { text: ranged ? "目標請選擇是否躲避；雙方確認後才擲骰。" : "目標請選擇反擊或閃避，並提供本次技能值。" };
     });
@@ -188,7 +206,13 @@ export class CocScenes {
       if (pending.maneuver) {
         if (target.buildValue === undefined) throw new Error("戰技首次需要目標 Build");
         const difference = target.buildValue - aState.buildValue!;
-        if (difference >= 3) { combat.pending = undefined; spendAttack(attacker); combat.revision = (combat.revision ?? 0) + 1; return { text: "攻擊者 Build 小 3 或以上，戰技無法成功，沒有擲出不存在的骰值。" }; }
+        if (difference >= 3) {
+          combat.pending = undefined;
+          spendAttack(attacker);
+          combat.revision = (combat.revision ?? 0) + 1;
+          combat.lastResult = "攻擊者 Build 小 3 或以上，戰技無法成功，沒有擲骰。";
+          return { text: combat.lastResult };
+        }
         bonus = Math.max(-2, bonus - Math.max(0, difference));
       }
       const lines: string[] = [];
@@ -234,7 +258,8 @@ export class CocScenes {
         } else lines.push(mode === "dodge" && rank(attack.result) === rank(defense.result) ? "同成功等級，閃避方勝。" : "攻擊未命中。");
       }
       spendAttack(attacker); combat.pending = undefined; combat.revision = (combat.revision ?? 0) + 1;
-      return { text: `${lines.join("\n")}\n\n【狀態更新】\n${actorLabel(session, pending.attackerId)} HP ${aState.hpCurrent ?? "—"}/${aState.hpMax ?? "—"}\n${actorLabel(session, pending.targetId)} HP ${target.hpCurrent ?? "—"}/${target.hpMax ?? "—"}${target.hpDying ? "【瀕死】" : target.hpMajorWound ? "【重傷】" : ""}` };
+      combat.lastResult = `${lines.join("\n")}\n\n【狀態更新】\n${actorLabel(session, pending.attackerId)} HP ${aState.hpCurrent ?? "—"}/${aState.hpMax ?? "—"}\n${actorLabel(session, pending.targetId)} HP ${target.hpCurrent ?? "—"}/${target.hpMax ?? "—"}${target.hpDying ? "【瀕死】" : target.hpMajorWound ? "【重傷】" : ""}`;
+      return { text: combat.lastResult };
     });
   }
 
@@ -357,6 +382,7 @@ export class CocScenes {
           } catch (error) { (buff.hidden ? privateLines : publicLines).push(`${buff.hidden ? detail : `<@${player.userId}>`}｜未套用：${error instanceof Error ? error.message : "資料不足"}`); }
         }
       }
+      if (publicLines.length && session.combat?.phase === "running") session.combat.lastResult = publicLines.join("\n");
       publicLines.push(`第 ${round} 輪開始。`, "【全員狀態】", ...session.players.map((player) => `<@${player.userId}> HP ${player.hpCurrent ?? "—"}/${player.hpMax ?? "—"}｜MP ${player.mpCurrent ?? "—"}/${player.mpMax ?? "—"}｜SAN ${player.sanCurrent ?? "—"}｜Luck ${player.luckCurrent ?? "—"}${player.hpDying ? "【瀕死：需 CON】" : ""}`));
       return { text: publicLines.join("\n"), privateText: privateLines.length ? privateLines.join("\n") : undefined };
     });
@@ -445,7 +471,7 @@ function combatActor(id: string, dex?: number, attacks = 1): CombatActor { retur
 function findCombat(combat: CombatState, id: string): CombatActor { const found = combat.actors?.find((item) => item.id === id); if (!found) throw new Error("角色不在目前戰鬥"); return found; }
 function slotWeapon(actor: CombatActor, slot: number): QuickWeapon { const weapon = actor.weapons.find((item) => item.id === actor.slots[slot]); if (!weapon) throw new Error("此快捷欄是無，請設定武器；未登記武器仍可用其他骰子指令"); return weapon; }
 function effectiveDex(actor: CombatActor): number { return (actor.dex ?? 0) + (actor.boosted || actor.slots.some((id) => actor.weapons.some((weapon) => weapon.id === id && weapon.type === "firearm" && weapon.prepared)) ? 50 : 0); }
-function resetCombat(combat: CombatState): void { for (const actor of combat.actors ?? []) { actor.done = false; actor.remaining = actor.attacks; } combat.order = [...combat.actors ?? []].sort((a, b) => effectiveDex(b) - effectiveDex(a) || (b.tieSkill ?? 0) - (a.tieSkill ?? 0)).map((actor) => actor.id); }
+function resetCombat(combat: CombatState): void { combat.selectedTarget = undefined; for (const actor of combat.actors ?? []) { actor.done = false; actor.remaining = actor.attacks; } combat.order = [...combat.actors ?? []].sort((a, b) => effectiveDex(b) - effectiveDex(a) || (b.tieSkill ?? 0) - (a.tieSkill ?? 0)).map((actor) => actor.id); }
 function spendAttack(actor: CombatActor): void { actor.remaining = Math.max(0, actor.remaining - 1); if (!actor.remaining) actor.done = true; }
 function kp(session: TrpgSession, actor: string): void { if (session.kpUserId !== actor) throw new Error("只有目前團務 KP 可以操作"); }
 function ownActor(session: TrpgSession, actor: string, target: string): void { if (session.playerUserIds.includes(target)) { if (actor !== target) throw new Error("只能操作自己的準備／行動"); } else { kp(session, actor); if (!session.npcs?.some((item) => item.id === target)) throw new Error("找不到這名 NPC"); } }

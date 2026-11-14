@@ -216,8 +216,8 @@ export const COC_GUIDE_SECTIONS = [
       <li><strong>KP 開面板。</strong> 在已開團的頻道用 <code>/cc combat</code>。整場預設要用 Pulp 時用 <code>/cc combat rules:pulp</code>。要加入臨時敵人時，KP 可用 <code>/cc npc name:守衛</code>，在表單填 HP、DEX 等，再從戰鬥面板的「KP：設定臨時 NPC」替敵人準備。</li>
       <li><strong>玩家在開戰前新增武器。</strong> 按「設定自己的準備」→「新增武器資料」→選範本。骰塔會預填名稱、基礎技能值、傷害、類型及可用的容量與故障值。請按角卡修改技能值，其餘欄位也可編輯。送出後在「武器欄 1」選放入的武器。準備期間若已鎖定，先按「修改」。</li>
       <li><strong>每人填 DEX 並準備。</strong> 在個人面板按「DEX／同值技能」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。按「準備完成」後，由 KP 按「全員準備後開始」。</li>
-      <li><strong>輪到誰，就由誰選攻擊。</strong> 看公開面板的「目前行動」，選攻擊目標和「武器 1／2／3」，送出表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械表單要填發數／該武器故障值，例如 <code>1/96</code>。</li>
-      <li><strong>由目標回應，再由骰塔結算。</strong> 近戰目標選「反擊」或「閃避／俯衝躲避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。骰塔結算攻防、傷害及 HP；一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
+      <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。按武器後送出攻擊表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械可填本次發數與故障值，例如 <code>1/96</code>。</li>
+      <li><strong>等目標在同一面板回應。</strong> 近戰目標選「反擊」或「閃避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。攻防骰值、傷害與 HP 會更新到面板。一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
       <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。快捷攻防結算已消耗一次攻擊。面板顯示「全員完成」後，由 KP 按「下一回合」（也可用 <code>/cc combat action:next</code>）；打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>
     </ol>
     <div class="guide-example">
@@ -225,7 +225,7 @@ export const COC_GUIDE_SECTIONS = [
       <ul>
         <li><strong>KP 建守衛：</strong> <code>/cc npc name:守衛</code>，表單的 HP 欄填 <code>8/8</code>，DEX／MOV／Build 欄填 <code>50/8/0</code>。</li>
         <li><strong>玩家準備。</strong> DEX 填 <code>70</code>，選「空手／拳頭」範本，技能按角卡改成 <code>格鬥（鬥毆）:60</code>，傷害沿用 <code>1D3+DB</code>。先用狀態面板補 DB，再把拳頭放進武器欄 1。練習中 DB 為 0。</li>
-        <li><strong>玩家攻擊：</strong> 選目標「守衛」→「武器 1」。保留表單預填的目標，獎懲骰欄填 <code>0</code>，武器傷害沿用 <code>1d3</code>。KP 替守衛按閃避，技能值填 <code>40</code>。若攻防結算已扣 HP，就可以接著讓下一位行動。</li>
+        <li><strong>玩家攻擊。</strong> 在同一面板選「守衛」→「1｜拳頭」。獎懲骰欄填 <code>0</code>，傷害沿用武器值。KP 在同一面板替守衛按「閃避」，技能值填 <code>40</code>。結算後看面板的「最近結果」和下一位行動者。</li>
       </ul>
     </div>
     <p class="guide-note">手動跑戰鬥時，可用 <code>/cc check target:60 note:格鬥</code> 擲攻擊，再用 <code>/r expression:1d3</code> 擲傷害。若命中的是團務玩家，由本人或 KP 用 <code>/cc hp action:damage amount:2</code> 登記這次的傷害（以擲出 2 為例）。</p>
