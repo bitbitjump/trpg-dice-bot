@@ -565,9 +565,12 @@ export class DiscordHandlers {
     const sub = group?.options?.[0];
     if (!group || !sub) throw new Error("缺少 trpg 子指令");
     if (group.name === "session" && sub.name === "start") {
-      const players = parseUserIds(requiredNested<string>(sub, "players"));
+      const players = parseUserIds(nestedOption<string>(sub, "players") ?? "");
+      await deferInteractionResponse(interaction, false);
+      this.deferred.add(interaction);
       const session = await this.trpg.startSession(context.guildId, context.channelId, context.userId, players);
-      await this.reply(interaction, `已在目前頻道開始 CoC 團務。\nKP：<@${context.userId}>\n玩家：${session.playerUserIds.map((id) => `<@${id}>`).join("、") || "—"}\n玩家資源會在第一次實際使用時建立，未知值顯示 —。`, false);
+      const panel = this.scenes.sessionSignupPanel(session);
+      await this.replyWithComponents(interaction, panel.content, panel.components);
       return;
     }
     if (group.name === "session" && sub.name === "end") {

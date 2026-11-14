@@ -14,6 +14,8 @@ async function setup(sequence: number[] = []) {
 }
 async function prepared(scenes: CocScenes, trpg: TrpgService, type: "melee" | "firearm" = "melee") {
   await scenes.open("1", "2", "3", "combat");
+  await scenes.setCombatParticipation("1", "2", "4", true);
+  await scenes.setCombatParticipation("1", "2", "5", true);
   await scenes.configureCombat("1", "2", "4", "4", 80);
   await scenes.configureCombat("1", "2", "5", "5", 60);
   await scenes.addWeapon("1", "2", "4", "4", { name: "武器", skillName: "格鬥", skillValue: 60, damage: "1d4", type, prepared: false });
@@ -28,10 +30,56 @@ test("獎懲骰共用個位、00 為 100，公開全部候選", () => {
   assert.equal(check.result.roll, 20); assert.match(check.text, /候選\[100,80,20\]/u);
   assert.equal(percentile(60, -1, new SequenceRandomSource([0, 0, 2])).result.roll, 100);
 });
+
+test("開團可自行報名，戰鬥只等待選擇參戰的玩家", async () => {
+  const trpg = new TrpgService(new MemoryGuildDataStore());
+  const session = await trpg.startSession("1", "2", "3", []);
+  const controller = new SceneInteractions("fake", "bot", trpg);
+  const signup = (controller.sessionSignupPanel(session).components as any[])[0].components[0];
+  const original = globalThis.fetch;
+  let response: any;
+  globalThis.fetch = async (_url, options) => {
+    response = JSON.parse(String(options?.body));
+    return new Response("{}");
+  };
+  const click = (id: string, actor: string, custom_id: string) => controller.handle({
+    id, token: id, type: 3, guild_id: "1", channel_id: "2", member: { user: { id: actor } },
+    message: { id: "100", content: "" }, data: { custom_id },
+  });
+  try {
+    await click("join1", "4", signup.custom_id);
+    await click("repeat", "4", signup.custom_id);
+    await click("join2", "5", signup.custom_id);
+    assert.match(response.content, /玩家（2）/u);
+    const scenes = new CocScenes(trpg);
+    await scenes.open("1", "2", "3", "combat");
+    const live = (await trpg.getSession("1", "2"))!;
+    assert.deepEqual(live.combat!.actors, []);
+    const action = (controller as any).base("1", "2", live, "combat");
+    const [join, leave] = (controller as any).publicPanel(action, live).components[0].components;
+    await click("outside", "6", join.custom_id);
+    assert.match(response.content, /先按「加入團務」/u);
+    await click("fight4", "4", join.custom_id);
+    await click("fight5", "5", join.custom_id);
+    await click("leave5", "5", leave.custom_id);
+    await scenes.configureCombat("1", "2", "4", "4", 80);
+    await scenes.ready("1", "2", "4", "4", true);
+    await scenes.startCombat("1", "2", "3");
+    const started = (await trpg.getSession("1", "2"))!;
+    assert.deepEqual(started.playerUserIds, ["4", "5"]);
+    assert.deepEqual(started.combat!.order, ["4"]);
+
+    await trpg.endSession("1", "2", "3");
+    await trpg.startSession("1", "2", "3", []);
+    await click("stale", "4", signup.custom_id);
+    assert.equal(response.flags, 64);
+    assert.match(response.content, /面板已失效/u);
+  } finally { globalThis.fetch = original; }
+});
 test("戰鬥準備鎖定、所有權、DEX 排序、反擊同級攻擊方勝及 HP 串接", async () => {
   const { trpg, scenes } = await setup([40, 35, 4]);
   await scenes.open("1", "2", "3", "combat");
-  await assert.rejects(scenes.startCombat("1", "2", "3"), /全員/u);
+  await assert.rejects(scenes.startCombat("1", "2", "3"), /先讓/u);
   await assert.rejects(scenes.configureCombat("1", "2", "3", "4", 80), /只能操作/u);
   await prepared(scenes, trpg);
   await assert.rejects(scenes.configureCombat("1", "2", "4", "4", 60), /階段/u);
@@ -92,6 +140,8 @@ test("槍械故障停止後續射擊、不強制彈匣上限、Build 差 3 不�
 test("弓箭快捷攻擊公開半 DB，只在本次攻防套用手選傷勢規則", async () => {
   const { trpg, scenes } = await setup([35, 3, 5]);
   await scenes.open("1", "2", "3", "combat");
+  await scenes.setCombatParticipation("1", "2", "4", true);
+  await scenes.setCombatParticipation("1", "2", "5", true);
   await scenes.configureCombat("1", "2", "4", "4", 80);
   await scenes.configureCombat("1", "2", "5", "5", 60);
   await scenes.addWeapon("1", "2", "4", "4", { name: "弓箭", skillName: "射擊（弓）", skillValue: 60, damage: "1d6+半DB", type: "missile", prepared: false, fault: 97 });
@@ -132,6 +182,7 @@ test("追逐速度只骰一次，實際 AP、障礙失敗骰與下一輪", async
 });
 test("場景面板 modal 依 Discord 5 欄格式；他人、過期團務不能改資料", async () => {
   const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
+  await scenes.setCombatParticipation("1", "2", "4", true);
   const controller = new SceneInteractions("fake", "bot", trpg);
   const session = (await trpg.getSession("1", "2"))!;
   const base = (controller as any).base("1", "2", session, "combat");
@@ -164,6 +215,8 @@ test("NPC 可先不填數值，KP 首次補資料，已知 HP 不能靠初始化
 });
 test("他人準備不使自己的武器欄失效，同一準備按鈕不能重複寫入", async () => {
   const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
+  await scenes.setCombatParticipation("1", "2", "4", true);
+  await scenes.setCombatParticipation("1", "2", "5", true);
   const controller = new SceneInteractions("fake", "bot", trpg), session = (await trpg.getSession("1", "2"))!;
   const base = (controller as any).base("1", "2", session, "combat");
   const panel = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, session);
@@ -182,6 +235,7 @@ test("他人準備不使自己的武器欄失效，同一準備按鈕不能重�
 
 test("武器範本顯示可編輯預填值，保存使用者改寫的武器欄位", async () => {
   const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
+  await scenes.setCombatParticipation("1", "2", "4", true);
   const controller = new SceneInteractions("fake", "bot", trpg);
   const session = (await trpg.getSession("1", "2"))!;
   const base = (controller as any).base("1", "2", session, "combat");

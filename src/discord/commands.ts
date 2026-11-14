@@ -129,7 +129,7 @@ export const COMMANDS = [
     name: "trpg", description: "跨系統團務工具", options: [
       {
         type: SUBCOMMAND_GROUP, name: "session", description: "團務設定", options: [
-          { type: SUBCOMMAND, name: "start", description: "在目前頻道開始 CoC 團務", options: [{ type: STRING, name: "players", description: "玩家 mentions 或 ID，以空白分隔", required: true, max_length: 1_000 }] },
+          { type: SUBCOMMAND, name: "start", description: "開團並張貼加入按鈕", options: [{ type: STRING, name: "players", description: "預先登記玩家的 @提及或 ID，以空白分隔（選填）", required: false, max_length: 1_000 }] },
           { type: SUBCOMMAND, name: "end", description: "顯示並確認結束目前團務" },
         ],
       },

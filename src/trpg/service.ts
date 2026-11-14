@@ -52,6 +52,18 @@ export class TrpgService {
     return data.sessions.find((session) => session.scopeId === scopeId && session.active);
   }
 
+  async joinSession(guildId: string, scopeId: string, sessionId: string, userId: string): Promise<TrpgSession> {
+    return this.mutateSession(guildId, scopeId, (session) => {
+      if (session.sessionId !== sessionId) throw new Error("這張報名面板已失效");
+      if (session.kpUserId === userId) throw new Error("你已經是這團的 KP");
+      if (!session.playerUserIds.includes(userId)) {
+        session.playerUserIds.push(userId);
+        session.players.push({ userId });
+      }
+      return structuredClone(session);
+    });
+  }
+
   async mutateSession<T>(guildId: string, scopeId: string, operation: (session: TrpgSession, data: GuildTrpgData) => T): Promise<T> {
     return this.store.update(guildId, (data) => operation(requireSession(data, scopeId), data));
   }

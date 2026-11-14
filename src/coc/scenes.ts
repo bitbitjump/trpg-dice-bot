@@ -19,6 +19,7 @@ export type CombatActor = {
   id: string; dex?: number; tieSkill?: number; ready: boolean; done: boolean;
   slots: [string | null, string | null, string | null]; weapons: QuickWeapon[];
   attacks: number; remaining: number; aimed?: boolean; surprise?: boolean; boosted?: boolean;
+  enrollmentId?: string;
 };
 export type CombatRules = "coc" | "pulp";
 type Reinforcement = {
@@ -27,6 +28,7 @@ type Reinforcement = {
 };
 export type CombatState = {
   active: boolean; round: number; phase?: "preparing" | "running"; revision?: number;
+  id?: string;
   rules?: CombatRules;
   actors?: CombatActor[]; order?: string[]; panel?: { channelId: string; messageId: string; page?: number };
   selectedTarget?: string;
@@ -52,10 +54,25 @@ export class CocScenes {
         throw new Error("戰鬥規則已選定，請結束本場後再選其他規則");
       }
       if (kind === "combat" && !session.combat?.phase) {
-        session.combat = { active: true, round: 1, rules: rules ?? "coc", phase: "preparing", revision: 0, actors: session.playerUserIds.map((id) => combatActor(id)), order: [] };
+        session.combat = { id: randomUUID(), active: true, round: 1, rules: rules ?? "coc", phase: "preparing", revision: 0, actors: [], order: [] };
         for (const npc of session.npcs ?? []) { npc.id ??= `npc-${randomUUID()}`; session.combat.actors!.push(combatActor(npc.id, npc.dex, npc.attacks)); }
       }
       if (kind === "chase" && !session.chase?.phase) session.chase = { active: true, round: 1, phase: "preparing", revision: 0, locations: [], actors: [], obstacles: [], order: [], gap: 2 };
+    });
+  }
+
+  async setCombatParticipation(guild: string, scope: string, actor: string, join: boolean): Promise<void> {
+    await this.trpg.mutateSession(guild, scope, (session) => {
+      const player = session.players.find((item) => item.userId === actor);
+      if (!player || !session.playerUserIds.includes(actor)) throw new Error("請先按「加入團務」，再加入戰鬥");
+      const combat = requireCombat(session, "preparing");
+      const actors = combat.actors!;
+      const index = actors.findIndex((item) => item.id === actor);
+      if (join && index === -1) {
+        actors.push({ ...combatActor(actor, player.dexValue), enrollmentId: randomUUID() });
+      } else if (!join && index !== -1) actors.splice(index, 1);
+      else return;
+      combat.revision = (combat.revision ?? 0) + 1;
     });
   }
 
@@ -109,7 +126,8 @@ export class CocScenes {
   async startCombat(guild: string, scope: string, actor: string): Promise<SceneResult> {
     return this.trpg.mutateSession(guild, scope, (session) => {
       kp(session, actor); const combat = requireCombat(session, "preparing");
-      if (!combat.actors?.length || combat.actors.some((item) => !item.ready)) throw new Error("全員準備完成後才能開始戰鬥");
+      if (!combat.actors?.length) throw new Error("請先讓這場要出手的玩家加入戰鬥，或設定參戰 NPC");
+      if (combat.actors.some((item) => !item.ready)) throw new Error("所有已入列的角色準備完成後才能開始戰鬥");
       for (const item of combat.actors) {
         if (combat.actors.some((other) => other.id !== item.id && effectiveDex(other) === effectiveDex(item)) && item.tieSkill === undefined) throw new Error("相同 DEX 的角色需要補充相關戰鬥技能後才能排序");
       }

@@ -11,7 +11,7 @@ export const COC_SESSION_EXAMPLE = `<section class="session-example" aria-labell
   <ol>
     <li>
       <h3>開團 · 你說「今天小雨、阿杰一起跑」</h3>
-      <p><strong>你（KP）</strong>選 <code>/trpg session start</code>，在 <code>players</code> 填 <code>@小雨 @阿杰</code>（實際選兩人的 Discord 提及）。骰塔會回報誰是 KP、誰是這場的玩家。接下來在同一個頻道操作。</p>
+      <p><strong>你（KP）</strong>送出 <code>/trpg session start</code>，讓小雨和阿杰在同一張面板按「加入團務」。需要預先登記玩家時，可填 <code>players</code>。</p>
     </li>
     <li>
       <h3>開場 · 小雨說「我現在 10 血，最大 12」</h3>
@@ -27,7 +27,7 @@ export const COC_SESSION_EXAMPLE = `<section class="session-example" aria-labell
     </li>
     <li>
       <h3>戰鬥 · 你說「守衛衝進來了」</h3>
-      <p><strong>你（KP）</strong>先用 <code>/cc npc</code> 建守衛，再用 <code>/cc combat</code> 開面板。玩家各自填 DEX、選武器並按「準備完成」，你替守衛準備，再按「全員準備後開始」。輪到小雨時，他選守衛和武器；你替守衛選閃避並填技能值。骰塔會結算攻防和傷害。看面板讓下一位行動，等「全員完成」再由你按「下一回合」。</p>
+      <p><strong>你（KP）</strong>先用 <code>/cc npc</code> 建守衛，再用 <code>/cc combat</code> 開面板。這場要出手的玩家先按「加入戰鬥」，再填 DEX、選武器並按「準備完成」。你替守衛準備後按「開始戰鬥」。輪到小雨時，他選守衛和武器，你替守衛選閃避並填技能值。骰塔會在原面板結算攻防和傷害。</p>
     </li>
     <li>
       <h3>收團 · 你說「今天到這裡，可以做成長」</h3>
@@ -150,7 +150,7 @@ export const COC_GUIDE_SECTIONS = [
     title: "開團｜KP 和玩家先做什麼",
     content: `<p class="guide-note">在 Discord 輸入 <code>/</code>，從選單選骰塔的指令，再填出現的欄位。下方的 <code>欄位:值</code> 是填寫範例，像 <code>target:60</code> 就是在 <code>target</code> 欄填 <code>60</code>。看到選單時點中文選項，例如 <code>damage</code> 對應「傷害」。</p>
     <ol>
-      <li><strong>KP 在跑團頻道開團。</strong> 選 <code>/trpg session start</code>，在 <code>players</code> 欄填玩家的 Discord @提及或 ID，多人用空格隔開。下指令的人就是這團的 KP。接下來請在這個頻道擲骰和更新狀態。</li>
+      <li><strong>KP 在跑團頻道開團。</strong> 送出 <code>/trpg session start</code>，玩家在同一張面板按「加入團務」。也可在選填的 <code>players</code> 欄預先登記玩家的 Discord @提及或 ID，多人用空格隔開。</li>
       <li><strong>玩家可以綁定角卡。</strong> 用 <code>/cc login url:</code> 貼入可公開檢視的支援模板連結。<code>/cc sheet</code> 可私下查自己的技能和屬性。試算表有改過時，用 <code>/cc sheet-sync</code> 重新讀取。</li>
       <li><strong>玩家登記這場用的血量。</strong> 在 <code>/cc status</code> 面板按「查看自己的詳細狀態」→「初始化未知資源」。下方有實際填法。</li>
     </ol>`,
@@ -221,7 +221,7 @@ export const COC_GUIDE_SECTIONS = [
     content: `<ol>
       <li><strong>KP 開面板。</strong> 在已開團的頻道用 <code>/cc combat</code>。整場預設要用 Pulp 時用 <code>/cc combat rules:pulp</code>。要加入臨時敵人時，KP 可用 <code>/cc npc name:守衛</code>，在表單填 HP、DEX 等，再從戰鬥面板的「KP：設定臨時 NPC」替敵人準備。</li>
       <li><strong>玩家在開戰前新增武器。</strong> 按「設定自己的準備」→「新增武器資料」→選範本。骰塔會預填名稱、基礎技能值、傷害、類型及可用的容量與故障值。請按角卡修改技能值，其餘欄位也可編輯。送出後在「武器欄 1」選放入的武器。準備期間若已鎖定，先按「修改」。</li>
-      <li><strong>每人填 DEX 並準備。</strong> 在個人面板按「DEX／同值技能」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。按「準備完成」後，由 KP 按「全員準備後開始」。</li>
+      <li><strong>這場要出手的人按「加入戰鬥」。</strong> 在個人面板填「DEX／同值技能」並按「準備完成」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。KP 只等已入列的角色準備完成，再按「開始戰鬥」。開打前可按「退出戰鬥」。</li>
       <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。按武器後送出攻擊表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械可填本次發數與故障值，例如 <code>1/96</code>。</li>
       <li><strong>等目標在同一面板回應。</strong> 近戰目標選「反擊」或「閃避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。攻防骰值、傷害與 HP 會更新到面板。一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
       <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。按「下一回合」或用 <code>/cc combat action:next</code> 後，KP 可以直接開始，或先登記一隻以上的增援怪物。確認後，增援才會出現在原戰鬥面板，並依 DEX 加入下一輪。打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>

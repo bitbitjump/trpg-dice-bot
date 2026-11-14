@@ -341,7 +341,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       ['/sr','暗骰；完整結果只有你本人看得到。'],
       ['/table roll','擲目前伺服器保存的自訂骰表。'],
       ['/table import','用下一則多行訊息匯入自訂骰表。'],
-      ['/trpg session start','在目前頻道開始團務並登記玩家。'],
+      ['/trpg session start','在目前頻道開團，玩家可按鈕自行加入。'],
       ['/trpg note recap','保存你的多行團務回顧筆記。'],
       ['/cc check','進行 CoC 7版百分骰技能或屬性檢定。'],
       ['/cc sc','進行理智檢定並計算 SAN 損失。'],
@@ -524,7 +524,7 @@ function renderCommandsPage(displayName: string): string {
       ["/table delete", "確認後刪除骰表"],
     ]],
     ["跨系統團務", [
-      ["/trpg session start", "在目前頻道開始團務並登記玩家"],
+      ["/trpg session start", "在目前頻道開團，玩家可按鈕自行加入"],
       ["/trpg session end", "確認後結束目前團務"],
       ["/trpg note recap", "擷取下一則多行團務筆記"],
       ["/trpg note last", "顯示目前頻道的團務白板筆記"],

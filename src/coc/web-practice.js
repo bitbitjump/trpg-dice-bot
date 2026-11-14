@@ -228,14 +228,15 @@ function markRecord() {
 
 const steps = {
   start: {
-    actor: "KP", command: "/trpg session start", prompt: "你是 KP。開團並把玩家加到名單。",
-    fields: [["players", "例如 @小雨 @阿杰"]],
-    demo: { players: "@小雨" },
-    run(data) {
-      if (!/\S/u.test(data.players)) throw new Error("請填至少一位玩家。");
-      say("骰塔", "已在 #跑團 開團。玩家：" + data.players + "。以下用「小雨」示範玩家操作。");
-      return "status";
+    actor: "KP", command: "/trpg session start", prompt: "你是 KP。送出指令，讓玩家自己報名。",
+    run() {
+      say("骰塔", "【CoC 團務】\n要參團的人請按「加入團務」。");
+      return "join-session";
     },
+  },
+  "join-session": {
+    actor: "小雨", prompt: "你是小雨。從團務面板加入。",
+    buttons: [["加入團務", () => { say("骰塔", "玩家：小雨"); return "status"; }]],
   },
   status: {
     actor: "小雨", command: "/cc status", prompt: "現在是玩家小雨。先開團務狀態面板。",
@@ -350,10 +351,14 @@ const steps = {
       const pulp = data.rules === "pulp";
       state.combatRules = pulp ? "pulp" : "coc";
       say("骰塔", "【戰鬥｜準備】\n規則：" + (pulp ? "Pulp Cthulhu（玩家英雄傷勢）" : "CoC 7 版") +
-        "\n小雨｜尚未準備\n" + state.guard.name + "｜尚未準備");
+        "\n要出手的玩家請按「加入戰鬥」。\n" + state.guard.name + "｜尚未準備");
       if (pulp) say("KP", "正式團務先登記 Pulp 角卡的 HP。這個範例練習武器準備和攻防操作。");
-      return "personal-prep";
+      return "join-combat";
     },
+  },
+  "join-combat": {
+    actor: "小雨", prompt: "這場小雨要參戰。在公開面板加入戰鬥。",
+    buttons: [["加入戰鬥", () => { say("骰塔", "小雨｜尚未準備"); return "personal-prep"; }]],
   },
   "personal-prep": {
     actor: "小雨", prompt: "玩家在公開面板打開自己的準備。",
@@ -434,7 +439,7 @@ const steps = {
   },
   "battle-start": {
     actor: "KP", prompt: "兩邊都準備好了，KP 在公開面板開戰。順序依 DEX，同值時比戰鬥技能。",
-    buttons: [["全員準備後開始", () => {
+    buttons: [["開始戰鬥", () => {
       state.guardFirst = state.guard.dex > state.dex || state.guard.dex === state.dex && state.tie < 50;
       say("骰塔", "【戰鬥｜第 1 輪】\n目前行動：" + (state.guardFirst ? state.guard.name : "小雨"));
       return state.guardFirst ? "guard-pass" : "target";
