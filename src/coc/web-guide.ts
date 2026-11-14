@@ -63,7 +63,7 @@ export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practic
       </label>
       <label>選擇練習
         <select data-lesson>
-          <option value="start">跑一場：從開團到收團</option>
+          <option value="start">從開團到收團</option>
           <option value="status">登記 HP 和扣血</option>
           <option value="check">技能檢定和成長</option>
           <option value="npc">戰鬥攻防和下一輪</option>
@@ -124,11 +124,10 @@ export const COC_GUIDE_CSS = `
   #coc-practice button:focus-visible,#hp-practice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   #coc-practice [data-buttons],#coc-practice [data-reset]{margin-top:.6rem}
   #coc-practice [data-command-form]{border:1px solid #515665;background:#20232b;padding:.7rem;border-radius:.6rem}
-  .practice-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem .85rem;margin:.8rem 0;padding:.7rem;background:#24272f;border:1px solid #454a58;border-radius:.55rem}
-  .practice-selectors label{min-width:0;color:#d4d6dc;font-size:.9rem;font-weight:600}
-  .practice-selectors select,.practice-input input{display:block;width:100%;min-height:2.65rem;margin-top:.3rem;padding:.45rem .55rem;border:1px solid #646a7d;border-radius:.4rem;background:#191c22;color:#fff;font:inherit}
-  .practice-selectors select{font-size:1rem;font-weight:400}
-  @media(max-width:48rem){.practice-selectors{grid-template-columns:minmax(0,1fr)}}
+  .practice-selectors{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.75fr);gap:clamp(.4rem,2vw,.8rem);margin:.75rem 0;padding-bottom:.75rem;border-bottom:1px solid #454a58}
+  .practice-selectors label{min-width:0;color:#c6cad9;font-size:.85rem;font-weight:600}
+  .practice-selectors select,.practice-input input{display:block;width:100%;min-width:0;min-height:2.65rem;margin-top:.3rem;padding:.4rem .5rem;border:1px solid #646a7d;border-radius:.4rem;background:#191c22;color:#fff;font:inherit}
+  .practice-selectors select{min-height:2.75rem;background:#252830;font-size:clamp(.875rem,3.8vw,1rem);font-weight:400}
   #coc-practice [data-suggestions]{margin-bottom:.55rem}
   .practice-results{margin:.85rem 0 0;border-top:1px solid #454a58}
   .practice-results h3{margin:.7rem 0 .4rem;font-size:1rem}
