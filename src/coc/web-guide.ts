@@ -55,19 +55,23 @@ export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practic
   <div data-practice-ui hidden>
     <div class="practice-selectors">
       <label>練習視角
-        <select data-perspective>
-          <option value="both">雙視角</option>
-          <option value="player">玩家</option>
-          <option value="kp">KP</option>
-        </select>
+        <span class="practice-select">
+          <select data-perspective>
+            <option value="both">雙視角</option>
+            <option value="player">玩家</option>
+            <option value="kp">KP</option>
+          </select>
+        </span>
       </label>
       <label>選擇練習
-        <select data-lesson>
-          <option value="start">從開團到收團</option>
-          <option value="status">登記 HP 和扣血</option>
-          <option value="check">技能檢定和成長</option>
-          <option value="npc">戰鬥攻防和下一輪</option>
-        </select>
+        <span class="practice-select">
+          <select data-lesson>
+            <option value="start">從開團到收團</option>
+            <option value="status">HP 與扣血</option>
+            <option value="check">檢定與成長</option>
+            <option value="npc">攻防與回合</option>
+          </select>
+        </span>
       </label>
     </div>
     <div class="practice-results" data-results hidden>
@@ -124,10 +128,13 @@ export const COC_GUIDE_CSS = `
   #coc-practice button:focus-visible,#hp-practice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   #coc-practice [data-buttons],#coc-practice [data-reset]{margin-top:.6rem}
   #coc-practice [data-command-form]{border:1px solid #515665;background:#20232b;padding:.7rem;border-radius:.6rem}
-  .practice-selectors{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.75fr);gap:clamp(.4rem,2vw,.8rem);margin:.75rem 0;padding-bottom:.75rem;border-bottom:1px solid #454a58}
+  .practice-selectors{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:clamp(.75rem,4vw,1.25rem);margin:.75rem 0;padding:.1rem .25rem .75rem;border-bottom:1px solid #454a58}
   .practice-selectors label{min-width:0;color:#c6cad9;font-size:.85rem;font-weight:600}
   .practice-selectors select,.practice-input input{display:block;width:100%;min-width:0;min-height:2.65rem;margin-top:.3rem;padding:.4rem .5rem;border:1px solid #646a7d;border-radius:.4rem;background:#191c22;color:#fff;font:inherit}
-  .practice-selectors select{min-height:2.75rem;background:#252830;font-size:clamp(.875rem,3.8vw,1rem);font-weight:400}
+  .practice-select{position:relative;display:block}
+  .practice-select::after{content:"";position:absolute;top:50%;right:1rem;width:.42rem;height:.42rem;border:solid #d4d8ea;border-width:0 1.5px 1.5px 0;transform:translateY(-65%) rotate(45deg);pointer-events:none}
+  .practice-selectors select{appearance:none;min-height:2.75rem;padding-inline:.55rem 1.9rem;background:#252830;font-size:clamp(.875rem,3.8vw,1rem);font-weight:400;text-overflow:ellipsis}
+  @media(forced-colors:active){.practice-select::after{display:none}.practice-selectors select{appearance:auto;padding-inline-end:.5rem}}
   #coc-practice [data-suggestions]{margin-bottom:.55rem}
   .practice-results{margin:.85rem 0 0;border-top:1px solid #454a58}
   .practice-results h3{margin:.7rem 0 .4rem;font-size:1rem}
