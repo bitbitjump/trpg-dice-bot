@@ -18,6 +18,7 @@ import { ensureCommandsRegistered } from "./discord/rest.ts";
 import { isDiscordUserActivity, RenderActivityTouch } from "./render-activity.ts";
 import { createHttpInteractionHandler } from "./discord/http-interactions.ts";
 import { textRollScopes } from "./discord/text-roll-scope.ts";
+import { TextRollApprovalSync } from "./discord/text-roll-approvals.ts";
 
 const config = loadConfig();
 const tables = new DiscordChannelTableStore(config.token, config.applicationId);
@@ -29,6 +30,15 @@ const approvals = new ApprovalManager(
   config.publicUrl,
   config.oauthRedirectUri,
 );
+const workerUrl = process.env.CLOUD_TEXT_ROLL_WORKER_URL?.trim();
+const cloudTextRoll = workerUrl
+  ? new TextRollApprovalSync(workerUrl, config.token, () => approvals.persistedGuildSnapshot())
+  : undefined;
+if (cloudTextRoll) approvals.onPersistedGuildsChanged = () => cloudTextRoll.refresh();
+// Refresh only from an already awake Render process. The Worker never polls Render.
+const approvalSyncTimer = cloudTextRoll && setInterval(() => {
+  if (gateway.status().gatewayReady) cloudTextRoll.refresh();
+}, 60_000).unref();
 const usage = new UsageMonitor(config.token, config.ownerUserId, config.renderApiKey, config.renderServiceId);
 const guildData = new DiscordGuildDataStore(config.token, config.applicationId);
 const trpg = new TrpgService(guildData);
@@ -54,11 +64,13 @@ const handlers = new DiscordHandlers(
   sheetBindings,
   heavyTasks,
   textRollScopes(process.env.CLOUD_TEXT_ROLL_CHANNELS),
+  (guildId) => cloudTextRoll?.handlesGuild(guildId) ?? false,
 );
 let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {
   if (isDiscordUserActivity(eventName, data)) renderActivity.touch();
   await handlers.dispatch(eventName, data, () => renderActivity.touch());
+  if (eventName === "READY") cloudTextRoll?.refresh();
   if (eventName === "READY" && !commandSyncStarted) {
     commandSyncStarted = true;
     void ensureCommandsRegistered(config.token, config.applicationId, COMMANDS, config.guildId)
@@ -93,6 +105,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     console.log(`收到 ${signal}，正在關閉`);
     gateway.stop();
+    if (approvalSyncTimer) clearInterval(approvalSyncTimer);
     usage.stop();
     webServer.close(() => { process.exitCode = 0; });
   });

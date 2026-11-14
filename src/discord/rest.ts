@@ -234,12 +234,62 @@ export async function replyToChannelMessage(token: string, channelId: string, me
     await sendChannelAttachment(token, channelId, "骰值太長，完整擲骰結果請見附件。", "dice-roll.txt", content, messageId);
     return;
   }
-  await discordRequest(`/channels/${channelId}/messages`, {
-    token,
-    method: "POST",
-    attempts: 1,
-    body: { content, message_reference: reference, nonce: messageId, enforce_nonce: true, allowed_mentions: { parse: [], replied_user: false } },
-  });
+  await postChannelMessage(token, channelId, JSON.stringify({
+    content, message_reference: reference, nonce: messageId, enforce_nonce: true,
+    allowed_mentions: { parse: [], replied_user: false },
+  }), true);
+}
+
+const channelCooldowns = new Map<string, number>();
+let globalChannelCooldown = 0;
+
+async function postChannelMessage(token: string, channelId: string, body: string | FormData, retryLimited: boolean): Promise<void> {
+  const deadline = Date.now() + 25_000;
+  for (let attempt = 0; ; attempt++) {
+    const now = Date.now();
+    for (const [id, until] of channelCooldowns) if (until <= now) channelCooldowns.delete(id);
+    const until = Math.max(globalChannelCooldown, channelCooldowns.get(channelId) ?? 0);
+    if (until > now) {
+      if (until > deadline) throw new Error("Discord 訊息限流等待超時");
+      await new Promise((resolve) => setTimeout(resolve, until - now));
+      continue;
+    }
+    assertDiscordApiAvailable();
+    const response = await fetch(`${API_BASE}/channels/${channelId}/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bot ${token}`,
+        "User-Agent": DISCORD_USER_AGENT,
+        ...(typeof body === "string" ? { "Content-Type": "application/json" } : {}),
+      },
+      body,
+      signal: AbortSignal.timeout(Math.max(1, Math.min(10_000, deadline - Date.now()))),
+    });
+    if (response.ok) {
+      void response.body?.cancel().catch(() => {});
+      const resetAfter = Number(response.headers.get("X-RateLimit-Reset-After"));
+      if (response.headers.get("X-RateLimit-Remaining") === "0" && Number.isFinite(resetAfter) && resetAfter > 0) {
+        channelCooldowns.set(channelId, Date.now() + Math.ceil(resetAfter * 1_000));
+      }
+      return;
+    }
+    const details = await response.text();
+    if (recordDiscordCloudflareBlock(response, details)) throw new DiscordApiCircuitOpenError();
+    if (response.status === 429) {
+      const limited = safeJson(details) as { retry_after?: number; global?: boolean } | undefined;
+      const delay = Number(response.headers.get("Retry-After") ?? limited?.retry_after ?? Number.NaN);
+      if (Number.isFinite(delay) && delay >= 0) {
+        const reset = Date.now() + Math.ceil(delay * 1_000) + 25;
+        if (limited?.global || response.headers.get("X-RateLimit-Global") === "true") {
+          globalChannelCooldown = Math.max(globalChannelCooldown, reset);
+        } else {
+          channelCooldowns.set(channelId, Math.max(channelCooldowns.get(channelId) ?? 0, reset));
+        }
+        if (retryLimited && attempt < 2 && reset <= deadline) continue;
+      }
+    }
+    throw new Error(`Discord 訊息傳送失敗 ${response.status}：${summarizeDiscordBody(details)}`);
+  }
 }
 
 export async function createDm(token: string, recipientId: string): Promise<{ id: string }> {
@@ -262,8 +312,10 @@ export async function getDiscordMessage<T>(token: string, channelId: string, mes
   return discordRequest(`/channels/${channelId}/messages/${messageId}`, { token });
 }
 
-export async function listDiscordMessages<T>(token: string, channelId: string, limit = 100): Promise<T> {
-  return discordRequest(`/channels/${channelId}/messages?limit=${Math.min(100, Math.max(1, limit))}`, { token });
+export async function listDiscordMessages<T>(token: string, channelId: string, limit = 100, before?: string): Promise<T> {
+  const params = new URLSearchParams({ limit: String(Math.min(100, Math.max(1, limit))) });
+  if (before) params.set("before", before);
+  return discordRequest(`/channels/${channelId}/messages?${params}`, { token });
 }
 
 export async function leaveGuild(token: string, guildId: string): Promise<void> {
@@ -333,7 +385,6 @@ export async function sendChannelAttachment(
   data: string,
   replyToMessageId?: string,
 ): Promise<void> {
-  assertDiscordApiAvailable();
   const form = new FormData();
   form.set("payload_json", JSON.stringify({
     content,
@@ -344,17 +395,7 @@ export async function sendChannelAttachment(
     } : {}),
   }));
   form.set("files[0]", new Blob([data], { type: filename.endsWith(".txt") ? "text/plain;charset=utf-8" : "application/json" }), filename);
-  const response = await fetch(`${API_BASE}/channels/${channelId}/messages`, {
-    method: "POST",
-    headers: { Authorization: `Bot ${token}`, "User-Agent": DISCORD_USER_AGENT },
-    body: form,
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) {
-    const details = await response.text();
-    if (recordDiscordCloudflareBlock(response, details)) throw new DiscordApiCircuitOpenError();
-    throw new Error(`Discord 附件傳送失敗 ${response.status}：${details.slice(0, 500)}`);
-  }
+  await postChannelMessage(token, channelId, form, Boolean(replyToMessageId));
 }
 
 export async function updateDeferredComponentMessage(

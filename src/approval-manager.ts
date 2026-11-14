@@ -28,7 +28,7 @@ export type ManagementSession = {
   guilds: Array<{ id: string; name: string }>;
 };
 type ApprovalStatus = "pending" | "approved" | "denied";
-type ApprovalMessage = { id: string; channel_id?: string; content: string };
+type ApprovalMessage = { id: string; channel_id?: string; content: string; author?: { id?: string } };
 type ComponentInteraction = {
   id: string;
   token: string;
@@ -45,6 +45,7 @@ export class ApprovalManager {
   private dmChannelId?: string;
   private readonly approvedGuilds = new Set<string>();
   private readonly persistedGuilds = new Set<string>();
+  private readonly decisionsThisProcess = new Set<string>();
   private readonly token: string;
   private readonly applicationId: string;
   private readonly clientSecret: string;
@@ -54,6 +55,7 @@ export class ApprovalManager {
   private approvalRecordsLoaded = false;
   private initialization?: Promise<void>;
   private lastInitializationAttemptAt = 0;
+  onPersistedGuildsChanged?: () => void;
 
   constructor(
     token: string,
@@ -78,13 +80,26 @@ export class ApprovalManager {
       try {
         const channel = await createDm(this.token, this.ownerUserId);
         this.dmChannelId = channel.id;
-        const messages = await listDiscordMessages<ApprovalMessage[]>(this.token, channel.id, 100);
-        for (const message of messages) {
-          const record = parseRecord(message.content);
-          if (record?.status === "approved") {
-            this.approvedGuilds.add(record.guildId);
-            this.persistedGuilds.add(record.guildId);
+        const decisions = new Map<string, "approved" | "denied">();
+        let before: string | undefined;
+        for (;;) {
+          const messages = await listDiscordMessages<ApprovalMessage[]>(this.token, channel.id, 100, before);
+          for (const message of messages) {
+            if (message.author?.id !== this.applicationId) continue;
+            const record = parseRecord(message.content);
+            if (record && record.status !== "pending" && !decisions.has(record.guildId)) {
+              decisions.set(record.guildId, record.status);
+            }
           }
+          if (messages.length < 100) break;
+          const oldest = messages.at(-1)?.id;
+          if (!oldest || oldest === before) throw new Error("核准紀錄分頁未前進");
+          before = oldest;
+        }
+        for (const [guildId, status] of decisions) {
+          if (status !== "approved" || this.decisionsThisProcess.has(guildId)) continue;
+          this.approvedGuilds.add(guildId);
+          this.persistedGuilds.add(guildId);
         }
         this.approvalRecordsLoaded = true;
       } catch (error) {
@@ -96,6 +111,13 @@ export class ApprovalManager {
     } finally {
       this.initialization = undefined;
     }
+  }
+
+  async persistedGuildSnapshot(): Promise<string[] | undefined> {
+    if (!this.approvalRecordsLoaded && Date.now() - this.lastInitializationAttemptAt >= 30_000) {
+      await this.initialize();
+    }
+    if (this.approvalRecordsLoaded) return [...this.persistedGuilds].sort();
   }
 
   oauthStartUrl(mode: OAuthMode = "install"): string {
@@ -322,11 +344,6 @@ export class ApprovalManager {
     }
     await deferComponentUpdate(interaction);
     const status: ApprovalStatus = parsed.action === "approve" ? "approved" : "denied";
-    if (status === "approved") {
-      this.approvedGuilds.add(parsed.guildId);
-      this.persistedGuilds.add(parsed.guildId);
-    }
-    else this.approvedGuilds.delete(parsed.guildId);
     const updated = message.content
       .replace("狀態：等待你的決定", status === "approved" ? "狀態：✅ 已同意" : "狀態：❌ 已拒絕")
       .replace(RECORD_PATTERN, `BOT_APPROVAL:v1:${status}:${parsed.userId}:${parsed.guildId}`);
@@ -349,6 +366,15 @@ export class ApprovalManager {
         },
       ],
     }]);
+    this.decisionsThisProcess.add(parsed.guildId);
+    if (status === "approved") {
+      this.approvedGuilds.add(parsed.guildId);
+      this.persistedGuilds.add(parsed.guildId);
+    } else {
+      this.approvedGuilds.delete(parsed.guildId);
+      this.persistedGuilds.delete(parsed.guildId);
+    }
+    this.onPersistedGuildsChanged?.();
     return true;
   }
 
@@ -373,6 +399,8 @@ export class ApprovalManager {
             allowed_mentions: { parse: [] },
           });
           this.persistedGuilds.add(guildId);
+          this.decisionsThisProcess.add(guildId);
+          this.onPersistedGuildsChanged?.();
         } catch (error) {
           console.error("無法保存首次安裝核准紀錄", error instanceof Error ? error.message : "UnknownError");
         }

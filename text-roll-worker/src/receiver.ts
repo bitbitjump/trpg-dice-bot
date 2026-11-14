@@ -4,31 +4,43 @@ import { parseTextRoll, rollTextDice } from "../../src/discord/text-roll.ts";
 import { isSnowflake, textRollScope } from "../../src/discord/text-roll-scope.ts";
 
 const MAX_MESSAGE_AGE = 30_000;
-const MAX_PENDING = 4;
-const PER_CHANNEL_INTERVAL = 800;
+const MAX_ACTIVE_CHANNELS = 6;
+const MAX_OUTSTANDING = 192;
+const MAX_PER_CHANNEL = 32;
+const MAX_QUEUE_AGE = 90_000;
+const MAX_RECENT_IDS = 4_096;
 type IncomingMessage = {
   id?: unknown; guild_id?: unknown; channel_id?: unknown; content?: unknown; type?: unknown; webhook_id?: unknown;
   author?: { id?: unknown; bot?: boolean };
 };
 
+type RollJob = {
+  guildId: string;
+  messageId: string;
+  roll: NonNullable<ReturnType<typeof parseTextRoll>>;
+  queuedAt: number;
+  finish: () => void;
+};
+
 export class TextRollReceiver {
-  private pending = 0;
-  private readonly lastRoll = new Map<string, number>();
+  private outstanding = 0;
+  private readonly queues = new Map<string, RollJob[]>();
+  private readonly active = new Set<string>();
   private readonly recent = new Map<string, number>();
   private counters = { sent: 0, failed: 0, skipped: 0 };
   private readonly token: string;
-  private readonly scopes: ReadonlySet<string>;
+  private readonly allows: (guildId: string, channelId: string) => boolean;
   private readonly reply: typeof replyToChannelMessage;
   private readonly now: () => number;
 
   constructor(
     token: string,
-    scopes: ReadonlySet<string>,
+    scopes: ReadonlySet<string> | ((guildId: string, channelId: string) => boolean),
     reply = replyToChannelMessage,
     now = Date.now,
   ) {
     this.token = token;
-    this.scopes = scopes;
+    this.allows = typeof scopes === "function" ? scopes : (guildId, channelId) => scopes.has(textRollScope(guildId, channelId));
     this.reply = reply;
     this.now = now;
   }
@@ -40,30 +52,64 @@ export class TextRollReceiver {
     const m = payload as IncomingMessage;
     if (!isSnowflake(m.id) || !isSnowflake(m.guild_id) || !isSnowflake(m.channel_id)
       || !isSnowflake(m.author?.id) || m.author?.bot || m.webhook_id || (m.type !== 0 && m.type !== 19)
-      || !this.scopes.has(textRollScope(m.guild_id, m.channel_id))
+      || !this.allows(m.guild_id, m.channel_id)
       || typeof m.content !== "string" || m.content.length > 2_000) return;
     const now = this.now();
     const createdAt = Number((BigInt(m.id) >> 22n) + 1420070400000n);
     if (now - createdAt > MAX_MESSAGE_AGE || createdAt - now > 5_000 || this.recent.has(m.id)) return;
     const roll = parseTextRoll(m.content);
     if (!roll) return;
-    if (this.pending >= MAX_PENDING || now - (this.lastRoll.get(m.channel_id) ?? -Infinity) < PER_CHANNEL_INTERVAL) {
+    const channelId = m.channel_id;
+    const guildId = m.guild_id;
+    const messageId = m.id;
+    const queue = this.queues.get(channelId) ?? [];
+    if (this.outstanding >= MAX_OUTSTANDING || queue.length + Number(this.active.has(channelId)) >= MAX_PER_CHANNEL) {
       this.counters.skipped++; return;
     }
-    this.lastRoll.set(m.channel_id, now);
-    for (const [id, seenAt] of this.recent) if (now - seenAt > MAX_MESSAGE_AGE) this.recent.delete(id);
-    this.recent.set(m.id, now);
-    this.pending++;
+    for (const [id, seenAt] of this.recent) {
+      if (now - seenAt <= MAX_MESSAGE_AGE && this.recent.size < MAX_RECENT_IDS) break;
+      this.recent.delete(id);
+    }
+    this.recent.set(messageId, now);
+    this.outstanding++;
+    await new Promise<void>((finish) => {
+      queue.push({ guildId, messageId, roll, queuedAt: now, finish });
+      this.queues.set(channelId, queue);
+      this.drain();
+    });
+  }
+
+  private drain(): void {
+    for (const [channelId, queue] of this.queues) {
+      if (this.active.size >= MAX_ACTIVE_CHANNELS) break;
+      if (this.active.has(channelId)) continue;
+      const job = queue.shift()!;
+      this.active.add(channelId);
+      this.queues.delete(channelId);
+      if (queue.length) this.queues.set(channelId, queue);
+      void this.send(channelId, job).finally(() => {
+        this.active.delete(channelId);
+        this.outstanding--;
+        job.finish();
+        this.drain();
+      });
+    }
+  }
+
+  private async send(channelId: string, job: RollJob): Promise<void> {
+    if (!this.allows(job.guildId, channelId) || this.now() - job.queuedAt > MAX_QUEUE_AGE) {
+      this.counters.skipped++;
+      return;
+    }
     try {
       let text: string;
-      try { text = rollTextDice(roll); }
+      try { text = rollTextDice(job.roll); }
       catch (error) {
         if (!(error instanceof DiceEvaluationError)) throw error;
         text = `擲骰失敗：${error.message}`;
       }
-      await this.reply(this.token, m.channel_id, m.id, text);
+      await this.reply(this.token, channelId, job.messageId, text);
       this.counters.sent++;
     } catch { this.counters.failed++; }
-    finally { this.pending--; }
   }
 }

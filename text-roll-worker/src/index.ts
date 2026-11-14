@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
-import { isSnowflake, textRollScopes } from "../../src/discord/text-roll-scope.ts";
+import { isSnowflake, textRollScope, textRollScopes } from "../../src/discord/text-roll-scope.ts";
+import { readGuildSnapshot, SYNC_PATH, type GuildSnapshot } from "../../src/discord/text-roll-approvals.ts";
 import { TextRollGateway } from "./gateway.ts";
 import { TextRollReceiver } from "./receiver.ts";
 
@@ -19,11 +20,19 @@ export class DiceGateway extends DurableObject {
   private gateway?: TextRollGateway;
   private receiver?: TextRollReceiver;
   private readonly mode: "probe" | "live" | "off";
+  private readonly scopes: Set<string>;
+  private snapshot?: GuildSnapshot;
+  private approvedGuilds = new Set<string>();
 
   constructor(ctx: ConstructorParameters<typeof DurableObject>[0], env: Env) {
     super(ctx, env);
     this.settings = env;
     this.mode = env.DICE_GATEWAY_MODE === "probe" || env.DICE_GATEWAY_MODE === "live" ? env.DICE_GATEWAY_MODE : "off";
+    this.scopes = textRollScopes(env.TEXT_ROLL_CHANNELS);
+    ctx.blockConcurrencyWhile(async () => {
+      this.snapshot = await ctx.storage.get<GuildSnapshot>("approved-guilds");
+      this.approvedGuilds = new Set(this.snapshot?.guildIds);
+    });
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -36,19 +45,45 @@ export class DiceGateway extends DurableObject {
       return Response.json({
         mode: this.mode,
         ...(this.gateway?.status() ?? { ready: false, fatalCode: null }),
+        guildSync: this.snapshot !== undefined,
+        approvedGuilds: this.approvedGuilds.size,
         ...this.receiver?.status(),
       }, { headers: { "Cache-Control": "no-store" } });
     }
+    if (path === SYNC_PATH && request.method === "POST") return this.syncGuilds(request);
     return new Response(null, { status: 404 });
+  }
+
+  private async syncGuilds(request: Request): Promise<Response> {
+    const token = this.settings.DISCORD_TOKEN?.trim();
+    if (this.mode !== "live" || !token) return new Response(null, { status: 404 });
+    const snapshot = await readGuildSnapshot(request, token);
+    if (!snapshot) return new Response(null, { status: 401 });
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (snapshot.timestamp <= (this.snapshot?.timestamp ?? 0)) return new Response(null, { status: 409 });
+      const changed = !this.snapshot || snapshot.guildIds.length !== this.approvedGuilds.size
+        || snapshot.guildIds.some((guildId) => !this.approvedGuilds.has(guildId));
+      if (changed) {
+        await this.ctx.storage.put("approved-guilds", snapshot);
+        this.approvedGuilds = new Set(snapshot.guildIds);
+      }
+      this.snapshot = snapshot;
+      this.tick();
+      return Response.json({ ready: this.gateway?.status().ready === true }, { headers: { "Cache-Control": "no-store" } });
+    });
   }
 
   private tick(): void {
     const token = this.settings.DISCORD_TOKEN?.trim();
     const applicationId = this.settings.DISCORD_APPLICATION_ID;
-    const scopes = textRollScopes(this.settings.TEXT_ROLL_CHANNELS);
-    if (this.mode === "off" || !token || !isSnowflake(applicationId) || scopes.size === 0) return;
+    if (this.mode === "off" || !token || !isSnowflake(applicationId)) return;
+    if (!this.snapshot && this.scopes.size === 0) return;
     if (!this.gateway) {
-      if (this.mode === "live") this.receiver = new TextRollReceiver(token, scopes);
+      if (this.mode === "live") {
+        this.receiver = new TextRollReceiver(token, (guildId, channelId) => this.snapshot
+          ? this.approvedGuilds.has(guildId)
+          : this.scopes.has(textRollScope(guildId, channelId)));
+      }
       this.gateway = new TextRollGateway(token, applicationId, (message) => {
         if (this.receiver) this.ctx.waitUntil(this.receiver.handle(message).catch(() => undefined));
       });
@@ -59,9 +94,14 @@ export class DiceGateway extends DurableObject {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (request.method !== "GET" || new URL(request.url).pathname !== "/healthz") return new Response(null, { status: 404 });
-    // This route only reads aggregate status, never connects the bot or returns IDs or credentials.
-    return env.DICE_GATEWAY.getByName(OBJECT_NAME).fetch(new Request(`${INTERNAL_URL}/status`));
+    const path = new URL(request.url).pathname;
+    if (request.method === "GET" && path === "/healthz") {
+      return env.DICE_GATEWAY.getByName(OBJECT_NAME).fetch(new Request(`${INTERNAL_URL}/status`));
+    }
+    if (request.method === "POST" && path === SYNC_PATH && request.headers.has("X-Dice-Signature")) {
+      return env.DICE_GATEWAY.getByName(OBJECT_NAME).fetch(new Request(`${INTERNAL_URL}${SYNC_PATH}`, request));
+    }
+    return new Response(null, { status: 404 });
   },
   async scheduled(_controller: unknown, env: Env): Promise<void> {
     if (env.DICE_GATEWAY_MODE !== "probe" && env.DICE_GATEWAY_MODE !== "live") return;

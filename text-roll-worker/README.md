@@ -1,11 +1,12 @@
-# 骰塔常駐文字骰｜單頻道試跑
+# 骰塔常駐文字骰
 
-使用現有骰塔 Application。Render 可照常休眠；此獨立 Worker 維持一條 Discord Gateway 連線，只處理允許清單中完整且新收到的純文字骰式，例如 `2d6`、`6 4d6kh3`。Slash Commands、按鈕、角卡、骰表、筆記與團務仍由既有 Render／喚醒入口處理。不靠定時請求喚醒 Render。
+使用現有骰塔 Application。Render 可照常休眠。此 Worker 維持一條 Discord Gateway 連線，處理已核准且已安裝骰塔的伺服器中完整、新收到的純文字骰式，例如 `2d6`、`6 4d6kh3`。各頻道依序回覆，可並行處理多個團。Slash Commands、按鈕、角卡、骰表、筆記與團務仍由既有 Render／喚醒入口處理。
 
 ## 安全與免費界線
 
 - 只在 Workers **Free** 使用一個 SQLite Durable Object，不能升級方案。2 分鐘的排程只檢查這一條 Gateway 連線，必要時依退避重連，不敲 Render。
-- Discord 的 Gateway 可能送來機器人可讀的其他頻道事件；程式先依 guild/channel 清單排除，才辨識骰式。普通聊天、機器人訊息、Webhook、逾期訊息不回覆、不儲存、不記錄、不轉送。沒有歷史補抓。
+- 程式先驗證伺服器核准，再辨識可以讀取的頻道事件。普通聊天、機器人訊息、Webhook、逾期訊息不回覆、不儲存、不記錄、不轉送。沒有歷史補抓。
+- Render 首次連上 Gateway 及核准有變動時，送出簽名的伺服器 ID 清單。Worker 只持久化清單與同步時間，不讀取核准私訊。排隊中的骰式暫存於記憶體，結果直接回 Discord。
 - `DISCORD_TOKEN` 必須是 Cloudflare **Secret**，不得放進本檔、Git、明文 vars 或聊天。無需 OAuth Client Secret、Render API Key 或管理權限。Token 必須對應 `DISCORD_APPLICATION_ID`。
 - 健康頁只回模式、連線狀態、錯誤代碼與記憶體內的回覆數量，不回傳訊息、使用者 ID、頻道 ID、工作階段或 Token。
 - 128 MB × 86,400 秒約 11,060 GB-s/日；單一常駐物件估算低於 13,000 GB-s/日免費額度，不代表帳號剩餘額度足夠或平台保證 24/7。若超額或試跑不穩，停用並回復原模式，不付費升級。
@@ -16,8 +17,8 @@
 2. 在 Cloudflare Dashboard 此 Worker 的 Variables and Secrets 直接設定 `DISCORD_TOKEN` 為 Secret。不要為了試跑逕自重設原骰塔 Token；若沒有現有 Token，需另行規劃兩邊同步更新。
 3. 將 Worker 模式改為 `probe`，等排程觸發；以 `/healthz` 驗證 `ready: true`。此時仍不回骰、不轉送任何內容。確認跨數次排程仍能連線，再切換。
 4. 將已部署此版本的 Render 設定 `CLOUD_TEXT_ROLL_CHANNELS` 為相同的 `guildId/channelId` 清單。試跑頻道的完整單行骰式只走文字骰；細指令、一般筆記、骰表匯入與 `cancel` 仍由 Render 處理。若筆記正文剛好只有一行骰式，請放進 Markdown 程式碼區塊或加一行說明，以免被當成擲骰。其他頻道仍維持原流程。
-5. 將 Worker 模式設為 `live`。在 Render 休眠時，在指定頻道傳一次 `2d6`，確認恰好一則原骰塔的公開結果，再確認原有細指令。兩邊的 Discord 回覆共用同一訊息 nonce，可防止切換期間重複貼出。
+5. 將 Worker 模式設為 `live`。設定 Render 的 `CLOUD_TEXT_ROLL_WORKER_URL` 為文字骰 Worker 的 HTTPS 網址並喚醒一次。確認 Worker `/healthz` 顯示 `ready: true` 和 `guildSync: true`。第一次同步前仍使用步驟 4 的試跑範圍。成功同步後，在不同已核准伺服器各擲一次並確認原有細指令。兩邊的 Discord 回覆共用同一訊息 nonce，可防止切換期間重複貼出。
 
-回復：先將 Worker 模式設為 `off`（或關閉排程），再將 Render 的 `CLOUD_TEXT_ROLL_CHANNELS` 清空，恢復原本喚醒後的文字骰。保留既有喚醒 Worker 和 Discord 設定。新 Worker 只有在 `live` 才會送出文字骰；任何未完成切換不得宣稱已支援免喚醒。
+回復：先將 Worker 模式設為 `off`（或關閉排程），再清空 Render 的 `CLOUD_TEXT_ROLL_WORKER_URL` 和 `CLOUD_TEXT_ROLL_CHANNELS`，恢復原本喚醒後的文字骰。保留既有喚醒 Worker 和 Discord 設定。
 
 [Cloudflare 免費額度](https://developers.cloudflare.com/durable-objects/platform/pricing/) · [Discord Gateway](https://docs.discord.com/developers/events/gateway)

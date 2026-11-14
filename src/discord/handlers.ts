@@ -69,6 +69,7 @@ export class DiscordHandlers {
   private readonly sheetPanel?: CocSheetPanel;
   private readonly heavyTasks?: BoundedTaskQueue;
   private readonly cloudTextRollScopes: ReadonlySet<string>;
+  private readonly cloudHandlesGuild: (guildId: string) => boolean;
   private readonly sheetMutationQueues = new Map<string, Promise<void>>();
   private readonly seenInteractionIds = new Map<string, number>();
   private readonly deferred = new WeakSet<object>();
@@ -91,6 +92,7 @@ export class DiscordHandlers {
     sheetBindings?: CocSheetBindingStore,
     heavyTasks?: BoundedTaskQueue,
     cloudTextRollScopes: ReadonlySet<string> = new Set(),
+    cloudHandlesGuild: (guildId: string) => boolean = () => false,
   ) {
     this.token = token;
     this.applicationId = applicationId;
@@ -105,6 +107,7 @@ export class DiscordHandlers {
     if (sheetBindings) this.sheetPanel = new CocSheetPanel(applicationId, sheetBindings);
     this.heavyTasks = heavyTasks;
     this.cloudTextRollScopes = cloudTextRollScopes;
+    this.cloudHandlesGuild = cloudHandlesGuild;
     this.resources = new ResourceInteractions(token, applicationId, trpg);
     this.scenes = new SceneInteractions(token, applicationId, trpg);
     this.checks = new CheckInteractions(token, applicationId, trpg);
@@ -683,7 +686,8 @@ export class DiscordHandlers {
     const session = this.sessions.get(message.guild_id, message.channel_id, message.author.id);
     const notePending = this.features.hasNoteCapture(message.guild_id, message.channel_id, message.author.id);
     // Unrelated chat never reaches approval REST checks, usage tracking, or the dice evaluator.
-    const cloudOwnsRoll = this.cloudTextRollScopes.has(textRollScope(message.guild_id, message.channel_id));
+    const cloudOwnsRoll = this.cloudHandlesGuild(message.guild_id)
+      || this.cloudTextRollScopes.has(textRollScope(message.guild_id, message.channel_id));
     // Keep exact dice messages exclusively on the cloud route, even during an open capture.
     if (cloudOwnsRoll && (!notePending && !session || parseTextRoll(message.content))) return;
     const roll = notePending || session ? undefined : parseTextRoll(message.content);
