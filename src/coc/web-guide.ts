@@ -1,5 +1,17 @@
 export const COC_GUIDE_PATH = "/commands/coc";
 
+export const COC_HP_PRACTICE = `<form id="hp-practice" class="guide-example" hidden>
+  <h3>試填 HP 指令</h3>
+  <div class="hp-fields">
+    <label>操作 <select name="action"><option value="init">登記血量</option><option value="damage">傷害</option><option value="heal">恢復</option></select></label>
+    <label>目前／最大 HP <input name="hp" value="10/12" placeholder="10/12" maxlength="24" required></label>
+    <label>變動量 <input type="number" name="amount" value="3" min="1" step="1" disabled required></label>
+  </div>
+  <label class="hp-first" hidden><input type="checkbox" name="first"> HP 尚未登記，這是第一次變動</label>
+  <button type="submit">預覽 Discord 輸入</button>
+  <p class="hp-preview" role="status" aria-atomic="true" hidden></p>
+</form>`;
+
 export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practice-title">
   <h2 id="practice-title">互動範例｜從調查到戰鬥</h2>
   <p>跟著按鈕扮演玩家和 KP。每次都會擲出新骰值，結果只留在這個頁面。</p>
@@ -34,13 +46,24 @@ export const COC_GUIDE_CSS = `
   .guide-instructions strong{color:#fff}
   .guide-instructions code{white-space:normal;box-decoration-break:clone;-webkit-box-decoration-break:clone}
   .guide-note{margin-block:.8rem;padding:.6rem .7rem;border-inline-start:3px solid #aeb8ff;background:#343741;border-radius:.25rem}
-  #coc-practice{margin:0 0 1rem;padding:.95rem;background:#2b2e35;border:1px solid #3a4a62;border-radius:.65rem}
+  .guide-example{margin:.85rem 0;padding:.75rem;background:#252830;border:1px solid #454a58;border-radius:.55rem}
+  .guide-example h3{font-size:1rem;margin:0 0 .45rem}
+  .guide-example p{margin:.25rem 0 .65rem}
+  .guide-example ul{margin:.4rem 0 0}
+  .hp-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.55rem;margin:.5rem 0 .75rem}
+  .hp-fields label{font-size:.92rem}
+  .hp-fields input,.hp-fields select{display:block;width:100%;min-height:2.5rem;margin-top:.2rem;padding:.4rem .55rem;border:1px solid #646a7d;border-radius:.4rem;background:#1b1e25;color:#fff;font:inherit}
+  .hp-fields input:disabled{opacity:.55}
+  .hp-first{display:block;margin:0 0 .7rem}
+  .hp-first[hidden]{display:none}
+  #hp-practice .hp-preview{white-space:pre-line;overflow-wrap:anywhere;margin:.65rem 0 0}
+  #coc-practice{margin:1rem 0 0;padding:.95rem;background:#2b2e35;border:1px solid #3a4a62;border-radius:.65rem}
   #coc-practice p{color:#d4d6dc;line-height:1.5;margin:.45rem 0 .65rem}
   #coc-practice .practice-status{color:#f5f5f5;min-height:1.5em}
   .practice-actions{display:flex;flex-wrap:wrap;gap:.45rem}
-  .practice-actions button{min-height:2.75rem;padding:.45rem .75rem;border:1px solid #828bff;border-radius:.5rem;background:#4655db;color:#fff;font:inherit;font-weight:650;cursor:pointer}
+  .practice-actions button,#hp-practice button{min-height:2.75rem;padding:.45rem .75rem;border:1px solid #828bff;border-radius:.5rem;background:#4655db;color:#fff;font:inherit;font-weight:650;cursor:pointer}
   .practice-actions button[data-action="reset"]{border-color:#515665;background:#343741}
-  .practice-actions button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .practice-actions button:focus-visible,#hp-practice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .practice-results{margin:.85rem 0 0;border-top:1px solid #454a58}
   .practice-results h3{margin:.7rem 0 .4rem;font-size:1rem}
   .practice-results ol{padding-inline-start:1.5rem;margin:.35rem 0}
@@ -54,11 +77,50 @@ export const COC_GUIDE_SECTIONS = [
     id: "start",
     title: "開團｜KP 和玩家先做什麼",
     open: true,
-    content: `<ol>
-      <li><strong>KP 在跑團頻道開團。</strong> 輸入 <code>/trpg session start</code>，在 <code>players</code> 欄填玩家的 Discord @提及或 ID，多人用空格隔開。下指令的人就是這團的 KP。</li>
+    content: `<p class="guide-note">在 Discord 輸入 <code>/</code>，從選單選骰塔的指令，再填出現的欄位。下方的 <code>欄位:值</code> 是填寫範例，像 <code>target:60</code> 就是在 <code>target</code> 欄填 <code>60</code>。看到選單時點中文選項，例如 <code>damage</code> 對應「傷害」。</p>
+    <ol>
+      <li><strong>KP 在跑團頻道開團。</strong> 選 <code>/trpg session start</code>，在 <code>players</code> 欄填玩家的 Discord @提及或 ID，多人用空格隔開。下指令的人就是這團的 KP。接下來請在這個頻道擲骰和更新狀態。</li>
       <li><strong>玩家可以綁定角卡。</strong> 用 <code>/cc login url:</code> 貼入可公開檢視的支援模板連結。<code>/cc sheet</code> 可私下查自己的技能和屬性。試算表有改過時，用 <code>/cc sheet-sync</code> 重新讀取。</li>
-      <li><strong>要用到 HP、SAN 或 Luck 時再補。</strong> 玩家用 <code>/cc status</code> 查看團務狀態，按「初始化未知資源」填本團要追蹤的數值。技能擲骰可以直接填數值，角卡隨時再綁。</li>
+      <li><strong>玩家登記這場用的血量。</strong> 在 <code>/cc status</code> 面板按「查看自己的詳細狀態」→「初始化未知資源」。下方有實際填法。</li>
     </ol>`,
+  },
+  {
+    id: "hp",
+    title: "血量與狀態｜HP 怎麼填、怎麼扣",
+    open: true,
+    content: `<div class="guide-example">
+      <h3>只登記數值</h3>
+      <p><code>/cc status</code> →「查看自己的詳細狀態」→「初始化未知資源」。</p>
+      <ul>
+        <li>HP 欄填 <code>10/12</code>，代表目前 10、最大 12；滿血就填 <code>12/12</code>。</li>
+        <li>MP 同樣填目前／最大，例如 <code>8/10</code>。SAN、Luck 各填一個數字，例如 <code>55</code>、<code>45</code>。其他欄位可留空；已登記的欄位也請留空。</li>
+      </ul>
+    </div>
+    <div class="guide-example">
+      <h3>受到 3 點傷害</h3>
+      <p><code>/cc hp action:damage amount:3</code></p>
+      <ul>
+        <li><code>action</code> 選「傷害」，<code>amount</code> 填正數 <code>3</code>。已登記 HP 10/12 時，結果是 7/12。</li>
+        <li>首次就要扣血時，一起填 <code>current:10 max:12</code>，填的是<strong>扣血前</strong>數值。已登記後只填變動量，會沿用團務裡這名角色的 HP。</li>
+        <li>玩家自己扣血時，<code>player</code> 留空。KP 要替已登記的玩家扣血，就在 <code>player</code> 選那位玩家。</li>
+      </ul>
+    </div>
+    <div class="guide-example">
+      <h3>恢復與急救怎麼選</h3>
+      <ul>
+        <li><strong>KP 已判定恢復 2 點：</strong> <code>/cc hp action:heal amount:2</code>，在 <code>action</code> 選「恢復」。HP 7/12 會變成 9/12。</li>
+        <li><strong>需要擲急救：</strong> <code>/cc heal firstaid value:50</code>，<code>value</code> 填急救技能值。KP 替團務玩家執行時，可用 <code>player</code> 選對象。</li>
+      </ul>
+    </div>
+    ${COC_HP_PRACTICE}
+    <div class="guide-example">
+      <h3>MP、SAN 和 Luck</h3>
+      <ul>
+        <li><code>/cc mp action:spend amount:2</code>：<code>action</code> 選「消耗」。首次扣 MP 可再填扣除前的 <code>current:8 max:10</code>。</li>
+        <li><code>/cc sc san:55 loss:0/1d6</code>：<code>san</code> 填目前值，<code>loss</code> 先填成功損失，再填失敗損失。</li>
+        <li><code>/cc luck action:spend amount:3</code>：<code>action</code> 選「花費」。若 Luck 尚未登記，可再填花費前的 <code>current:45</code>。</li>
+      </ul>
+    </div>`,
   },
   {
     id: "checks",
@@ -93,6 +155,14 @@ export const COC_GUIDE_SECTIONS = [
       <li><strong>由目標回應，再由骰塔結算。</strong> 近戰目標選「反擊」或「閃避／俯衝躲避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。骰塔結算攻防、傷害及 HP；一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
       <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。快捷攻防結算已消耗一次攻擊。面板顯示「全員完成」後，由 KP 按「下一回合」（也可用 <code>/cc combat action:next</code>）；打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>
     </ol>
-    <p class="guide-note"><strong>一輪範例：</strong> 玩家在面板選守衛 → 選放在「武器 1」的鬥毆 → KP 替守衛選閃避並填 <code>40</code> → 骰塔擲雙方骰並結算 → 看面板下一位是誰。快捷武器沒設定時，仍可手動用 <code>/cc check</code> 擲攻擊、<code>/r</code> 擲傷害，由有權修改目標的人用 <code>/cc hp action:damage</code> 扣 HP，再按「完成一次行動」。</p>`,
+    <div class="guide-example">
+      <h3>練習一輪時，各欄可這樣填</h3>
+      <ul>
+        <li><strong>KP 建守衛：</strong> <code>/cc npc name:守衛</code>，表單的 HP 欄填 <code>8/8</code>，DEX／MOV／Build 欄填 <code>50/8/0</code>。</li>
+        <li><strong>玩家準備：</strong> 自己的 DEX 填 <code>70</code>；新增武器時，名稱填 <code>拳頭</code>，技能填 <code>格鬥(鬥毆):60</code>，傷害填 <code>1d3</code>，類型填 <code>melee</code>，接著在武器欄 1 選「拳頭」。</li>
+        <li><strong>玩家攻擊：</strong> 選目標「守衛」→「武器 1」。保留表單預填的目標，獎懲骰欄填 <code>0</code>，武器傷害沿用 <code>1d3</code>。KP 替守衛按閃避，技能值填 <code>40</code>。若攻防結算已扣 HP，就可以接著讓下一位行動。</li>
+      </ul>
+    </div>
+    <p class="guide-note">手動跑戰鬥時，可用 <code>/cc check target:60 note:格鬥</code> 擲攻擊，再用 <code>/r expression:1d3</code> 擲傷害。若命中的是團務玩家，由本人或 KP 用 <code>/cc hp action:damage amount:2</code> 登記這次的傷害（以擲出 2 為例）。</p>`,
   },
 ] as const;

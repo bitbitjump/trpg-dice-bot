@@ -552,8 +552,8 @@ function renderCocGuide(displayName: string): string {
     section.id, section.title, `<div class="guide-instructions">${section.content}</div>`, "open" in section && section.open,
   )).join("");
   return page(`${displayName}｜CoC 7 版帶團指南`, `<h1>CoC 7 版帶團指南</h1>
-    <p class="guide-intro">在 Discord 跟著做：開團、擲技能、記成長、跑戰鬥輪。</p>
-    ${COC_PRACTICE}${sections}${accordionScript()}`, COC_GUIDE_CSS);
+    <p class="guide-intro">對著 Discord 填指令：開團、登記血量、擲技能、結算成長和跑戰鬥輪。</p>
+    ${sections}${COC_PRACTICE}${accordionScript()}`, COC_GUIDE_CSS);
 }
 
 function accordionSection(id: string, title: string, content: string, open = false): string {

@@ -124,3 +124,49 @@ const handleAction = {
 
 for (const button of actions) button.addEventListener("click", () => handleAction[button.dataset.action]());
 reset();
+
+const hpForm = document.querySelector("#hp-practice");
+const hpAction = hpForm.elements.namedItem("action");
+const hpValue = hpForm.elements.namedItem("hp");
+const hpAmount = hpForm.elements.namedItem("amount");
+const firstChange = hpForm.elements.namedItem("first");
+const hpPreview = hpForm.querySelector(".hp-preview");
+
+hpAction.addEventListener("change", () => {
+  const initializing = hpAction.value === "init";
+  hpAmount.disabled = initializing;
+  firstChange.closest("label").hidden = initializing;
+  if (initializing) firstChange.checked = false;
+});
+
+hpForm.addEventListener("input", () => {
+  hpPreview.hidden = true;
+});
+
+hpForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const match = /^(\d+)\s*\/\s*(\d+)$/u.exec(hpValue.value.trim());
+  const current = Number(match?.[1]);
+  const max = Number(match?.[2]);
+  const action = hpAction.value;
+  let preview;
+  if (!Number.isSafeInteger(current) || !Number.isSafeInteger(max) || max < 1 || current > max) {
+    preview = "請輸入「目前／最大 HP」，例如 10/12。最大值至少 1，目前值可為 0，但不能超過最大值。";
+  } else if (action === "init") {
+    preview = `Discord：選 /cc status →「查看自己的詳細狀態」→「初始化未知資源」。\nHP 欄填 ${current}/${max} 後送出。`;
+  } else {
+    const amount = hpAmount.valueAsNumber;
+    if (!Number.isSafeInteger(amount) || amount < 1) {
+      preview = "變動量請填正整數，例如 3。";
+    } else {
+      const damage = action === "damage";
+      const next = damage ? Math.max(0, current - amount) : current + Math.min(max - current, amount);
+      const baseline = firstChange.checked ? ` current:${current} max:${max}` : "";
+      const fields = firstChange.checked ? `，current 填 ${current}，max 填 ${max}` : "";
+      preview = `/cc hp action:${action} amount:${amount}${baseline}\nDiscord 欄位：action 選「${damage ? "傷害" : "恢復"}」，amount 填 ${amount}${fields}。\n基本 HP 試算：${current}/${max} → ${next}/${max}。實際指令也會依角色狀態處理重傷或瀕死。`;
+    }
+  }
+  hpPreview.hidden = false;
+  hpPreview.textContent = preview;
+});
+hpForm.hidden = false;
