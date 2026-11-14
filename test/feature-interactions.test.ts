@@ -44,6 +44,16 @@ test("CoC 成長面板保留十筆一頁、篩選與獨立操作按鈕", () => {
   assert.deepEqual(components[2].components.map((button: any) => button.label), ["上一頁", "下一頁"]);
   assert.deepEqual(components[3].components.map((button: any) => button.label), ["手動新增", "標記選定紀錄", "開始成長", "取消"]);
   assert.match(renderGrowthSheet(sheet, events, [], true), /第 1\/2 頁/u);
+  sheet.filter = "success";
+  const panel = renderGrowthSheet(sheet, [
+    { ...events[1]!, skillName: "偵查", level: "困難成功" },
+    { ...events[2]!, attributeName: "力量" },
+    { ...events[3]!, skillName: "聆聽", luckSpent: 2 },
+    { ...events[4]!, skillName: "克蘇魯神話" },
+    events[0]!,
+  ], [], true);
+  assert.match(panel, /本場成功技能紀錄.*\n偵查 51｜1D100=02｜困難成功/u);
+  assert.doesNotMatch(panel, /力量|聆聽|克蘇魯神話|失敗/u);
 });
 
 test("沒有進行中團務仍可從成長面板手動新增技能", () => {

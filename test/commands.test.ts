@@ -36,7 +36,7 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   assert.equal(ccHelp.options[0].name, "term");
   assert.equal(ccHelp.options[0].required, true);
   const ccCheck = cc.options.find((item: any) => item.name === "check");
-  assert.deepEqual(ccCheck.options.map((item: any) => [item.name, item.type, item.required]), [["target", 3, true], ["note", 3, false]]);
+  assert.deepEqual(ccCheck.options.map((item: any) => [item.name, item.type, item.required]), [["target", 3, true], ["note", 3, false], ["skill", 3, false]]);
   const ccSc = cc.options.find((item: any) => item.name === "sc");
   assert.deepEqual(ccSc.options.map((item: any) => item.name), ["san", "loss"]);
   const ccCreate = cc.options.find((item: any) => item.name === "create");

@@ -3,6 +3,7 @@ import { rollExpression } from "../engine.ts";
 import { parseDiceExpression } from "../parser.ts";
 import { applyHpDamage, applyHpHealing, applyMpSpend } from "../coc/resources.ts";
 import { classifyCocCheck, runCocCheck } from "../coc/checks.ts";
+import { canMarkGrowth } from "../coc/check-rules.js";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
 import type { GuildDataStore } from "./guild-data-store.ts";
 import type {
@@ -121,30 +122,33 @@ export class TrpgService {
     scopeId: string,
     userId: string,
     eventId: string,
-    skillName: string,
-    skillValue: number,
+    skillName?: string,
+    skillValue?: number,
   ): Promise<{ added: boolean; skillName: string; skillValue: number }> {
-    const cleanName = validateGrowthSkill(skillName, skillValue);
     return this.store.update(guildId, (data) => {
       const session = requireSession(data, scopeId);
       if (!session.playerUserIds.includes(userId)) throw new Error("你必須先登記為目前團務玩家");
       const event = (session.checkEvents ?? []).find((item) => item.id === eventId && item.userId === userId);
       if (!event) throw new Error("找不到這筆檢定紀錄");
-      if (event.level === "失敗" || event.level === "大失敗" || event.luckSpent || event.attributeName) {
+      if (!canMarkGrowth(event)) {
         throw new Error("這筆檢定不符合成長標記條件");
       }
+      const cleanName = validateGrowthSkill(skillName ?? event.skillName ?? "", event.targetValue);
       if (event.skillName && normalizeName(event.skillName) !== normalizeName(cleanName)) {
         throw new Error(`這筆檢定已綁定技能「${event.skillName}」，不能改成其他技能`);
       }
-      if (event.skillName && event.targetValue !== skillValue) {
+      if (skillValue !== undefined && event.targetValue !== skillValue) {
         throw new Error(`這筆檢定的技能值是 ${event.targetValue}，不能改成 ${skillValue}`);
       }
       const player = findPlayer(session, userId);
       player.growthMarks ??= [];
       const existing = player.growthMarks.find((mark) => normalizeName(mark.skillName) === normalizeName(cleanName));
+      if (event.growthMarked) return { added: false, skillName: cleanName, skillValue: event.targetValue };
+      event.skillName ??= cleanName;
+      event.growthEligible = true;
       event.growthMarked = true;
       if (existing) return { added: false, ...structuredClone(existing) };
-      const mark = { skillName: cleanName, skillValue };
+      const mark = { skillName: cleanName, skillValue: event.targetValue };
       player.growthMarks.push(mark);
       return { added: true, ...mark };
     });

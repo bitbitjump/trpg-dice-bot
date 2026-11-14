@@ -84,7 +84,8 @@ test("成長面板只讀取自己的場次紀錄並以技能名防止重複標�
   assert.equal(growth.events.length, 2);
   const successful = growth.events.find((event) => event.level === "成功")!;
   const failed = growth.events.find((event) => event.level === "失敗")!;
-  assert.deepEqual(await service.markGrowthEvent("100", "200", "400", successful.id, "搜查", 55), {
+  await assert.rejects(() => service.markGrowthEvent("100", "200", "400", successful.id, "搜查", 60), /不能改成 60/u);
+  assert.deepEqual(await service.markGrowthEvent("100", "200", "400", successful.id, "搜查"), {
     added: true, skillName: "搜查", skillValue: 55,
   });
   assert.equal((await service.markGrowthEvent("100", "200", "400", successful.id, "搜查", 55)).added, false);
@@ -92,6 +93,7 @@ test("成長面板只讀取自己的場次紀錄並以技能名防止重複標�
   assert.deepEqual(await service.getGrowthMarks("100", "200", "400"), [{ skillName: "搜查", skillValue: 55 }]);
   await service.clearGrowthMarks("100", "200", "400", ["搜查"]);
   assert.deepEqual(await service.getGrowthMarks("100", "200", "400"), []);
+  assert.equal((await service.markGrowthEvent("100", "200", "400", successful.id)).added, false);
 });
 
 test("角卡來源的成長標記不能竄改已確認的技能名稱與技能值", async () => {
@@ -103,6 +105,8 @@ test("角卡來源的成長標記不能竄改已確認的技能名稱與技能�
   const event = (await service.getCocGrowthData("100", "200", "400")).events[0]!;
   await assert.rejects(() => service.markGrowthEvent("100", "200", "400", event.id, "搜查", 65), /不能改成其他技能/u);
   await assert.rejects(() => service.markGrowthEvent("100", "200", "400", event.id, "圖書館使用", 60), /不能改成 60/u);
-  await service.markGrowthEvent("100", "200", "400", event.id, "圖書館使用", 65);
+  assert.deepEqual(await service.markGrowthEvent("100", "200", "400", event.id), {
+    added: true, skillName: "圖書館使用", skillValue: 65,
+  });
   assert.equal((await service.getCocGrowthData("100", "200", "400")).events[0]!.growthMarked, true);
 });

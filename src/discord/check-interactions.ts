@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { runCocCheck } from "../coc/checks.ts";
+import { canMarkGrowth } from "../coc/check-rules.js";
 import type { TrpgService } from "../trpg/service.ts";
 import type { FeatureInteraction } from "./feature-interactions.ts";
 import { deferInteractionResponse, discordRequest, editDiscordMessage, replyInteraction, sendInteractionFollowup, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
@@ -12,14 +13,16 @@ export class CheckInteractions {
   constructor(token: string, applicationId: string, trpg: TrpgService) { this.token = token; this.applicationId = applicationId; this.trpg = trpg; }
 
   // Caller has deferred before reading a sheet or the guild data attachment.
-  async check(interaction: FeatureInteraction, target: number, note?: string, sourceName?: string, sourceKind?: "attribute" | "skill"): Promise<void> {
+  async check(interaction: FeatureInteraction, target: number, note?: string, sourceName?: string, sourceKind?: "attribute" | "skill", manualSkill?: string): Promise<void> {
     const actor = interaction.member?.user?.id ?? interaction.user?.id;
     if (!actor || !interaction.guild_id || !interaction.channel_id) throw new Error("請在伺服器使用");
     const result = runCocCheck(target), event = randomUUID();
-    const skill = sourceKind === "skill" ? sourceName : undefined;
-    const eligible = result.level !== "失敗" && result.level !== "大失敗" && !["克蘇魯神話", "信用評級", "信用等級", "信譽"].includes(skill ?? "");
-    const recorded = await this.trpg.recordCocCheck(interaction.guild_id, interaction.channel_id, { userId: actor, targetValue: target, roll: result.roll, level: result.level, source: sourceName ? "sheet" : "manual", skillName: skill, attributeName: sourceKind === "attribute" ? sourceName : undefined, note, growthEligible: Boolean(skill) && eligible }, event);
-    const content = [`**${safe(sourceName ?? note ?? "檢定")} ${target}**`, ...(sourceName && note ? [`備註：${safe(note)}`] : []), `1D100 = ${String(result.roll).padStart(2, "0")}`, `**${result.level}**`, `一般：${result.regular}｜困難：${result.hard}｜極難：${result.extreme}`, ...(!recorded ? ["目前未開團，本次檢定不計入場次紀錄。"] : [])].join("\n");
+    const skill = sourceKind === "skill" ? sourceName : manualSkill?.normalize("NFKC").trim() || undefined;
+    const attributeName = sourceKind === "attribute" ? sourceName : undefined;
+    const eligible = canMarkGrowth({ level: result.level, attributeName, skillName: skill });
+    const recorded = await this.trpg.recordCocCheck(interaction.guild_id, interaction.channel_id, { userId: actor, targetValue: target, roll: result.roll, level: result.level, source: sourceName ? "sheet" : "manual", skillName: skill, attributeName, note, growthEligible: Boolean(skill) && eligible }, event);
+    const label = sourceName ?? skill;
+    const content = [`**${safe(label ?? note ?? "檢定")} ${target}**`, ...(label && note ? [`備註：${safe(note)}`] : []), `1D100 = ${String(result.roll).padStart(2, "0")}`, `**${result.level}**`, `一般：${result.regular}｜困難：${result.hard}｜極難：${result.extreme}`, ...(!recorded ? ["目前未開團，本次檢定不計入場次紀錄。"] : [])].join("\n");
     await updateDeferredComponentMessage(this.applicationId, interaction, content, []);
     if (!recorded) return;
     const session = await this.trpg.getSession(interaction.guild_id, interaction.channel_id);
@@ -27,7 +30,7 @@ export class CheckInteractions {
     const action = { guild: interaction.guild_id, scope: session!.scopeId, channel: interaction.channel_id, owner: actor, session: session!.sessionId, event, content, message: message.id };
     const buttons = [];
     if (result.level === "失敗" && target > 0 && !/^(?:Luck|幸運)$/iu.test(sourceName ?? note ?? "")) buttons.push({ type: 2, style: 2, label: "花費 Luck", custom_id: this.id({ ...action, kind: "luck" }) });
-    if (eligible && sourceKind !== "attribute") buttons.push({ type: 2, style: 3, label: skill ? "標記技能成長" : "確認技能並標記成長", custom_id: this.id({ ...action, kind: "growth" }) });
+    if (eligible) buttons.push({ type: 2, style: 3, label: skill ? "標記技能成長" : "補上技能名稱", custom_id: this.id({ ...action, kind: skill ? "growth-submit" : "growth" }) });
     if (buttons.length) await updateDeferredComponentMessage(this.applicationId, interaction, content, [{ type: 1, components: buttons }]);
   }
 
@@ -39,7 +42,7 @@ export class CheckInteractions {
       await replyInteraction(this.applicationId, interaction, ["此檢定操作已過期或不是你的檢定。"], true); return true;
     }
     if (action.kind === "growth" && interaction.type === 3) {
-      await showInteractionModal(interaction, this.id({ ...action, kind: "growth-submit" }), "確認本次成長技能（屬性不能成長）", [field("name", "本次實際成功的技能名稱"), field("value", "本次實際技能值")]); return true;
+      await showInteractionModal(interaction, this.id({ ...action, kind: "growth-submit" }), "補上本次技能名稱（屬性不能成長）", [field("name", "本次實際成功的技能名稱")]); return true;
     }
     await deferInteractionResponse(interaction, true);
     const key = `${action.guild}:${action.event}`;
@@ -77,9 +80,8 @@ export class CheckInteractions {
   }
   private async markGrowth(interaction: FeatureInteraction, action: Action, name: string | undefined, target: number): Promise<string> {
     const providedName = modalValue(interaction, "name") ?? name;
-    const raw = modalValue(interaction, "value");
-    if (!providedName || raw && !/^\d+$/u.test(raw)) throw new Error("請提供合法技能名稱與技能值");
-    const result = await this.trpg.markGrowthEvent(action.guild, action.scope, action.owner, action.event, providedName, raw ? Number(raw) : target);
+    if (!providedName) throw new Error("請提供技能名稱");
+    const result = await this.trpg.markGrowthEvent(action.guild, action.scope, action.owner, action.event, providedName, target);
     return result.added ? `已標記「${safe(result.skillName)}」的本次成長。` : "此技能已標記，不會重複計算。";
   }
   private id(action: Omit<Action, "expires">): string { for (const [id, item] of this.actions) if (item.expires < Date.now()) this.actions.delete(id); const id = randomUUID(); this.actions.set(id, { ...action, expires: Date.now() + 20 * 60_000 }); return `coccheck:${id}`; }

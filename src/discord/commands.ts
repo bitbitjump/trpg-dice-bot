@@ -24,6 +24,7 @@ export const COMMANDS = [
         type: SUBCOMMAND, name: "check", description: "一般百分骰檢定", options: [
           { type: STRING, name: "target", description: "技能／屬性名稱，或手動數值", required: true, max_length: 100 },
           { type: STRING, name: "note", description: "可選的檢定備註", required: false, max_length: 100 },
+          { type: STRING, name: "skill", description: "手動填數值時可填技能名稱，供團務成長辨識", required: false, max_length: 100 },
         ],
       },
       {

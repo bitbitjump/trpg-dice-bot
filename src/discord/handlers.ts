@@ -230,7 +230,9 @@ export class DiscordHandlers {
       case "check": {
         const target = requiredNested<string>(sub, "target").trim();
         const note = nestedOption<string>(sub, "note")?.trim();
+        const skill = nestedOption<string>(sub, "skill")?.trim();
         if (!/^\d+$/u.test(target)) {
+          if (skill) throw new Error("依角卡名稱檢定時只需填 target；skill 欄適用於手動數值。");
           const binding = await this.requireSheetBinding(context.userId);
           const resolved = resolveCocSheetValue(binding.character, target);
           await this.checks.check(interaction, resolved.value, note, resolved.name, resolved.kind);
@@ -238,7 +240,7 @@ export class DiscordHandlers {
         }
         const value = Number(target);
         if (!Number.isSafeInteger(value) || value < 0 || value > 999) throw new Error("檢定數值必須是 0 到 999 的整數");
-        await this.checks.check(interaction, value, note);
+        await this.checks.check(interaction, value, note, undefined, undefined, skill);
         return;
       }
       case "help": {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
 import { CocHelpIndex, formatPublicHelpEntry, type CocHelpEntry } from "../coc/help.ts";
-import { growthSucceeds } from "../coc/check-rules.js";
+import { canMarkGrowth, growthSucceeds } from "../coc/check-rules.js";
 import { GaslightTraitIndex, type GaslightTrait } from "../coc/gaslight-traits.ts";
 import { IMMEDIATE_SYMPTOMS, SUMMARY_SYMPTOMS, rollInsanity } from "../coc/insanity.ts";
 import type { TrpgService } from "../trpg/service.ts";
@@ -325,7 +325,7 @@ export class FeatureInteractions {
       guildId,
       scopeId,
       revision: 0,
-      filter: "all",
+      filter: "success",
       page: 1,
       items: [],
       done: false,
@@ -705,13 +705,24 @@ export class FeatureInteractions {
         await replyInteraction(this.applicationId, interaction, ["請先從選單選擇一筆檢定紀錄。"], true);
         return true;
       }
-      if (isFailedCheck(event)) {
-        await replyInteraction(this.applicationId, interaction, ["失敗或大失敗的檢定不能取得成長標記。"], true);
+      if (!canMarkGrowth(event) || event.growthMarked) {
+        await replyInteraction(this.applicationId, interaction, ["這筆檢定已標記或不符合成長條件。"], true);
+        return true;
+      }
+      if (event.skillName) {
+        await deferComponentUpdate(interaction);
+        await this.trpg.markGrowthEvent(sheet.guildId, sheet.scopeId, sheet.userId, event.id);
+        const updated = await this.trpg.getCocGrowthData(sheet.guildId, sheet.scopeId, sheet.userId);
+        sheet.revision += 1;
+        await updateDeferredComponentMessage(
+          this.applicationId, interaction,
+          renderGrowthSheet(sheet, updated.events, updated.marks, updated.active),
+          growthComponents(sheet, updated.events, updated.marks),
+        );
         return true;
       }
       await showInteractionModal(interaction, `cocgrowth:${sheet.id}:mark-submit:${sheet.revision}`, "確認成長標記", [
-        textInput("name", "技能名稱", true, 1, 100, event.skillName),
-        textInput("value", "檢定時技能值", true, 1, 3, String(event.targetValue)),
+        textInput("name", "這筆檢定的技能名稱（沿用原技能值）", true, 1, 100),
       ]);
       return true;
     }
@@ -772,16 +783,18 @@ export class FeatureInteractions {
       await replyInteraction(this.applicationId, interaction, ["這不是你目前可操作的成長面板。"], true);
       return true;
     }
-    const skillName = validateGrowthInput(modalValue(interaction, "name") ?? "", modalValue(interaction, "value") ?? "");
-    const skillValue = Number(modalValue(interaction, "value"));
     if (action === "add-submit") {
+      const skillName = validateGrowthInput(modalValue(interaction, "name") ?? "", modalValue(interaction, "value") ?? "");
+      const skillValue = Number(modalValue(interaction, "value"));
       if (sheet.items.length >= 25 && !sheet.items.some((item) => growthNameKey(item.skillName) === growthNameKey(skillName))) {
         throw new Error("單一面板最多手動加入 25 項技能");
       }
       upsertGrowthItem(sheet.items, { skillName, skillValue, source: "manual" });
     } else {
       if (!sheet.selectedEventId) throw new Error("請先選擇一筆檢定紀錄");
-      await this.trpg.markGrowthEvent(sheet.guildId, sheet.scopeId, sheet.userId, sheet.selectedEventId, skillName, skillValue);
+      const skillName = modalValue(interaction, "name")?.trim();
+      if (!skillName) throw new Error("請填技能名稱");
+      await this.trpg.markGrowthEvent(sheet.guildId, sheet.scopeId, sheet.userId, sheet.selectedEventId, skillName);
     }
     await deferComponentUpdate(interaction);
     const growth = await this.trpg.getCocGrowthData(sheet.guildId, sheet.scopeId, sheet.userId);
@@ -992,7 +1005,7 @@ function growthCustomId(sheet: GrowthSheet, action: string): string {
 
 function filteredGrowthEvents(sheet: GrowthSheet, events: CocCheckEvent[]): CocCheckEvent[] {
   const ordered = [...events].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
-  if (sheet.filter === "success") return ordered.filter((event) => !isFailedCheck(event));
+  if (sheet.filter === "success") return ordered.filter(canMarkGrowth);
   if (sheet.filter === "failure") return ordered.filter(isFailedCheck);
   return ordered;
 }
@@ -1028,16 +1041,16 @@ export function renderGrowthSheet(
     if (items.length > 10) lines.push(`…另有 ${items.length - 10} 項待處理技能`);
   }
   if (!active) lines.push("", "目前沒有進行中的跑團紀錄；仍可使用「手動新增」進行技能成長。");
-  lines.push("", `**本場檢定｜${filterLabel}｜第 ${sheet.page}/${pages} 頁**`);
+  lines.push("", `**${sheet.filter === "success" ? "本場成功技能紀錄" : "本場檢定"}｜${filterLabel}｜第 ${sheet.page}/${pages} 頁**`);
   if (visible.length === 0) lines.push("— 沒有符合條件的紀錄。");
   else {
     for (const event of visible) {
       const selected = event.id === sheet.selectedEventId ? "▶ " : "";
-      const name = event.skillName ? sanitizeGrowthText(event.skillName) : event.note ? sanitizeGrowthText(event.note) : "未命名檢定";
+      const name = sanitizeGrowthText(event.skillName ?? event.attributeName ?? "未命名檢定");
       lines.push(`${selected}${name} ${event.targetValue}｜1D100=${String(event.roll).padStart(2, "0")}｜${sanitizeGrowthText(event.level)}${event.growthMarked ? "｜已標記" : ""}`);
     }
   }
-  lines.push("", "先選擇成功檢定，再按「標記選定紀錄」確認技能；處理完成後才會清除既有標記。");
+  lines.push("", "從本場成功紀錄選一筆，再按「標記選定紀錄」。骰塔會沿用原技能值；只有未命名的紀錄需要補上名稱。");
   return lines.join("\n");
 }
 
@@ -1057,7 +1070,7 @@ export function growthComponents(
       custom_id: growthCustomId(sheet, "select"),
       placeholder: "選擇一筆檢定紀錄",
       options: visible.map((event) => ({
-        label: `${event.skillName ?? event.note ?? "未命名檢定"} ${event.targetValue}｜${event.level}`.slice(0, 100),
+        label: `${event.skillName ?? event.attributeName ?? "未命名檢定"} ${event.targetValue}｜${event.level}`.slice(0, 100),
         description: `1D100=${String(event.roll).padStart(2, "0")}${event.growthMarked ? "｜已標記" : ""}`.slice(0, 100),
         value: event.id,
         default: event.id === sheet.selectedEventId,
@@ -1078,7 +1091,7 @@ export function growthComponents(
   ] });
   rows.push({ type: 1, components: [
     { type: 2, style: 2, label: "手動新增", custom_id: growthCustomId(sheet, "add") },
-    { type: 2, style: 1, label: "標記選定紀錄", custom_id: growthCustomId(sheet, "mark"), disabled: !sheet.selectedEventId },
+    { type: 2, style: 1, label: "標記選定紀錄", custom_id: growthCustomId(sheet, "mark"), disabled: !visible.some((event) => event.id === sheet.selectedEventId && canMarkGrowth(event) && !event.growthMarked) },
     { type: 2, style: 3, label: "開始成長", custom_id: growthCustomId(sheet, "start"), disabled: mergeGrowthItems(sheet.items, marks).length === 0 },
     { type: 2, style: 4, label: "取消", custom_id: growthCustomId(sheet, "cancel") },
   ] });

@@ -39,3 +39,9 @@ export function meleeWinner(attack, defense, mode) {
 export function growthSucceeds(value, roll) {
   return roll > value || roll >= 96;
 }
+
+/** @param {{ level: string, attributeName?: string, luckSpent?: number, skillName?: string }} event */
+export function canMarkGrowth({ level, attributeName, luckSpent, skillName }) {
+  return level !== "失敗" && level !== "大失敗" && !attributeName && !luckSpent
+    && !["克蘇魯神話", "信用評級", "信用等級", "信譽"].includes(skillName?.normalize("NFKC").trim());
+}

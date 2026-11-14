@@ -19,7 +19,7 @@ export const COC_SESSION_EXAMPLE = `<section class="session-example" aria-labell
     </li>
     <li>
       <h3>調查 · 你說「小雨，翻書桌請擲偵查」</h3>
-      <p><strong>小雨</strong>選 <code>/cc check</code>，在 <code>target</code> 填 <code>60</code>，想加備註可在 <code>note</code> 填「偵查，翻書桌」。例如擲到 27，偵查 60 是困難成功。骰塔會留下這筆檢定。如果你判定可成長，小雨按「確認技能並標記成長」，在表單填技能名稱「偵查」和技能值 <code>60</code>。</p>
+      <p><strong>小雨</strong>選 <code>/cc check</code>，在 <code>target</code> 填 <code>60</code>，在 <code>skill</code> 填「偵查」，<code>note</code> 可填「翻書桌」。例如擲到 27，偵查 60 是困難成功。骰塔會把技能名稱、原數值、骰點和成功等級存進這場紀錄。</p>
     </li>
     <li>
       <h3>受傷 · 你說「抽屜的陷阱打了你 3 點」</h3>
@@ -31,7 +31,7 @@ export const COC_SESSION_EXAMPLE = `<section class="session-example" aria-labell
     </li>
     <li>
       <h3>收團 · 你說「今天到這裡，可以做成長」</h3>
-      <p><strong>玩家</strong>先用 <code>/cc growth</code> 查看本場紀錄和已標記技能，有漏標可先補，再按「開始成長」。玩家結算完後，<strong>你（KP）</strong>才用 <code>/trpg session end</code> 並確認，避免清掉還沒用到的紀錄和標記。</p>
+      <p><strong>玩家</strong>用 <code>/cc growth</code> 就會看到本場的成功技能，例如「偵查 60｜1D100 = 27｜困難成功」。從清單選取並標記，再按「開始成長」。玩家結算完後，<strong>你（KP）</strong>才用 <code>/trpg session end</code> 並確認，避免清掉還沒用到的紀錄和標記。</p>
     </li>
   </ol>
 </section>`;
@@ -179,7 +179,7 @@ export const COC_GUIDE_SECTIONS = [
     content: `<p>在 Discord 選 <code>/cc check</code>，在 <code>target</code> 填技能名稱或數字。<code>note</code> 可填這次在做什麼。</p>
     <ul>
       <li><strong>已綁角卡：</strong> <code>/cc check target:偵查 note:翻書桌</code>。技能名稱要對應自己的角卡；忘記名稱可以先用 <code>/cc sheet</code> 查。</li>
-      <li><strong>手動輸入：</strong> <code>/cc check target:60 note:偵查，翻書桌</code>。骰塔會擲 1D100，列出成功等級和門檻。技能 60 的一般／困難／極難門檻是 60／30／12。KP 說這次要困難成功時，就用 30 判斷。</li>
+      <li><strong>手動輸入：</strong> <code>/cc check target:60 skill:偵查 note:翻書桌</code>。骰塔會擲 1D100，列出成功等級和門檻。技能 60 的一般／困難／極難門檻是 60／30／12。KP 說這次要困難成功時，就用 30 判斷。</li>
       <li><strong>SAN 檢定：</strong> <code>/cc sc san:55 loss:0/1d6</code>。填目前 SAN，以及成功、失敗各會損失多少。骰塔會擲並顯示剩餘 SAN。</li>
       <li><strong>只要骰點數：</strong> 聊天室直接打 <code>2d6</code>，或用 <code>/r expression:1d100</code>。這兩種只回骰值；要留下 CoC 技能檢定紀錄，請用 <code>/cc check</code>。</li>
     </ul>`,
@@ -189,8 +189,8 @@ export const COC_GUIDE_SECTIONS = [
     title: "技能成長｜怎麼記、怎麼結算",
     content: `<p class="guide-note"><strong>自動記檢定，手動標記成長。</strong> 已開團時，登記玩家在該團頻道使用 <code>/cc check</code>，成功和失敗都會留下本場紀錄。戰鬥面板的攻防骰不會自動列入這份清單。</p>
     <ol>
-      <li><strong>成功後先標記。</strong> 在結果按「標記技能成長」；手填數值擲骰時是「確認技能並標記成長」。填寫本次實際使用的技能名稱與數值。同一技能在同一場只需標一次。</li>
-      <li><strong>漏標可以補。</strong> 用 <code>/cc growth</code>，從「本場檢定」選成功紀錄，再按「標記選定紀錄」。失敗、大失敗、花 Luck 改成成功、屬性檢定、克蘇魯神話及信用評級都不能靠這條流程取得標記。</li>
+      <li><strong>打開就看到成功紀錄。</strong> 用 <code>/cc growth</code>，預設直接列出本場成功技能。選中一筆後按「標記選定紀錄」，骰塔會沿用擲骰時記下的技能名稱和數值。同一技能在同一場只需標一次。</li>
+      <li><strong>只有無名檢定需要補名。</strong> 若擲骰時只填了數字，清單會顯示原骰值和技能值，選中後只要補技能名稱。失敗、大失敗、花 Luck 改成成功、屬性檢定、克蘇魯神話及信用評級都不能取得標記。</li>
       <li><strong>KP 宣布可以成長時再結算。</strong> 玩家開 <code>/cc growth</code> 按「開始成長」，或用 <code>/cc growth mode:marked</code> 處理自己的標記。若 KP 允許結算面板以外的技能（例如戰鬥中使用過的格鬥），可在面板按「手動新增」。</li>
       <li><strong>把新數值填回角卡。</strong> 成長檢定擲 1D100，高於目前技能值或擲出 96–100 時加 1D10。骰塔顯示新值，玩家自行更新 Google 試算表，再用 <code>/cc sheet-sync</code>。處理過的標記會清除。</li>
     </ol>

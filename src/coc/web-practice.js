@@ -1,4 +1,4 @@
-import { classifyCocCheck, growthSucceeds, meleeWinner, rank, successful } from "./check-rules.js";
+import { canMarkGrowth, classifyCocCheck, growthSucceeds, meleeWinner, rank, successful } from "./check-rules.js";
 
 const practice = document.querySelector("#coc-practice");
 const lesson = practice.querySelector("[data-lesson]");
@@ -79,7 +79,7 @@ function show(id, focus = true) {
     updateComposer();
     if (focus) commandInput.focus({ preventScroll: true });
   } else if (current.fields) {
-    form.querySelector("[type=submit]").textContent = "送出表單";
+    form.querySelector("[type=submit]").textContent = current.submit ?? "送出表單";
     hint.textContent = "在骰塔跳出的表單填寫。";
     form.hidden = false;
     commandInput.parentElement.hidden = true;
@@ -163,7 +163,20 @@ function doMelee(mode, raw) {
 }
 
 function afterSearch() {
-  return lesson.value === "check" ? "complete" : "hp";
+  return lesson.value === "check" ? "growth" : "hp";
+}
+
+function recordLabel(record) {
+  return (record.skillName || "未命名檢定") + " " + record.value + "｜1D100 = " + record.roll + " → " + record.level;
+}
+
+function markRecord() {
+  const record = state.selected;
+  record.marked = true;
+  const key = record.skillName.normalize("NFKC").toLocaleLowerCase("zh-Hant");
+  if (!state.marks.has(key)) state.marks.set(key, record);
+  say("骰塔", "已標記「" + record.skillName + " " + record.value + "」的本次成長。");
+  return "growth-list";
 }
 
 const steps = {
@@ -198,37 +211,35 @@ const steps = {
     },
   },
   check: {
-    actor: "小雨", command: "/cc check", prompt: "KP 說「翻書桌，擲偵查」。填你要用的技能值。",
-    fields: [["target", "例如 60"], ["note", "例如 偵查，翻書桌", undefined, true]],
+    actor: "小雨", command: "/cc check", prompt: "KP 說「翻書桌，擲偵查」。target 填數值，skill 填名稱，成長面板會沿用兩欄。",
+    fields: [["target", "例如 60"], ["note", "例如 翻書桌", undefined, true], ["skill", "例如 偵查", undefined, true]],
     run(data) {
       const roll = check(integer(data.target.trim()));
-      state.skill = { value: roll.value, name: data.note.split(/[，,]/u)[0].trim() || "偵查" };
-      say("骰塔", (data.note.trim() || "檢定 " + roll.value) + "｜1D100 = " + roll.roll + " → " + roll.level + "\n一般 " + roll.regular + "｜困難 " + roll.hard + "｜極難 " + roll.extreme + "。這筆檢定已記錄。");
-      return successful(roll) ? "mark" : "failed";
+      const record = { ...roll, skillName: data.skill.normalize("NFKC").trim(), marked: false };
+      if (canMarkGrowth(record)) state.successes.push(record);
+      say("骰塔", recordLabel(record) + "\n一般 " + roll.regular + "｜困難 " + roll.hard + "｜極難 " + roll.extreme + "。這筆檢定已記錄。");
+      return successful(roll) ? "success" : "failed";
     },
   },
-  mark: {
-    prompt: "檢定成功，可以確認技能名稱並標記成長。",
-    buttons: [["確認技能並標記成長", () => "mark-form"], ["繼續", afterSearch]],
+  success: {
+    prompt: "檢定成功。可再擲一筆，或繼續。收團前用成長面板，就能直接看到本場的成功技能。",
+    buttons: [["再擲一筆檢定", () => "check"], ["繼續", afterSearch]],
   },
   failed: {
     prompt: "這筆檢定失敗，仍有本場紀錄。你可以再擲一筆檢定，或繼續。",
     buttons: [["再試一次檢定", () => "check"], ["繼續", afterSearch]],
   },
   "mark-form": {
-    actor: "小雨", prompt: "填本次實際成功的技能名稱與技能值。",
-    fields: [["技能名稱", "例如 偵查"], ["技能值", "例如 60"]],
+    actor: "小雨", prompt: "這筆檢定只記了數值。補上技能名稱，骰塔會沿用原技能值。",
+    fields: [["技能名稱", "例如 偵查"]],
     run(data) {
-      const value = integer(data["技能值"]);
       const name = data["技能名稱"].normalize("NFKC").trim();
       if (!name) throw new Error("請填技能名稱。");
       if (["克蘇魯神話", "信用評級", "信用等級", "信譽"].includes(name)) {
         throw new Error(name + "不取得一般技能成長標記。");
       }
-      state.skill = { name, value };
-      state.marked = true;
-      say("骰塔", "已標記「" + state.skill.name + "」的本次成長。");
-      return lesson.value === "check" ? "growth" : "hp";
+      state.selected.skillName = name;
+      return markRecord();
     },
   },
   hp: {
@@ -320,23 +331,48 @@ const steps = {
   "combat-end": {
     actor: "KP", command: "/cc combat", prompt: "戰鬥告一段落。在 action 選「結束」。",
     fields: [["action", "", [["end", "結束"]]]],
-    run() { say("骰塔", "戰鬥結束。"); return state.skill?.value !== undefined && state.marked ? "growth" : "end"; },
+    run() { say("骰塔", "戰鬥結束。"); return "growth"; },
   },
   growth: {
-    actor: "小雨", command: "/cc growth", prompt: "小雨檢查場次紀錄和已標記技能。",
-    run() { say("骰塔", "待處理技能：" + state.skill.name + " " + state.skill.value); return "grow-button"; },
+    actor: "小雨", command: "/cc growth", prompt: "小雨打開成長面板，骰塔會直接列出本場的成功技能。",
+    run() {
+      say("骰塔", "本場成功技能紀錄\n" + (state.successes.map(recordLabel).join("\n") || "目前沒有符合成長條件的成功紀錄。"));
+      return state.successes.length ? "growth-list" : "growth-empty";
+    },
   },
-  "grow-button": {
-    prompt: "確認之後，擲技能成長。",
-    buttons: [["開始成長", () => {
-      const roll = die(100);
-      const { name, value } = state.skill;
-      const gain = growthSucceeds(value, roll) ? die(10) : 0;
-      say("骰塔", name + "｜1D100 = " + roll + (gain
-        ? "｜1D10 = " + gain + "｜技能值 " + value + " → " + (value + gain)
-        : "｜未成長，技能值 " + value));
-      return lesson.value === "check" ? "complete" : "end";
-    }]],
+  "growth-list": {
+    actor: "小雨", prompt: "從本場成功技能紀錄選一筆，或開始結算已標記的技能。", submit: "選取紀錄",
+    get fields() {
+      const choices = state.successes.flatMap((record, index) => record.marked ? [] : [[String(index), recordLabel(record)]]);
+      return choices.length ? [["本場成功技能", "", choices]] : undefined;
+    },
+    get buttons() {
+      return state.marks.size ? [["開始成長", () => {
+        for (const { skillName, value } of state.marks.values()) {
+          const roll = die(100);
+          const gain = growthSucceeds(value, roll) ? die(10) : 0;
+          say("骰塔", skillName + "｜1D100 = " + roll + (gain
+            ? "｜1D10 = " + gain + "｜技能值 " + value + " → " + (value + gain)
+            : "｜未成長，技能值 " + value));
+        }
+        return lesson.value === "check" ? "complete" : "end";
+      }]] : [["略過成長", () => lesson.value === "check" ? "complete" : "end"]];
+    },
+    run(data) {
+      state.selected = state.successes[Number(data["本場成功技能"])];
+      return "confirm-record";
+    },
+  },
+  "confirm-record": {
+    get prompt() { return recordLabel(state.selected); },
+    get buttons() {
+      return [["標記選定紀錄", () => state.selected.skillName ? markRecord() : "mark-form"],
+        ["返回成功紀錄", () => "growth-list"]];
+    },
+  },
+  "growth-empty": {
+    prompt: "本場沒有符合成長條件的成功紀錄。",
+    buttons: [["繼續", () => lesson.value === "check" ? "complete" : "end"]],
   },
   end: {
     actor: "KP", command: "/trpg session end", prompt: "先確認玩家都結算完成長，再結束團務。",
@@ -350,7 +386,7 @@ const steps = {
 };
 
 function reset(focus = false) {
-  state = { player: { hp: 10, max: 12 }, guard: {}, marked: false };
+  state = { player: { hp: 10, max: 12 }, guard: {}, successes: [], marks: new Map() };
   chat.replaceChildren();
   results.hidden = true;
   show(lesson.value, focus);
