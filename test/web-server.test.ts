@@ -120,7 +120,9 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(guideHtml, /查看自己的詳細狀態.*初始化未知資源/u);
   assert.match(guideHtml, /\/cc hp action:damage amount:3/u);
   assert.match(guideHtml, /name="hp" value="10\/12"/u);
-  assert.match(guideHtml, /data-action="check" hidden>擲偵查 60/u);
+  assert.match(guideHtml, /href="#practice"[^>]*>練習<\/a>/u);
+  assert.match(guideHtml, /href="#explain">講解<\/a>/u);
+  assert.match(guideHtml, /name="command" placeholder="例：\/cc status"/u);
   assert.match(guideHtml, /src="\/commands\/coc\/practice\.js"/u);
   assert.match(guide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
   for (const asset of ["practice.js", "check-rules.js"]) {

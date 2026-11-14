@@ -1,12 +1,19 @@
 import { classifyCocCheck, growthSucceeds, meleeWinner, rank, successful } from "./check-rules.js";
 
 const practice = document.querySelector("#coc-practice");
+const lesson = practice.querySelector("[data-lesson]");
 const status = practice.querySelector("[data-status]");
 const results = practice.querySelector("[data-results]");
-const rollLog = results.querySelector("ol");
-const actions = [...practice.querySelectorAll("button[data-action]")];
-let guardHp;
-let investigatorHp;
+const chat = results.querySelector("ol");
+const form = practice.querySelector("[data-command-form]");
+const commandInput = form.elements.namedItem("command");
+const hint = form.querySelector("#command-hint");
+const suggestions = form.querySelector("[data-suggestions]");
+const fields = form.querySelector("[data-fields]");
+const buttons = practice.querySelector("[data-buttons]");
+let state;
+let current;
+let submittedLine;
 
 function die(sides) {
   const sample = new Uint32Array(1);
@@ -15,115 +22,366 @@ function die(sides) {
   return sample[0] % sides + 1;
 }
 
+function say(name, text) {
+  if (submittedLine) {
+    appendMessage(...submittedLine);
+    submittedLine = undefined;
+  }
+  appendMessage(name, text);
+}
+
+function appendMessage(name, text) {
+  const item = document.createElement("li");
+  const label = document.createElement("strong");
+  label.textContent = name;
+  item.append(label, document.createTextNode("\n" + text));
+  chat.append(item);
+  results.hidden = false;
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function makeField([name, example, options, optional = false]) {
+  const label = document.createElement("label");
+  label.textContent = name + (optional ? "（選填）" : "");
+  const input = document.createElement(options ? "select" : "input");
+  input.name = name;
+  input.required = !optional;
+  if (options) {
+    input.append(new Option("請選擇", ""));
+    for (const [value, text] of options) input.append(new Option(text, value));
+  } else {
+    input.placeholder = example;
+    input.maxLength = 120;
+  }
+  label.append(input);
+  return label;
+}
+
+function button(label, handler) {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.textContent = label;
+  element.addEventListener("click", handler);
+  return element;
+}
+
+function show(id, focus = true) {
+  current = steps[id];
+  status.textContent = current.prompt;
+  form.hidden = !current.command;
+  commandInput.value = "";
+  suggestions.replaceChildren();
+  fields.replaceChildren();
+  buttons.replaceChildren();
+  if (current.command) {
+    form.querySelector("[type=submit]").textContent = "送出指令";
+    hint.textContent = "現在練習 " + current.command;
+    updateComposer();
+    if (focus) commandInput.focus({ preventScroll: true });
+  } else if (current.fields) {
+    form.querySelector("[type=submit]").textContent = "送出表單";
+    hint.textContent = "在骰塔跳出的表單填寫。";
+    form.hidden = false;
+    commandInput.parentElement.hidden = true;
+    commandInput.disabled = true;
+    renderFields();
+    if (focus) fields.querySelector("input,select")?.focus({ preventScroll: true });
+  }
+  for (const [label, handler] of current.buttons ?? []) {
+    buttons.append(button(label, () => {
+      const next = handler();
+      if (next) show(next);
+    }));
+  }
+  if (focus && form.hidden) (buttons.firstElementChild ?? practice.querySelector("[data-reset]")).focus({ preventScroll: true });
+}
+
+function normalize(value) {
+  return value.trim().toLowerCase().replace(/\s+/gu, " ");
+}
+
+function renderFields() {
+  fields.replaceChildren(...(current.fields ?? []).map(makeField));
+}
+
+function updateComposer() {
+  commandInput.parentElement.hidden = false;
+  commandInput.disabled = false;
+  const typed = normalize(commandInput.value);
+  const selected = typed === current.command;
+  suggestions.replaceChildren();
+  if (!selected && current.command.startsWith(typed)) {
+    suggestions.append(button(current.command, () => {
+      commandInput.value = current.command;
+      updateComposer();
+      (fields.querySelector("input,select") ?? form.querySelector("[type=submit]")).focus();
+    }));
+  }
+  if (selected && !fields.childElementCount) renderFields();
+  if (!selected) fields.replaceChildren();
+}
+
+function integer(raw, min = 0, max = 999) {
+  const value = Number(raw);
+  if (!/^\d+$/u.test(raw) || !Number.isSafeInteger(value) || value < min || value > max) {
+    throw new Error("請輸入 " + min + " 到 " + max + " 之間的整數。");
+  }
+  return value;
+}
+
+function hitPoints(raw, min = 0) {
+  const parts = raw.split("/").map((part) => part.trim());
+  if (parts.length !== 2) throw new Error("HP 請填目前／最大，例如 10/12。");
+  const max = integer(parts[1], 1);
+  return { hp: integer(parts[0], min, max), max };
+}
+
 function check(value) {
   return classifyCocCheck(value, die(100));
 }
 
-function log(title, ...lines) {
-  const item = document.createElement("li");
-  const label = document.createElement("strong");
-  label.textContent = title;
-  item.append(label, document.createTextNode("\n" + lines.join("\n")));
-  rollLog.prepend(item);
-}
-
-function show(message, ...available) {
-  const focused = actions.find((button) => button === document.activeElement);
-  status.textContent = message;
-  results.hidden = rollLog.childElementCount === 0;
-  for (const button of actions) button.hidden = !available.includes(button.dataset.action);
-  if (focused?.hidden) actions.find((button) => !button.hidden)?.focus();
-}
-
-function reset() {
-  guardHp = 8;
-  investigatorHp = 10;
-  rollLog.replaceChildren();
-  show("調查員翻查書桌。用偵查 60 擲 1D100。", "check");
-}
-
-function rollSearch() {
-  const result = check(60);
-  log("偵查 60｜本場檢定已記錄", `1D100 = ${result.roll} → ${result.level}`, "一般 60｜困難 30｜極難 12");
-  if (successful(result)) {
-    show("這筆成功檢定可以標記成長。", "mark", "combat", "reset");
-  } else {
-    show("這筆檢定不能標記成長。按「重新練習」可以再擲，或直接練習戰鬥。", "combat", "reset");
-  }
-}
-
-function rollGrowth() {
-  const roll = die(100);
-  if (growthSucceeds(60, roll)) {
-    const gain = die(10);
-    log("偵查｜成長成功", `1D100 = ${roll}｜1D10 = ${gain}`, `技能值 60 → ${60 + gain}`);
-  } else {
-    log("偵查｜本次未成長", `1D100 = ${roll}｜技能值維持 60`);
-  }
-  show("成長已結算。接著練習跑一輪戰鬥。", "combat", "reset");
-}
-
-function resolveAttack(mode) {
+function doMelee(mode, raw) {
+  const defense = check(integer(raw));
   const attack = check(60);
-  const defense = check(mode === "dodge" ? 40 : 50);
   const winner = meleeWinner(attack, defense, mode);
   const lines = [
-    `鬥毆 60：1D100 = ${attack.roll} → ${attack.level}`,
-    mode === "dodge"
-      ? `閃避 40：1D100 = ${defense.roll} → ${defense.level}`
-      : `反擊 50：1D100 = ${defense.roll} → ${defense.level}`,
+    "鬥毆 60：1D100 = " + attack.roll + " → " + attack.level,
+    (mode === "dodge" ? "閃避 " : "反擊 ") + defense.value + "：1D100 = " + defense.roll + " → " + defense.level,
   ];
-  if (winner === "attack" || winner === "counter") {
-    const damage = die(3);
-    if (winner === "attack") {
-      lines.push(`調查員命中｜傷害 1D3 = ${damage}｜守衛 HP ${guardHp} → ${guardHp - damage}`);
-      guardHp -= damage;
-    } else {
-      lines.push(`守衛反擊命中｜傷害 1D3 = ${damage}｜調查員 HP ${investigatorHp} → ${investigatorHp - damage}`);
-      investigatorHp -= damage;
-    }
-  } else {
+  if (winner === "no-hit") {
     lines.push(mode === "dodge" && successful(defense) && rank(attack) === rank(defense)
-      ? "同成功等級，閃避方勝。"
-      : "攻擊未命中。");
+      ? "同成功等級，閃避方勝。" : "攻擊未命中。");
+  } else {
+    const target = winner === "attack" ? state.guard : state.player;
+    const damage = die(3);
+    const old = target.hp;
+    target.hp = Math.max(0, target.hp - damage);
+    lines.push((winner === "attack" ? "守衛" : "小雨") + "承受傷害 1D3 = " + damage + "，HP " + old + " → " + target.hp + "。");
   }
-  log("第 1 輪｜攻防結算", ...lines);
-  show("目前行動：守衛。這個範例讓守衛退到門口，結束他的行動。", "done", "reset");
+  say("骰塔", lines.join("\n"));
+  return "done";
 }
 
-const handleAction = {
-  check: rollSearch,
-  mark() {
-    show("確認技能「偵查」，本次技能值為 60。", "confirm", "reset");
+function afterSearch() {
+  return lesson.value === "check" ? "complete" : "hp";
+}
+
+const steps = {
+  start: {
+    actor: "KP", command: "/trpg session start", prompt: "你是 KP。開團並把玩家加到名單。",
+    fields: [["players", "例如 @小雨 @阿杰"]],
+    run(data) {
+      if (!/\S/u.test(data.players)) throw new Error("請填至少一位玩家。");
+      say("骰塔", "已在 #跑團 開團。玩家：" + data.players + "。以下用「小雨」示範玩家操作。");
+      return "status";
+    },
   },
-  confirm() {
-    log("偵查 60｜已標記技能成長");
-    show("KP 宣布可以成長。用「開始成長」擲這一筆。", "growth", "reset");
+  status: {
+    actor: "小雨", command: "/cc status", prompt: "現在是玩家小雨。先開團務狀態面板。",
+    run() { say("骰塔", "團務狀態｜HP —／—"); return "self"; },
   },
-  growth: rollGrowth,
-  combat() {
-    show("第 1 輪｜目前行動：調查員（DEX 70）。守衛（DEX 50）HP 8。", "target", "reset");
+  self: {
+    prompt: "在團務面板開啟自己的詳細狀態。",
+    buttons: [["查看自己的詳細狀態", () => "init"]],
   },
-  target() {
-    show("已選守衛。選擇放在「武器 1」的鬥毆 60，傷害 1D3。", "weapon", "reset");
+  init: {
+    prompt: "在你的詳細面板選「初始化未知資源」。",
+    buttons: [["初始化未知資源", () => "hp-form"]],
   },
-  weapon() {
-    show("待回應：調查員 → 守衛。現在換你扮演 KP，替守衛選閃避或反擊。", "dodge", "fight", "reset");
+  "hp-form": {
+    actor: "小雨", prompt: "在 HP 欄填自己的目前與最大血量。為了後面的扣血練習，示範可填 10/12。",
+    fields: [["HP 目前／最大", "例如 10/12"]],
+    run(data) {
+      state.player = hitPoints(data["HP 目前／最大"]);
+      say("骰塔", "小雨 HP " + state.player.hp + "/" + state.player.max + "，已登記。");
+      return lesson.value === "status" ? "hp" : "check";
+    },
   },
-  dodge: () => resolveAttack("dodge"),
-  fight: () => resolveAttack("fight"),
-  done() {
-    show("第 1 輪｜全員完成。由 KP 推進回合。", "next", "reset");
+  check: {
+    actor: "小雨", command: "/cc check", prompt: "KP 說「翻書桌，擲偵查」。填你要用的技能值。",
+    fields: [["target", "例如 60"], ["note", "例如 偵查，翻書桌", undefined, true]],
+    run(data) {
+      const roll = check(integer(data.target.trim()));
+      state.skill = { value: roll.value, name: data.note.split(/[，,]/u)[0].trim() || "偵查" };
+      say("骰塔", (data.note.trim() || "檢定 " + roll.value) + "｜1D100 = " + roll.roll + " → " + roll.level + "\n一般 " + roll.regular + "｜困難 " + roll.hard + "｜極難 " + roll.extreme + "。這筆檢定已記錄。");
+      return successful(roll) ? "mark" : "failed";
+    },
   },
-  next() {
-    log("第 2 輪開始", `調查員 HP ${investigatorHp}/10｜守衛 HP ${guardHp}/8`, "目前行動：調查員");
-    show("你已跑完一輪。可以重來，試試另一種防禦。", "reset");
+  mark: {
+    prompt: "檢定成功，可以確認技能名稱並標記成長。",
+    buttons: [["確認技能並標記成長", () => "mark-form"], ["繼續", afterSearch]],
   },
-  reset,
+  failed: {
+    prompt: "這筆檢定失敗，仍有本場紀錄。你可以再擲一筆檢定，或繼續。",
+    buttons: [["再試一次檢定", () => "check"], ["繼續", afterSearch]],
+  },
+  "mark-form": {
+    actor: "小雨", prompt: "填本次實際成功的技能名稱與技能值。",
+    fields: [["技能名稱", "例如 偵查"], ["技能值", "例如 60"]],
+    run(data) {
+      const value = integer(data["技能值"]);
+      const name = data["技能名稱"].normalize("NFKC").trim();
+      if (!name) throw new Error("請填技能名稱。");
+      if (["克蘇魯神話", "信用評級", "信用等級", "信譽"].includes(name)) {
+        throw new Error(name + "不取得一般技能成長標記。");
+      }
+      state.skill = { name, value };
+      state.marked = true;
+      say("骰塔", "已標記「" + state.skill.name + "」的本次成長。");
+      return lesson.value === "check" ? "growth" : "hp";
+    },
+  },
+  hp: {
+    actor: "小雨", command: "/cc hp", prompt: "小雨中了陷阱。選「傷害」，再輸入這次的傷害量。",
+    fields: [["action", "", [["damage", "傷害"], ["heal", "恢復"]]], ["amount", "例如 3"]],
+    run(data) {
+      if (data.action !== "damage") throw new Error("這次是受到傷害，請選「傷害」。");
+      const damage = integer(data.amount, 1);
+      const old = state.player.hp;
+      state.player.hp = Math.max(0, old - damage);
+      let notice = "";
+      if (damage > state.player.max) notice = "｜單次傷害超過最大 HP，死亡";
+      else if (damage >= Math.ceil(state.player.max / 2)) notice = state.player.hp ? "｜重傷，請擲 CON" : "｜重傷、瀕死";
+      else if (!state.player.hp) notice = "｜昏迷";
+      say("骰塔", "HP " + old + " → " + state.player.hp + "/" + state.player.max + notice);
+      if (lesson.value === "status" || notice) return "complete";
+      return "npc";
+    },
+  },
+  npc: {
+    actor: "KP", command: "/cc npc", prompt: "守衛進門。替這個 NPC 輸入名字。",
+    fields: [["name", "例如 守衛"]],
+    run(data) {
+      if (!data.name.trim()) throw new Error("請填 NPC 名稱。");
+      state.guard.name = data.name.trim();
+      return "npc-form";
+    },
+  },
+  "npc-form": {
+    actor: "KP", prompt: "填 NPC 的血量和戰鬥數值。例：HP 8/8，DEX／MOV／Build 填 50/8/0。",
+    fields: [["HP 目前／最大", "例如 8/8"], ["DEX／MOV／Build", "例如 50/8/0"]],
+    run(data) {
+      const hp = hitPoints(data["HP 目前／最大"], 1);
+      const parts = data["DEX／MOV／Build"].split("/").map((part) => part.trim());
+      if (parts.length !== 3 || !/^-?\d+$/u.test(parts[2]) || !Number.isSafeInteger(Number(parts[2]))) throw new Error("請填 DEX／MOV／Build，例如 50/8/0。");
+      const dex = integer(parts[0]);
+      integer(parts[1]);
+      Object.assign(state.guard, hp, { dex });
+      say("骰塔", "已建立 " + state.guard.name + "，HP " + hp.hp + "/" + hp.max + "。");
+      return "combat";
+    },
+  },
+  combat: {
+    actor: "KP", command: "/cc combat", prompt: "開戰鬥面板。練習中小雨已準備拳頭（鬥毆 60、傷害 1D3），這裡從他的攻擊開始。",
+    run() { say("骰塔", "已開啟戰鬥面板｜第 1 輪\n目前行動：小雨"); return "target"; },
+  },
+  target: {
+    prompt: "現在是玩家小雨。從攻擊目標選單選 NPC。",
+    buttons: [["選擇攻擊目標", () => "target-form"]],
+  },
+  "target-form": {
+    actor: "小雨", prompt: "從面板選擇這一擊的目標。",
+    get fields() { return [["目標", "", [["npc", state.guard.name]]]]; },
+    run() { return "weapon"; },
+  },
+  weapon: {
+    prompt: "選擇武器。武器欄 1 已放拳頭。",
+    buttons: [["武器 1", () => {
+      say("骰塔", "待回應：小雨 → " + state.guard.name);
+      return "defend";
+    }]],
+  },
+  defend: {
+    prompt: "現在換 KP 替 NPC 選擇回應。",
+    buttons: [["閃避／俯衝躲避", () => "dodge"], ["反擊", () => "fight"]],
+  },
+  dodge: {
+    actor: "KP", prompt: "填 NPC 的閃避技能值，送出後會擲雙方的骰。",
+    fields: [["閃避技能值", "例如 40"]],
+    run(data) { return doMelee("dodge", data["閃避技能值"]); },
+  },
+  fight: {
+    actor: "KP", prompt: "填 NPC 的反擊技能值。反擊傷害在這個範例用 1D3。",
+    fields: [["反擊技能值", "例如 50"]],
+    run(data) { return doMelee("fight", data["反擊技能值"]); },
+  },
+  done: {
+    prompt: "範例中 NPC 不再攻擊。由 KP 按「完成一次行動」。",
+    buttons: [["完成一次行動", () => "next"]],
+  },
+  next: {
+    actor: "KP", command: "/cc combat", prompt: "全員完成。在 action 選「下一回合」。",
+    fields: [["action", "", [["next", "下一回合"]]]],
+    run() {
+      say("骰塔", "第 2 輪開始｜小雨 HP " + state.player.hp + "/" + state.player.max + "｜" + state.guard.name + " HP " + state.guard.hp + "/" + state.guard.max);
+      return lesson.value === "npc" ? "complete" : "combat-end";
+    },
+  },
+  "combat-end": {
+    actor: "KP", command: "/cc combat", prompt: "戰鬥告一段落。在 action 選「結束」。",
+    fields: [["action", "", [["end", "結束"]]]],
+    run() { say("骰塔", "戰鬥結束。"); return state.skill?.value !== undefined && state.marked ? "growth" : "end"; },
+  },
+  growth: {
+    actor: "小雨", command: "/cc growth", prompt: "小雨檢查場次紀錄和已標記技能。",
+    run() { say("骰塔", "待處理技能：" + state.skill.name + " " + state.skill.value); return "grow-button"; },
+  },
+  "grow-button": {
+    prompt: "確認之後，擲技能成長。",
+    buttons: [["開始成長", () => {
+      const roll = die(100);
+      const { name, value } = state.skill;
+      const gain = growthSucceeds(value, roll) ? die(10) : 0;
+      say("骰塔", name + "｜1D100 = " + roll + (gain
+        ? "｜1D10 = " + gain + "｜技能值 " + value + " → " + (value + gain)
+        : "｜未成長，技能值 " + value));
+      return lesson.value === "check" ? "complete" : "end";
+    }]],
+  },
+  end: {
+    actor: "KP", command: "/trpg session end", prompt: "先確認玩家都結算完成長，再結束團務。",
+    run() { say("骰塔", "結束團務確認｜本場檢定和成長標記將清除。"); return "confirm-end"; },
+  },
+  "confirm-end": {
+    prompt: "按下確認後，這場練習就結束。",
+    buttons: [["確認結束團務", () => { say("骰塔", "團務已結束。"); return "complete"; }]],
+  },
+  complete: { prompt: "練習完成。可以重新練習，或從上方換一個情境。" },
 };
 
-for (const button of actions) button.addEventListener("click", () => handleAction[button.dataset.action]());
+function reset(focus = false) {
+  state = { player: { hp: 10, max: 12 }, guard: {}, marked: false };
+  chat.replaceChildren();
+  results.hidden = true;
+  show(lesson.value, focus);
+}
+
+commandInput.addEventListener("input", updateComposer);
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (current.command && normalize(commandInput.value) !== current.command) {
+    status.textContent = "請在指令欄輸入 " + current.command + "，也可以從建議選單選取。";
+    return;
+  }
+  const data = Object.fromEntries(new FormData(form));
+  const values = Object.entries(data).filter(([name, value]) => name !== "command" && value.trim());
+  const heading = current.command ? [current.command, ...values.map(([name, value]) => name + ":" + value)].join(" ")
+    : values.map(([name, value]) => name + "：" + value).join("｜");
+  submittedLine = [current.actor, heading];
+  try {
+    const next = current.run(data);
+    if (submittedLine) appendMessage(...submittedLine);
+    show(next);
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    submittedLine = undefined;
+  }
+});
+lesson.addEventListener("change", () => reset());
+practice.querySelector("[data-reset]").addEventListener("click", () => reset(true));
 reset();
+practice.querySelector("[data-practice-ui]").hidden = false;
 
 const hpForm = document.querySelector("#hp-practice");
 const hpAction = hpForm.elements.namedItem("action");

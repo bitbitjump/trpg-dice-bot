@@ -49,30 +49,35 @@ export const COC_HP_PRACTICE = `<form id="hp-practice" class="guide-example" hid
 </form>`;
 
 export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practice-title">
-  <h2 id="practice-title">互動範例｜從調查到戰鬥</h2>
-  <p>跟著按鈕扮演玩家和 KP。每次都會擲出新骰值，結果只留在這個頁面。</p>
-  <noscript><p>互動範例需要開啟 JavaScript。</p></noscript>
-  <p class="practice-status" data-status role="status" aria-atomic="true"></p>
-  <div class="practice-actions">
-    <button type="button" data-action="check" hidden>擲偵查 60</button>
-    <button type="button" data-action="mark" hidden>確認技能並標記成長</button>
-    <button type="button" data-action="confirm" hidden>確認偵查 60</button>
-    <button type="button" data-action="growth" hidden>開始成長</button>
-    <button type="button" data-action="combat" hidden>開啟戰鬥面板</button>
-    <button type="button" data-action="target" hidden>選擇攻擊目標：守衛</button>
-    <button type="button" data-action="weapon" hidden>武器 1｜鬥毆</button>
-    <button type="button" data-action="dodge" hidden>閃避 40</button>
-    <button type="button" data-action="fight" hidden>反擊 50</button>
-    <button type="button" data-action="done" hidden>完成一次行動</button>
-    <button type="button" data-action="next" hidden>下一回合</button>
-    <button type="button" data-action="reset" hidden>重新練習</button>
-  </div>
-  <div class="practice-results" data-results hidden>
-    <h3>範例紀錄</h3>
-    <ol reversed aria-label="範例擲骰紀錄，由新到舊"></ol>
+  <h2 id="practice-title">練習｜#跑團</h2>
+  <p>輪流當 KP 和玩家，像在 Discord 一樣送出指令。練習結果只留在這個網頁。</p>
+  <noscript><p>指令模擬需要開啟 JavaScript。</p></noscript>
+  <div data-practice-ui hidden>
+    <label class="practice-lesson">選擇練習
+      <select data-lesson>
+        <option value="start">跑一場：從開團到收團</option>
+        <option value="status">登記 HP 和扣血</option>
+        <option value="check">技能檢定和成長</option>
+        <option value="npc">戰鬥攻防和下一輪</option>
+      </select>
+    </label>
+    <div class="practice-results" data-results hidden>
+      <ol aria-label="模擬聊天室" aria-live="polite"></ol>
+    </div>
+    <p class="practice-status" data-status role="status" aria-atomic="true"></p>
+    <form data-command-form>
+      <label class="practice-input">斜線指令 <input name="command" placeholder="例：/cc status" maxlength="80" autocomplete="off" spellcheck="false" required aria-describedby="command-hint"></label>
+      <p id="command-hint"></p>
+      <div class="practice-actions" data-suggestions></div>
+      <div class="hp-fields" data-fields></div>
+      <button type="submit">送出指令</button>
+    </form>
+    <div class="practice-actions" data-buttons></div>
+    <div class="practice-actions"><button type="button" data-reset>重新練習</button></div>
   </div>
 </section>
 <script type="module" src="${COC_GUIDE_PATH}/practice.js"></script>`;
+
 
 export const COC_GUIDE_CSS = `
   .session-example{margin:0 0 1.1rem;padding:1rem;background:#2b2e35;border:1px solid #454a58;border-radius:.65rem;line-height:1.6;overflow-wrap:anywhere}
@@ -98,18 +103,25 @@ export const COC_GUIDE_CSS = `
   .hp-first{display:block;margin:0 0 .7rem}
   .hp-first[hidden]{display:none}
   #hp-practice .hp-preview{white-space:pre-line;overflow-wrap:anywhere;margin:.65rem 0 0}
-  #coc-practice{margin:1rem 0 0;padding:.95rem;background:#2b2e35;border:1px solid #3a4a62;border-radius:.65rem}
+  .guide-tabs{display:flex;gap:.5rem;margin:0 0 .8rem}
+  .guide-tabs a{background:#30333c;border:1px solid #515665;border-radius:.45rem;color:#f5f5f5;text-decoration:none;padding:.55rem 1rem}
+  .guide-tabs a[aria-current]{background:#4655db;border-color:#828bff;font-weight:700}
+  #coc-practice{padding:.95rem;background:#2b2e35;border:1px solid #3a4a62;border-radius:.65rem}
   #coc-practice p{color:#d4d6dc;line-height:1.5;margin:.45rem 0 .65rem}
   #coc-practice .practice-status{color:#f5f5f5;min-height:1.5em}
   .practice-actions{display:flex;flex-wrap:wrap;gap:.45rem}
-  .practice-actions button,#hp-practice button{min-height:2.75rem;padding:.45rem .75rem;border:1px solid #828bff;border-radius:.5rem;background:#4655db;color:#fff;font:inherit;font-weight:650;cursor:pointer}
-  .practice-actions button[data-action="reset"]{border-color:#515665;background:#343741}
-  .practice-actions button:focus-visible,#hp-practice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  #coc-practice button,#hp-practice button{min-height:2.75rem;padding:.45rem .75rem;border:1px solid #828bff;border-radius:.5rem;background:#4655db;color:#fff;font:inherit;font-weight:650;cursor:pointer}
+  #coc-practice button[data-reset],#coc-practice [data-suggestions] button{border-color:#626a86;background:#343741}
+  #coc-practice button:focus-visible,#hp-practice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  #coc-practice [data-buttons],#coc-practice [data-reset]{margin-top:.6rem}
+  #coc-practice [data-command-form]{border:1px solid #515665;background:#20232b;padding:.7rem;border-radius:.6rem}
+  .practice-lesson select,.practice-input input{display:block;width:100%;min-height:2.65rem;margin-top:.25rem;padding:.45rem .55rem;border:1px solid #646a7d;border-radius:.4rem;background:#191c22;color:#fff;font:inherit}
+  #coc-practice [data-suggestions]{margin-bottom:.55rem}
   .practice-results{margin:.85rem 0 0;border-top:1px solid #454a58}
   .practice-results h3{margin:.7rem 0 .4rem;font-size:1rem}
-  .practice-results ol{padding-inline-start:1.5rem;margin:.35rem 0}
-  .practice-results li{white-space:pre-line;margin-block:.2rem .5rem;line-height:1.5;color:#d4d6dc}
-  .practice-results li strong{color:#fff}
+  .practice-results ol{list-style:none;padding:0 .4rem;margin:.35rem 0;max-height:15rem;overflow:auto}
+  .practice-results li{overflow-wrap:anywhere;white-space:pre-line;margin-block:.3rem .65rem;line-height:1.5;color:#d4d6dc}
+  .practice-results li strong{color:#b9c2ff}
   @media(max-width:26rem){.practice-actions button{flex:1 1 auto}}
 `;
 

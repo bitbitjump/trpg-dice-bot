@@ -552,9 +552,36 @@ function renderCocGuide(displayName: string): string {
     section.id, section.title, `<div class="guide-instructions">${section.content}</div>`,
   )).join("");
   return page(`${displayName}｜CoC 7 版帶團指南`, `<h1>CoC 7 版帶團指南</h1>
-    ${COC_SESSION_EXAMPLE}
-    <h2>指令及欄位細節</h2>
-    ${sections}${COC_PRACTICE}${accordionScript()}`, COC_GUIDE_CSS);
+    <div class="guide-tabs" aria-label="指南區域">
+      <a href="#practice" aria-current="page">練習</a><a href="#explain">講解</a>
+    </div>
+    <div id="practice">${COC_PRACTICE}</div>
+    <div id="explain">${COC_SESSION_EXAMPLE}<h2>指令及欄位細節</h2>${sections}</div>
+    <script>
+      const tabs = [...document.querySelectorAll('.guide-tabs a')];
+      function showGuidePanel() {
+        const current = location.hash === '#explain' ? '#explain' : '#practice';
+        for (const tab of tabs) {
+          const href = tab.getAttribute('href');
+          document.querySelector(href).hidden = href !== current;
+          if (href === current) tab.setAttribute('aria-current', 'page');
+          else tab.removeAttribute('aria-current');
+        }
+      }
+      for (const tab of tabs) {
+        tab.addEventListener('click', (event) => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          const href = tab.getAttribute('href');
+          if (location.hash !== href) history.pushState(null, '', href);
+          showGuidePanel();
+        });
+      }
+      addEventListener('hashchange', showGuidePanel);
+      addEventListener('popstate', showGuidePanel);
+      showGuidePanel();
+    </script>
+    ${accordionScript()}`, COC_GUIDE_CSS);
 }
 
 function accordionSection(id: string, title: string, content: string): string {
