@@ -65,7 +65,7 @@ export class CocHelpIndex {
     return new CocHelpIndex(entries);
   }
 
-  search(term?: string): CocHelpResult {
+  search(term?: string, { partial = false } = {}): CocHelpResult {
     if (!term?.trim()) {
       return { type: "home", categories: this.topCategories() };
     }
@@ -77,7 +77,13 @@ export class CocHelpIndex {
     const matchingPaths = [...new Set(this.entries.map((entry) => entry.category))].filter((path) =>
       path.split("/").some((segment) => normalizeHelpTerm(segment) === normalized)
       || normalizeHelpTerm(path) === normalized);
-    if (matchingPaths.length > 0) return this.categoryResult(term.trim(), matchingPaths);
+    if (matchingPaths.length > 0) return this.categoryResult(term.trim(), matchingPaths, partial ? Infinity : 20);
+
+    if (partial && normalized) {
+      const matches = this.entries.filter((entry) =>
+        [entry.key, ...entry.aliases].some((name) => normalizeHelpTerm(name).includes(normalized)));
+      if (matches.length) return { type: "candidates", candidates: matches.map((entry) => entry.key) };
+    }
 
     const scored = this.entries.map((entry) => ({
       entry,
@@ -92,6 +98,20 @@ export class CocHelpIndex {
     return this.byKey.get(normalizeHelpTerm(key));
   }
 
+  browse(path = ""): { categories: string[]; entries: string[] } {
+    const prefix = path ? `${path}/` : "";
+    const categories = new Set<string>();
+    const entries: string[] = [];
+    for (const entry of this.entries) {
+      if (entry.category === path) {
+        entries.push(entry.key);
+      } else if (entry.category.startsWith(prefix)) {
+        categories.add(prefix + entry.category.slice(prefix.length).split("/")[0]);
+      }
+    }
+    return { categories: [...categories].sort((a, b) => a.localeCompare(b, "zh-Hant")), entries };
+  }
+
   count(): number {
     return this.entries.length;
   }
@@ -101,7 +121,7 @@ export class CocHelpIndex {
       .sort((left, right) => left.localeCompare(right, "zh-Hant"));
   }
 
-  private categoryResult(label: string, paths: string[]): CocHelpResult {
+  private categoryResult(label: string, paths: string[], limit: number): CocHelpResult {
     const exactPaths = paths.filter((path) => path.split("/").some((segment) => normalizeHelpTerm(segment) === normalizeHelpTerm(label)));
     const selected = exactPaths.length > 0 ? exactPaths : paths;
     const categories = new Set<string>();
@@ -115,8 +135,8 @@ export class CocHelpIndex {
     return {
       type: "category",
       label,
-      categories: [...categories].slice(0, 20),
-      entries: [...entries].slice(0, 20),
+      categories: [...categories].slice(0, limit),
+      entries: [...entries].slice(0, limit),
     };
   }
 

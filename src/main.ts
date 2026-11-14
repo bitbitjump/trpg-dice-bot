@@ -87,6 +87,7 @@ const webServer = startWebServer({
   wakeGateway: () => gateway.start(),
   approvals,
   tables,
+  cocHelp: help,
   handleHttpInteraction: config.discordPublicKey ? createHttpInteractionHandler({
     publicKey: config.discordPublicKey,
     applicationId: config.applicationId,

@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { startWebServer } from "../src/web-server.ts";
 import type { ApprovalManager } from "../src/approval-manager.ts";
 import type { TableStore } from "../src/tables/table-store.ts";
+import { CocHelpIndex } from "../src/coc/help.ts";
 
 test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   let wakeRequests = 0;
@@ -103,6 +104,7 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.doesNotMatch(commandsHtml, /⌄/u);
   assert.doesNotMatch(commandsHtml, /command-category/u);
   assert.match(commandsHtml, /href="\/commands\/coc">CoC 7 版帶團指南/u);
+  assert.match(commandsHtml, /href="\/commands">指令說明<\/a><a href="\/rules">詞條查詢<\/a>/u);
 
   const guide = await fetch(`${baseUrl}/commands/coc`);
   assert.equal(guide.status, 200);
@@ -157,6 +159,35 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   });
   assert.equal(edited.status, 303);
   assert.deepEqual(updated, [{ original: "原骰表", name: "改名骰表" }]);
+});
+
+test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位", async (context) => {
+  const cocHelp = CocHelpIndex.fromCsv([
+    "key,aliases,category,kind,public_text,kp_quick_reference,related,source_basis,source_locator,notes",
+    "食屍鬼,Ghoul,克蘇魯神話/怪物,detail,<script>公開文字</script>,SECRET_STATS,,internal source,internal locator,SECRET_NOTES",
+  ].join("\n"));
+  let wakes = 0;
+  const server = startWebServer({
+    port: 0, applicationId: "123", displayName: "骰塔", cocHelp,
+    getGatewayStatus: () => ({ gatewayReady: false }),
+    wakeGateway: () => { wakes++; },
+  });
+  context.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const base = `http://127.0.0.1:${address.port}`;
+
+  const result = await fetch(`${base}/rules?q=Ghoul`);
+  assert.equal(result.status, 200);
+  const html = await result.text();
+  assert.match(html, /<h2>食屍鬼<\/h2>/u);
+  assert.match(html, /&lt;script&gt;公開文字&lt;\/script&gt;/u);
+  assert.doesNotMatch(html, /SECRET_STATS|SECRET_NOTES|internal source|internal locator/u);
+  const category = encodeURIComponent("克蘇魯神話/怪物");
+  assert.match(await (await fetch(`${base}/rules?category=${category}`)).text(), />食屍鬼<\/a>/u);
+  assert.match(await (await fetch(`${base}/rules?q=gho`)).text(), />食屍鬼<\/a>/u);
+  assert.equal(wakes, 0);
 });
 
 test("管理 OAuth 回呼使用 Lax Cookie 與短效代碼，手機不收 Cookie 仍可進入管理頁", async (context) => {

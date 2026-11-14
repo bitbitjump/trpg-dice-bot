@@ -254,7 +254,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - Render 休眠與冷啟動說明
 - 申請安裝按鈕
 - 基本指令摘要
-- 指令頁 `/commands` 與 CoC 帶團指南 `/commands/coc`。練習在瀏覽器模擬，正式詞條在 Discord 用 `/cc help` 查詢。
+- 指令頁 `/commands`、CoC 帶團指南 `/commands/coc`，以及獨立的公開詞條查詢 `/rules`。網頁與 Discord 的 `/cc help` 共用同一份詞條索引，網頁僅顯示公開欄位。
 
 ### 7.2 `/healthz`
 

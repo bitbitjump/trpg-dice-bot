@@ -5,10 +5,12 @@ import type { ApprovalManager, ManagementSession, OAuthMode } from "./approval-m
 import type { StoredDiceTable, TableStore } from "./tables/table-store.ts";
 import { parseDiceTable } from "./tables/table-parser.ts";
 import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE, COC_SESSION_EXAMPLE } from "./coc/web-guide.ts";
+import type { CocHelpEntry, CocHelpIndex } from "./coc/help.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
 const WAKE_URL = "https://dice-tower-bitbitjump.onrender.com/";
+const RULES_PATH = "/rules";
 const guideScripts = new Map([
   [`${COC_GUIDE_PATH}/practice.js`, readFileSync(new URL("./coc/web-practice.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./coc/check-rules.js", import.meta.url))],
@@ -23,6 +25,7 @@ export type WebServerOptions = {
   wakeGateway?: () => void;
   approvals?: ApprovalManager;
   tables?: TableStore;
+  cocHelp?: CocHelpIndex;
   handleHttpInteraction?: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
 };
 
@@ -70,7 +73,7 @@ async function handleRequest(
       }
       if (request.method === "GET" && url.pathname === "/") {
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(renderLandingPage(options.displayName, options.applicationId, Boolean(options.approvals)));
+        response.end(renderLandingPage(options.displayName, options.applicationId, Boolean(options.approvals), Boolean(options.cocHelp)));
         return;
       }
       if (request.method === "GET" && url.pathname === "/oauth/start" && options.approvals) {
@@ -157,6 +160,11 @@ async function handleRequest(
       if (request.method === "GET" && url.pathname === "/commands") {
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         response.end(renderCommandsPage(options.displayName));
+        return;
+      }
+      if (request.method === "GET" && url.pathname === RULES_PATH && options.cocHelp) {
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        response.end(renderRulesPage(options.displayName, options.cocHelp, url.searchParams));
         return;
       }
       if (request.method === "GET" && url.pathname === COC_GUIDE_PATH) {
@@ -284,7 +292,7 @@ async function handleRequest(
     }
 }
 
-function renderLandingPage(displayName: string, applicationId: string, approvalEnabled: boolean): string {
+function renderLandingPage(displayName: string, applicationId: string, approvalEnabled: boolean, hasRules: boolean): string {
   const title = escapeHtml(displayName);
   const inviteUrl = approvalEnabled
     ? "/oauth/start"
@@ -319,6 +327,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
     </section>
     <div class="home-actions">
       <a class="invite secondary" href="/commands">指令說明</a>
+      ${hasRules ? `<a class="invite secondary" href="${RULES_PATH}">CoC 詞條查詢</a>` : ""}
       <a class="invite" href="${inviteUrl}">申請加入</a>
       ${approvalEnabled ? '<a class="invite secondary" href="/oauth/start?mode=manage">管理骰表</a>' : ""}
     </div>
@@ -547,6 +556,90 @@ function renderCommandsPage(displayName: string): string {
     <p class="help">點選分類即可展開或收合指令。</p>${content}${accordionScript()}`);
 }
 
+function renderRulesPage(displayName: string, index: CocHelpIndex, params: URLSearchParams): string {
+  const query = (params.get("q") ?? "").trim().slice(0, 100);
+  const category = (params.get("category") ?? "").slice(0, 160);
+  const key = (params.get("entry") ?? "").slice(0, 100);
+  const link = (param: "q" | "entry" | "category", value: string, label = value) =>
+    `<a href="${RULES_PATH}?${param}=${encodeURIComponent(value)}">${escapeHtml(label)}</a>`;
+  const links = (items: string[], param: "q" | "entry" | "category", leafLabels = false) =>
+    `<ul class="rules-links">${items.map((item) => `<li>${link(param, item, leafLabels ? item.split("/").at(-1)! : item)}</li>`).join("")}</ul>`;
+
+  function entryBody(entry: CocHelpEntry): string {
+    const blocks = entry.publicText.split(/^\x60\x60\x60(?:text)?[ \t]*\r?$/mu);
+    const description = blocks.map((block, index) => index % 2
+      ? `<pre>${escapeHtml(block.trim())}</pre>`
+      : block.trim() ? `<p>${escapeHtml(block.trim())}</p>` : "").join("");
+    const occupation = [
+      ["職業技能點", entry.occupationPoints],
+      ["本職技能", entry.occupationSkills],
+      ["信用評級", entry.creditRating],
+    ].flatMap(([label, value]) => value ? [`<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`] : []).join("");
+    return `<article class="rule-entry">
+      <p class="rules-category">${link("category", entry.category, entry.category.replaceAll("/", " › "))}</p>
+      <h2>${escapeHtml(entry.key)}</h2>
+      ${description}
+      ${occupation ? `<dl>${occupation}</dl>` : ""}
+      ${entry.related.length ? `<h3>相關詞條</h3>${links(entry.related, "q")}` : ""}
+    </article>`;
+  }
+
+  let content: string;
+  if (key) {
+    const entry = index.get(key);
+    content = entry ? entryBody(entry) : "<p>找不到這筆詞條。</p>";
+  } else if (query) {
+    const result = index.search(query, { partial: true });
+    if (result.type === "entry") content = entryBody(result.entry);
+    else if (result.type === "candidates") content = `<h2>搜尋結果</h2>${links(result.candidates, "entry")}`;
+    else if (result.type === "category") content = `<h2>${escapeHtml(result.label)}</h2>
+      ${links(result.categories, "q")}${links(result.entries, "entry")}`;
+    else content = `<p>找不到「${escapeHtml(query)}」的詞條。可以試試其他譯名或縮短關鍵字。</p>`;
+  } else {
+    const listing = index.browse(category);
+    const parent = category.split("/").slice(0, -1).join("/");
+    const parentLink = parent ? link("category", parent, "上一層分類") : `<a href="${RULES_PATH}">所有分類</a>`;
+    content = category
+      ? `<p class="rules-category">${parentLink}</p><h2>${escapeHtml(category.replaceAll("/", " › "))}</h2>`
+      : "<h2>依分類瀏覽</h2>";
+    if (!listing.categories.length && !listing.entries.length) content += "<p>這個分類沒有詞條。</p>";
+    if (listing.categories.length) content += links(listing.categories, "category", true);
+    if (listing.entries.length) content += links(listing.entries, "entry");
+  }
+
+  return page(`${displayName}｜CoC 詞條查詢`, `<h1>CoC 詞條查詢</h1>
+    <form class="rules-search" action="${RULES_PATH}" method="get" role="search">
+      <label for="rule-query">詞條名稱或別名</label>
+      <div><input id="rule-query" name="q" type="search" value="${escapeHtml(query)}" maxlength="100" placeholder="年齡調整、卡特、食屍鬼"><button type="submit">搜尋</button></div>
+    </form>
+    ${query || key || category ? `<p class="rules-category"><a href="${RULES_PATH}">瀏覽所有分類</a></p>` : ""}
+    ${content}`, RULES_CSS, true);
+}
+
+const RULES_CSS = `
+  .rules-search{margin:0 0 1.3rem}
+  .rules-search label{display:block;margin:0 0 .45rem;color:#d4d6dc}
+  .rules-search div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.55rem}
+  .rules-search input,.rules-search button{min-height:2.75rem;border-radius:.55rem;font:inherit}
+  .rules-search input{width:100%;padding:.55rem .7rem;border:1px solid #646a7d;background:#191c22;color:#fff}
+  .rules-search button{padding:.55rem .95rem;border:1px solid #828bff;background:#4655db;color:#fff;font-weight:700;cursor:pointer}
+  .rules-links{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:.5rem;padding:0;margin:.7rem 0 1rem}
+  .rules-links a{display:flex;align-items:center;min-height:2.65rem;padding:.45rem .65rem;border:1px solid #454a58;border-radius:.5rem;background:#2b2e35;color:#e4e7ff;text-decoration:none;overflow-wrap:anywhere}
+  .rules-links a:hover,.rules-links a:focus-visible{background:#383d50}
+  .rules-category a{color:#bbc5ff}
+  .rules-category{margin:.5rem 0;font-size:.92rem;overflow-wrap:anywhere}
+  .rule-entry{padding:.85rem 1rem;border:1px solid #454a58;border-radius:.65rem;background:#2b2e35;overflow-wrap:anywhere}
+  .rule-entry h2{font-size:1.35rem}
+  .rule-entry h3{font-size:1rem;margin-bottom:.4rem}
+  .rule-entry p{line-height:1.65;white-space:pre-line}
+  .rule-entry pre{max-width:100%;overflow:auto;padding:.65rem;background:#191c22;border-radius:.5rem}
+  .rule-entry dl{line-height:1.6}
+  .rule-entry dt{font-weight:700;margin-top:.5rem}
+  .rule-entry dd{margin:0}
+  .rule-entry .rules-links a{background:#363a48}
+  nav a[aria-current=page]{background:#4655db;color:#fff}
+`;
+
 function renderCocGuide(displayName: string): string {
   const sections = COC_GUIDE_SECTIONS.map((section) => accordionSection(
     section.id, section.title, `<div class="guide-instructions">${section.content}</div>`,
@@ -611,9 +704,9 @@ function renderNotice(title: string, message: string): string {
   return page(title, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${login}<a class="invite secondary" href="/">返回首頁</a>`);
 }
 
-function page(title: string, content: string, css = ""): string {
+function page(title: string, content: string, css = "", rulesActive = false): string {
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${escapeHtml(title)}</title><style>${sharedCss()}${css}</style></head><body><main><nav><a href="${WAKE_URL}">喚醒機器人</a><a href="/commands">指令說明</a><a href="/oauth/start?mode=manage">管理骰表</a></nav>${content}</main></body></html>`;
+  <title>${escapeHtml(title)}</title><style>${sharedCss()}${css}</style></head><body><main><nav><a href="${WAKE_URL}">喚醒機器人</a><a href="/commands">指令說明</a><a href="${RULES_PATH}"${rulesActive ? ' aria-current="page"' : ""}>詞條查詢</a><a href="/oauth/start?mode=manage">管理骰表</a></nav>${content}</main></body></html>`;
 }
 
 function sharedCss(): string {
