@@ -224,7 +224,7 @@ export const COC_GUIDE_SECTIONS = [
       <li><strong>每人填 DEX 並準備。</strong> 在個人面板按「DEX／同值技能」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。按「準備完成」後，由 KP 按「全員準備後開始」。</li>
       <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。按武器後送出攻擊表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械可填本次發數與故障值，例如 <code>1/96</code>。</li>
       <li><strong>等目標在同一面板回應。</strong> 近戰目標選「反擊」或「閃避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。攻防骰值、傷害與 HP 會更新到面板。一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
-      <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。快捷攻防結算已消耗一次攻擊。面板顯示「全員完成」後，由 KP 按「下一回合」（也可用 <code>/cc combat action:next</code>）；打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>
+      <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。按「下一回合」或用 <code>/cc combat action:next</code> 後，KP 可以直接開始，或先登記一隻以上的增援怪物。確認後，增援才會出現在原戰鬥面板，並依 DEX 加入下一輪。打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>
     </ol>
     <div class="guide-example">
       <h3>練習一輪時，各欄可這樣填</h3>

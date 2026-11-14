@@ -21,12 +21,17 @@ export type CombatActor = {
   attacks: number; remaining: number; aimed?: boolean; surprise?: boolean; boosted?: boolean;
 };
 export type CombatRules = "coc" | "pulp";
+type Reinforcement = {
+  name: string; hpCurrent: number; hpMax: number; dex: number; build?: number;
+  weapon?: { name: string; skillValue: number; damage: string };
+};
 export type CombatState = {
   active: boolean; round: number; phase?: "preparing" | "running"; revision?: number;
   rules?: CombatRules;
   actors?: CombatActor[]; order?: string[]; panel?: { channelId: string; messageId: string; page?: number };
   selectedTarget?: string;
   lastResult?: string;
+  reinforcements?: Reinforcement[];
   pending?: { attackerId: string; targetId: string; weapon: QuickWeapon; maneuver: boolean; bonus: number; shots: number; fault?: number; damage: string; rules?: CombatRules };
 };
 export type ChaseActor = { id: string; role: "pursuer" | "escape" | "observer"; mov: number; dex: number; checkValue: number; vehicle: boolean; speedRoll: number; adjustedMov: number; position: number; ap: number; apMax: number; done: boolean };
@@ -358,15 +363,60 @@ export class CocScenes {
     });
   }
 
-  async nextRound(guild: string, scope: string, actor: string, kind: "combat" | "chase"): Promise<SceneResult> {
+  async queueReinforcement(guild: string, scope: string, actor: string, input: Reinforcement): Promise<void> {
+    await this.trpg.mutateSession(guild, scope, (session) => {
+      kp(session, actor);
+      const combat = requireCombat(session, "running");
+      if (combat.pending) throw new Error("請先完成待回應攻防");
+      if (!input.name.trim() || input.name.length > 100) throw new Error("怪物名稱不合法");
+      number(input.hpCurrent, "目前 HP");
+      number(input.hpMax, "最大 HP", 1);
+      number(input.dex, "DEX");
+      if (input.build !== undefined) number(input.build, "體格", -100);
+      if (input.weapon) {
+        if (!input.weapon.name.trim()) throw new Error("請填攻擊名稱");
+        number(input.weapon.skillValue, "攻擊技能值");
+        validateDamage(input.weapon.damage);
+        if (/DB/iu.test(input.weapon.damage)) throw new Error("怪物的傷害請填完整骰式，例如 1D6+1D4");
+      }
+      (combat.reinforcements ??= []).push(input);
+      combat.revision = (combat.revision ?? 0) + 1;
+    });
+  }
+
+  async nextRound(guild: string, scope: string, actor: string, kind: "combat" | "chase", discardReinforcements = false): Promise<SceneResult> {
     return this.trpg.mutateSession(guild, scope, (session) => {
       kp(session, actor);
       if (kind === "combat") requireCombat(session, "running"); else requireChase(session, "running");
       if (session.combat?.pending) throw new Error("請先完成待回應攻防");
       const round = Math.max(session.combat?.phase === "running" ? session.combat.round : 0, session.chase?.phase === "running" ? session.chase.round : 0) + 1;
-      if (session.combat?.phase === "running") { session.combat.round = round; resetCombat(session.combat); session.combat.revision = (session.combat.revision ?? 0) + 1; }
+      const arrivals: string[] = [];
+      const combat = session.combat;
+      if (combat?.phase === "running") {
+        // 推進追逐時也會推進並行的戰鬥，但只有 KP 確認戰鬥選項才會帶入候補。
+        if (kind === "combat") {
+          for (const { weapon, ...monster } of discardReinforcements ? [] : combat.reinforcements ?? []) {
+            const id = `npc-${randomUUID()}`;
+            (session.npcs ??= []).push({ ...monster, id, buildValue: monster.build });
+            const participant = combatActor(id, monster.dex);
+            participant.ready = true;
+            if (weapon) {
+              const weaponId = randomUUID();
+              participant.tieSkill = weapon.skillValue;
+              participant.weapons.push({ ...weapon, id: weaponId, type: "melee", skillName: "格鬥", prepared: false, shots: 0 });
+              participant.slots[0] = weaponId;
+            }
+            combat.actors!.push(participant);
+            arrivals.push(monster.name);
+          }
+          combat.reinforcements = undefined;
+        }
+        combat.round = round;
+        resetCombat(combat);
+        combat.revision = (combat.revision ?? 0) + 1;
+      }
       if (session.chase?.phase === "running") { session.chase.round = round; for (const item of session.chase.actors ?? []) { item.ap = item.apMax; item.done = false; } session.chase.revision = (session.chase.revision ?? 0) + 1; }
-      const publicLines: string[] = [], privateLines: string[] = [];
+      const publicLines: string[] = arrivals.map((name) => `怪物加入第 ${round} 輪：${name.replace(/[@`*_~|>\r\n]/gu, " ")}`), privateLines: string[] = [];
       for (const player of session.players) {
         if (player.insanityRoundsRemaining !== undefined) player.insanityRoundsRemaining = Math.max(0, player.insanityRoundsRemaining - 1);
         if (session.combat?.phase !== "running") continue;

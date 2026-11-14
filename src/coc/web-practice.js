@@ -511,9 +511,46 @@ const steps = {
     actor: "KP", command: "/cc combat", prompt: "全員完成。在 action 選「下一回合」。",
     fields: [["action", "", [["next", "下一回合"]]]],
     demo: { action: "next" },
-    run() {
-      say("骰塔", "第 2 輪開始｜小雨 HP " + state.player.hp + "/" + state.player.max + "｜" + state.guard.name + " HP " + state.guard.hp + "/" + state.guard.max);
-      return lesson.value === "npc" ? "complete" : "combat-end";
+    run() { return "round-options"; },
+  },
+  "round-options": {
+    actor: "KP",
+    get prompt() {
+      return state.reinforcements.length ? "待加入：" + state.reinforcements.map((monster) => monster.name).join("、") : "下一輪要新增怪物嗎？";
+    },
+    get buttons() {
+      const queued = state.reinforcements.length > 0;
+      const advance = (monsters) => {
+        const order = [{ name: "小雨", dex: state.dex }, state.guard, ...monsters].sort((a, b) => b.dex - a.dex);
+        say("骰塔", "第 2 輪開始\n" + (monsters.length ? "新加入：" + monsters.map((monster) => monster.name).join("、") + "\n" : "") +
+          "行動順序：" + order.map((participant) => participant.name).join(" → "));
+        return lesson.value === "npc" ? "complete" : "combat-end";
+      };
+      return [[queued ? "帶入怪物並開始下一輪" : "不新增，開始下一輪", () => advance(state.reinforcements)],
+        [queued ? "再新增怪物" : "新增怪物", () => "round-monster"],
+        ...(queued ? [["不帶入，開始下一輪", () => advance([])]] : [])];
+    },
+  },
+  "round-monster": {
+    actor: "KP", prompt: "輸入增援怪物的名稱、HP 和 DEX。也可以練習填體格與近戰攻擊。",
+    fields: [["怪物名稱", "例如 食屍鬼"], ["HP 目前／最大", "例如 10/10"], ["DEX", "例如 75"],
+      ["體格 Build", "例如 1", undefined, true], ["近戰攻擊", "例如 爪擊:55:1D6", undefined, true]],
+    run(data) {
+      const name = data["怪物名稱"].trim();
+      if (!name || name.length > 100) throw new Error("請填怪物名稱，最多 100 字。");
+      const hp = hitPoints(data["HP 目前／最大"]);
+      const dex = integer(data.DEX.trim());
+      const build = data["體格 Build"]?.trim();
+      if (build && (!/^-?\d+$/u.test(build) || Number(build) < -100 || Number(build) > 999)) throw new Error("體格請填 -100 到 999 之間的整數。");
+      const attack = data["近戰攻擊"]?.trim();
+      if (attack) {
+        const parts = attack.split(/[：:]/u).map((part) => part.trim());
+        if (parts.length !== 3 || !parts[0] || /DB/iu.test(parts[2])) throw new Error("攻擊請填名稱:技能值:傷害，例如 爪擊:55:1D6。");
+        integer(parts[1]);
+        practiceDamage(parts[2]);
+      }
+      state.reinforcements.push({ name, ...hp, dex });
+      return "round-options";
     },
   },
   "combat-end": {
@@ -584,7 +621,7 @@ function reset(focus = false) {
     option.disabled = perspective.value === "kp" && (option.value === "status" || option.value === "check");
   }
   if (lesson.selectedOptions[0].disabled) lesson.value = "start";
-  state = { player: { hp: 10, max: 12 }, guard: {}, successes: [], marks: new Map() };
+  state = { player: { hp: 10, max: 12 }, guard: {}, reinforcements: [], successes: [], marks: new Map() };
   chat.replaceChildren();
   results.hidden = true;
   show(lesson.value, focus);

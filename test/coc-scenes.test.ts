@@ -254,6 +254,34 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
     assert.match(getPanel().content, /目前行動：<@5>/u);
     assert.equal(requests.filter(({ url, method, body }) => url.includes("/webhooks/") && method === "POST" && !body.flags).length, 0);
 
+    const next = controls().find((button: any) => button.label === "下一回合");
+    await controller.handle(interaction("options", "3", { custom_id: next.custom_id }, 3));
+    assert.match(requests.at(-1)!.body.content, /下一輪要新增怪物/u);
+    const option = (label: string) => requests.at(-1)!.body.components[0].components.find((button: any) => button.label === label).custom_id;
+    const addMonster = async (label: string, name: string, dex: string) => {
+      await controller.handle(interaction("monster", "3", { custom_id: option(label) }, 3));
+      const fields = { name, hp: "8/8", dex, monster_attack: "爪擊:55:1D6" };
+      await controller.handle(interaction("monster-form", "3", {
+        custom_id: requests.at(-1)!.body.data.custom_id,
+        components: Object.entries(fields).map(([custom_id, value]) => ({ components: [{ custom_id, value }] })),
+      }, 5));
+    };
+    await addMonster("新增怪物", "食屍鬼", "90");
+    await addMonster("再新增怪物", "守衛", "30");
+    assert.equal((await trpg.getSession("1", "2"))!.combat!.actors!.length, 2);
+    await controller.handle(interaction("next", "3", { custom_id: option("帶入怪物並開始下一輪") }, 3));
+    assert.match(getPanel().content, /第 2 輪/u);
+    assert.match(getPanel().content, /目前行動：食屍鬼/u);
+    const live = (await trpg.getSession("1", "2"))!;
+    assert.equal(live.combat!.actors!.length, 4);
+    assert.equal(live.combat!.actors!.find((item) => item.id === live.combat!.order![0])!.weapons[0]!.name, "爪擊");
+    await controller.open(interaction("slash-next", "3"), "combat", "next");
+    assert.match(requests.at(-1)!.body.content, /下一輪要新增怪物/u);
+    await addMonster("新增怪物", "不帶入的怪物", "85");
+    await controller.handle(interaction("skip", "3", { custom_id: option("不帶入，開始下一輪") }, 3));
+    assert.match(getPanel().content, /第 3 輪/u);
+    assert.equal((await trpg.getSession("1", "2"))!.combat!.actors!.length, 4);
+
     await controller.open(interaction("end", "3"), "combat", "end");
     assert.match(getPanel().content, /戰鬥已結束/u);
     assert.deepEqual(getPanel().components, []);
