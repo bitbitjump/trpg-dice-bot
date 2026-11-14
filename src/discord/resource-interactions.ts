@@ -170,7 +170,6 @@ export class ResourceInteractions {
         await this.refresh(action.guildId, action.scopeId);
       } else {
         const player = session.players.find((item) => item.userId === target)!;
-        if (player.hpMajorWound && player.conValue === undefined) throw new Error("重傷週檢需要 CON；請使用 /cc heal recovery value:<CON>。");
         content = await this.trpg.treatHp(action.guildId, action.scopeId, actor, target, "recovery", player.conValue);
         this.actions.delete(id);
         await this.refresh(action.guildId, action.scopeId);

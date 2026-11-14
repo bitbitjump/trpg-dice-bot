@@ -50,17 +50,26 @@ export const COC_HP_PRACTICE = `<form id="hp-practice" class="guide-example" hid
 
 export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practice-title">
   <h2 id="practice-title">練習｜#跑團</h2>
-  <p>輪流當 KP 和玩家，像在 Discord 一樣送出指令。練習結果只留在這個網頁。</p>
+  <p>像在 Discord 一樣送出指令。單一視角下，網頁會示範另一方的操作。</p>
   <noscript><p>指令模擬需要開啟 JavaScript。</p></noscript>
   <div data-practice-ui hidden>
-    <label class="practice-lesson">選擇練習
-      <select data-lesson>
-        <option value="start">跑一場：從開團到收團</option>
-        <option value="status">登記 HP 和扣血</option>
-        <option value="check">技能檢定和成長</option>
-        <option value="npc">戰鬥攻防和下一輪</option>
-      </select>
-    </label>
+    <div class="practice-selectors">
+      <label>練習視角
+        <select data-perspective>
+          <option value="both">雙視角</option>
+          <option value="player">玩家</option>
+          <option value="kp">KP</option>
+        </select>
+      </label>
+      <label>選擇練習
+        <select data-lesson>
+          <option value="start">跑一場：從開團到收團</option>
+          <option value="status">登記 HP 和扣血</option>
+          <option value="check">技能檢定和成長</option>
+          <option value="npc">戰鬥攻防和下一輪</option>
+        </select>
+      </label>
+    </div>
     <div class="practice-results" data-results hidden>
       <ol aria-label="模擬聊天室" aria-live="polite"></ol>
     </div>
@@ -103,7 +112,7 @@ export const COC_GUIDE_CSS = `
   .hp-first{display:block;margin:0 0 .7rem}
   .hp-first[hidden]{display:none}
   #hp-practice .hp-preview{white-space:pre-line;overflow-wrap:anywhere;margin:.65rem 0 0}
-  .guide-tabs{display:flex;gap:.5rem;margin:0 0 .8rem}
+  .guide-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .8rem}
   .guide-tabs a{background:#30333c;border:1px solid #515665;border-radius:.45rem;color:#f5f5f5;text-decoration:none;padding:.55rem 1rem}
   .guide-tabs a[aria-current]{background:#4655db;border-color:#828bff;font-weight:700}
   #coc-practice{padding:.95rem;background:#2b2e35;border:1px solid #3a4a62;border-radius:.65rem}
@@ -115,7 +124,9 @@ export const COC_GUIDE_CSS = `
   #coc-practice button:focus-visible,#hp-practice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   #coc-practice [data-buttons],#coc-practice [data-reset]{margin-top:.6rem}
   #coc-practice [data-command-form]{border:1px solid #515665;background:#20232b;padding:.7rem;border-radius:.6rem}
-  .practice-lesson select,.practice-input input{display:block;width:100%;min-height:2.65rem;margin-top:.25rem;padding:.45rem .55rem;border:1px solid #646a7d;border-radius:.4rem;background:#191c22;color:#fff;font:inherit}
+  .practice-selectors{display:flex;gap:.65rem;flex-wrap:wrap}
+  .practice-selectors label{flex:1 1 12rem;min-width:0}
+  .practice-selectors select,.practice-input input{display:block;width:100%;min-height:2.65rem;margin-top:.25rem;padding:.45rem .55rem;border:1px solid #646a7d;border-radius:.4rem;background:#191c22;color:#fff;font:inherit}
   #coc-practice [data-suggestions]{margin-bottom:.55rem}
   .practice-results{margin:.85rem 0 0;border-top:1px solid #454a58}
   .practice-results h3{margin:.7rem 0 .4rem;font-size:1rem}
@@ -201,7 +212,8 @@ export const COC_GUIDE_SECTIONS = [
     title: "戰鬥輪｜準備、攻防、下一輪",
     content: `<ol>
       <li><strong>KP 開面板。</strong> 在已開團的頻道用 <code>/cc combat</code>。要加入臨時敵人時，KP 可用 <code>/cc npc name:守衛</code>，在表單填 HP、DEX 等，再從戰鬥面板的「KP：設定臨時 NPC」替敵人準備。</li>
-      <li><strong>每人填 DEX 並準備。</strong> 按「設定自己的準備」→「DEX／同值技能」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。要用快捷攻擊時，按「新增武器資料」，例如技能填 <code>格鬥(鬥毆):60</code>、傷害填 <code>1d3</code>、類型填 <code>melee</code>，再選到武器欄。按「準備完成」後，由 KP 按「全員準備後開始」。</li>
+      <li><strong>玩家在開戰前新增武器。</strong> 按「設定自己的準備」→「新增武器資料」。例如名稱填「拳頭」、技能填 <code>格鬥(鬥毆):60</code>、傷害填 <code>1d3</code>、類型填 <code>melee</code>。送出後在「武器欄 1」選拳頭。準備期間若已鎖定，先按「修改」。</li>
+      <li><strong>每人填 DEX 並準備。</strong> 在個人面板按「DEX／同值技能」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。按「準備完成」後，由 KP 按「全員準備後開始」。</li>
       <li><strong>輪到誰，就由誰選攻擊。</strong> 看公開面板的「目前行動」，選攻擊目標和「武器 1／2／3」，送出表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械表單要填發數／該武器故障值，例如 <code>1/96</code>。</li>
       <li><strong>由目標回應，再由骰塔結算。</strong> 近戰目標選「反擊」或「閃避／俯衝躲避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。骰塔結算攻防、傷害及 HP；一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
       <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。快捷攻防結算已消耗一次攻擊。面板顯示「全員完成」後，由 KP 按「下一回合」（也可用 <code>/cc combat action:next</code>）；打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>
@@ -214,6 +226,7 @@ export const COC_GUIDE_SECTIONS = [
         <li><strong>玩家攻擊：</strong> 選目標「守衛」→「武器 1」。保留表單預填的目標，獎懲骰欄填 <code>0</code>，武器傷害沿用 <code>1d3</code>。KP 替守衛按閃避，技能值填 <code>40</code>。若攻防結算已扣 HP，就可以接著讓下一位行動。</li>
       </ul>
     </div>
-    <p class="guide-note">手動跑戰鬥時，可用 <code>/cc check target:60 note:格鬥</code> 擲攻擊，再用 <code>/r expression:1d3</code> 擲傷害。若命中的是團務玩家，由本人或 KP 用 <code>/cc hp action:damage amount:2</code> 登記這次的傷害（以擲出 2 為例）。</p>`,
+    <p class="guide-note">手動跑戰鬥時，可用 <code>/cc check target:60 note:格鬥</code> 擲攻擊，再用 <code>/r expression:1d3</code> 擲傷害。若命中的是團務玩家，由本人或 KP 用 <code>/cc hp action:damage amount:2</code> 登記這次的傷害（以擲出 2 為例）。</p>
+    <p class="guide-note"><strong>Pulp 團</strong>由 KP 用 <code>/cc combat rules:pulp</code> 開場。玩家照常登記武器、填 DEX 和角色卡上的 HP。該場戰鬥會依 Pulp 判定玩家英雄的傷勢、急救與恢復。英雄確定死亡時，KP 可在結束戰鬥前用 <code>/cc luck action:avoid-death player:@玩家</code> 處理。其他特殊幸運用途與天賦由 KP 裁定。 <a href="/rules?system=pulp">查 Pulp 規則</a></p>`,
   },
 ] as const;

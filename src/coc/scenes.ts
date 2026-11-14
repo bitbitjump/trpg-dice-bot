@@ -3,7 +3,7 @@ import { rollExpression } from "../engine.ts";
 import { parseDiceExpression } from "../parser.ts";
 import { classifyCocCheck, runCocCheck, type CocCheckResult } from "./checks.ts";
 import { meleeWinner, rank, successful } from "./check-rules.js";
-import { applyHpDamage, applyHpHealing, applyMpSpend, addResourceEvent } from "./resources.ts";
+import { applyHpDamage, applyHpHealing, applyMpSpend, addResourceEvent, usesPulpCombat } from "./resources.ts";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
 import type { CocPlayerState, TrpgSession } from "../trpg/types.ts";
 import type { TrpgService } from "../trpg/service.ts";
@@ -17,8 +17,10 @@ export type CombatActor = {
   slots: [string | null, string | null, string | null]; weapons: QuickWeapon[];
   attacks: number; remaining: number; aimed?: boolean; surprise?: boolean; boosted?: boolean;
 };
+export type CombatRules = "coc" | "pulp";
 export type CombatState = {
   active: boolean; round: number; phase?: "preparing" | "running"; revision?: number;
+  rules?: CombatRules;
   actors?: CombatActor[]; order?: string[]; panel?: { channelId: string; messageId: string };
   pending?: { attackerId: string; targetId: string; weapon: QuickWeapon; maneuver: boolean; bonus: number; shots: number; fault?: number; damage: string };
 };
@@ -32,11 +34,15 @@ export class CocScenes {
   private readonly random: RandomSource;
   constructor(trpg: TrpgService, random: RandomSource = new CryptoRandomSource()) { this.trpg = trpg; this.random = random; }
 
-  async open(guild: string, scope: string, actor: string, kind: "combat" | "chase"): Promise<void> {
+  async open(guild: string, scope: string, actor: string, kind: "combat" | "chase", rules?: CombatRules): Promise<void> {
     await this.trpg.mutateSession(guild, scope, (session) => {
       kp(session, actor);
+      if (rules !== undefined && rules !== "coc" && rules !== "pulp") throw new Error("無效的戰鬥規則");
+      if (kind === "combat" && session.combat?.phase && rules && rules !== (session.combat.rules ?? "coc")) {
+        throw new Error("戰鬥規則已選定，請結束本場後再選其他規則");
+      }
       if (kind === "combat" && !session.combat?.phase) {
-        session.combat = { active: true, round: 1, phase: "preparing", revision: 0, actors: session.playerUserIds.map((id) => combatActor(id)), order: [] };
+        session.combat = { active: true, round: 1, rules: rules ?? "coc", phase: "preparing", revision: 0, actors: session.playerUserIds.map((id) => combatActor(id)), order: [] };
         for (const npc of session.npcs ?? []) { npc.id ??= `npc-${randomUUID()}`; session.combat.actors!.push(combatActor(npc.id, npc.dex, npc.attacks)); }
       }
       if (kind === "chase" && !session.chase?.phase) session.chase = { active: true, round: 1, phase: "preparing", revision: 0, locations: [], actors: [], obstacles: [], order: [], gap: 2 };
@@ -184,7 +190,7 @@ export class CocScenes {
           const attack = percentile(pending.weapon.skillValue, modifiers, this.random);
           pending.weapon.shots++; lines.push(`${index + 1}# 射擊：${attack.text} / ${pending.weapon.skillValue} → ${attack.result.level}`);
           if (attack.result.roll >= pending.fault!) { lines.push(`達武器故障值 ${pending.fault}，槍械故障；停止後續射擊。`); break; }
-          if (successful(attack.result)) lines.push(damageResult(target, pending.damage, aState.damageBonus, this.random));
+          if (successful(attack.result)) lines.push(damageResult(target, pending.damage, aState.damageBonus, this.random, usesPulpCombat(session, pending.targetId)));
           if (target.hpDead) break;
         }
         attacker.aimed = false; lines.push(`換彈後累計已發射 ${pending.weapon.shots} 發${pending.weapon.capacity === undefined ? "" : `｜容量 ${pending.weapon.capacity}（提示，不強制禁止）`}`);
@@ -195,10 +201,10 @@ export class CocScenes {
         const defense = percentile(value, 0, this.random);
         lines.push(`攻擊：${attack.text} / ${pending.weapon.skillValue} → ${attack.result.level}`, `${mode === "fight" ? "反擊" : "閃避"}：${defense.text} / ${value} → ${defense.result.level}`);
         const winner = meleeWinner(attack.result, defense.result, mode);
-        if (winner === "attack") lines.push(pending.maneuver ? "戰技成功，具體效果交由宣告與 KP 裁定。" : damageResult(target, pending.damage, aState.damageBonus, this.random));
+        if (winner === "attack") lines.push(pending.maneuver ? "戰技成功，具體效果交由宣告與 KP 裁定。" : damageResult(target, pending.damage, aState.damageBonus, this.random, usesPulpCombat(session, pending.targetId)));
         else if (winner === "counter") {
           lines.push("反擊方勝。");
-          if (counterDamage) lines.push(damageResult(aState, counterDamage, target.damageBonus, this.random));
+          if (counterDamage) lines.push(damageResult(aState, counterDamage, target.damageBonus, this.random, usesPulpCombat(session, pending.attackerId)));
           else lines.push("反擊傷害尚未提供，請依實際傷害使用 HP 指令。 ");
         } else lines.push(mode === "dodge" && rank(attack.result) === rank(defense.result) ? "同成功等級，閃避方勝。" : "攻擊未命中。");
       }
@@ -288,7 +294,7 @@ export class CocScenes {
         const success = check.result.roll <= threshold && check.result.level !== "大失敗";
         lines.push(`${obstacle.name}｜${obstacle.skill}：${check.text} / ${options.value}｜門檻 ${threshold} → ${success ? "成功" : "失敗"}`);
         if (!success) {
-          if (obstacle.damage) lines.push(damageResult(resourcePlayer(session, target), obstacle.damage, undefined, this.random));
+          if (obstacle.damage) lines.push(damageResult(resourcePlayer(session, target), obstacle.damage, undefined, this.random, usesPulpCombat(session, target)));
           const loss = rollExpression({ expression: "1d3" }, this.random).results[0]!;
           participant.ap = Math.max(0, participant.ap - cost - (loss.value as number));
           lines.push(`行動點損失：1D3 = ${loss.compact}`);
@@ -320,7 +326,7 @@ export class CocScenes {
           const detail = `<@${player.userId}>｜${buff.note || "未命名效果"}：${rolled.compact}`;
           if (!buff.resource) { (buff.hidden ? privateLines : publicLines).push(`${detail}｜本輪觸發`); continue; }
           try {
-            const changed = resourceDelta(player, buff.resource, rolled.value as number);
+            const changed = resourceDelta(player, buff.resource, rolled.value as number, usesPulpCombat(session, player.userId));
             if (buff.hidden) { privateLines.push(`${detail}\n${changed}`); if (!/未知|未改變/u.test(changed)) publicLines.push(`<@${player.userId}>\n${changed}`); }
             else publicLines.push(`${detail}\n${changed}`);
           } catch (error) { (buff.hidden ? privateLines : publicLines).push(`${buff.hidden ? detail : `<@${player.userId}>`}｜未套用：${error instanceof Error ? error.message : "資料不足"}`); }
@@ -385,11 +391,11 @@ export function percentile(value: number, bonus: number, random: RandomSource): 
   return { result: classifyCocCheck(value, roll), text: `個位[${units}]｜十位[${tens.join(",")}]｜${bonus > 0 ? "獎勵" : "懲罰"} ${Math.abs(bonus)} 骰｜候選[${values.join(",")}] = ${roll}` };
 }
 
-export function resourceDelta(player: CocPlayerState, resource: "HP" | "MP" | "SAN" | "Luck", delta: number): string {
+export function resourceDelta(player: CocPlayerState, resource: "HP" | "MP" | "SAN" | "Luck", delta: number, pulp = false): string {
   if (!Number.isSafeInteger(delta)) throw new Error("效果數值必須是安全整數");
   if (!delta) return `${resource} 未改變`;
-  if (resource === "HP") return delta < 0 ? applyHpDamage(player, -delta) : applyHpHealing(player, delta);
-  if (resource === "MP" && delta < 0) return applyMpSpend(player, -delta);
+  if (resource === "HP") return delta < 0 ? applyHpDamage(player, -delta, pulp) : applyHpHealing(player, delta);
+  if (resource === "MP" && delta < 0) return applyMpSpend(player, -delta, pulp);
   const key = resource === "MP" ? "mpCurrent" : resource === "SAN" ? "sanCurrent" : "luckCurrent";
   const old = player[key]; if (old === undefined) throw new Error(`${resource} 未知`);
   if (resource === "MP" && player.mpMax === undefined) throw new Error("MP 最大值未知");
@@ -427,10 +433,10 @@ function validateDamage(expression: string): void {
   if (!/^[\ddD\s()+*\-]+$/u.test(substituted)) throw new Error("傷害只接受有限骰式、常數、四則運算與 DB");
   parseDiceExpression(substituted);
 }
-function damageResult(target: CocPlayerState, expression: string, db: string | undefined, random: RandomSource): string {
+function damageResult(target: CocPlayerState, expression: string, db: string | undefined, random: RandomSource, pulp: boolean): string {
   if (/DB/iu.test(expression) && db === undefined) throw new Error("DB 未知，尚未套用傷害");
   const resolved = expression.replace(/DB/giu, `(${db ?? "0"})`);
   const rolled = rollExpression({ expression: resolved, display: "verbose" }, random).results[0]!;
   if (typeof rolled.value !== "number" || !Number.isSafeInteger(rolled.value)) throw new Error("傷害必須產生整數");
-  return `傷害：\`${resolved}\` = ${rolled.compact}\n${rolled.value > 0 ? applyHpDamage(target, rolled.value) : "傷害不大於 0，不變更 HP。"}`;
+  return `傷害：\`${resolved}\` = ${rolled.compact}\n${rolled.value > 0 ? applyHpDamage(target, rolled.value, pulp) : "傷害不大於 0，不變更 HP。"}`;
 }

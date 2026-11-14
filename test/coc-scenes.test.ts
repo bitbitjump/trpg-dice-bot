@@ -54,6 +54,31 @@ test("閃避同級守方勝，延後只影響本輪，秘密效果只公開資�
   await scenes.nextRound("1", "2", "3", "combat");
   assert.deepEqual((await trpg.getSession("1", "2"))!.combat!.order, ["4", "5"]);
 });
+test("Pulp 戰鬥保留選定的規則，快捷攻擊和手動 HP 沿用英雄傷勢", async () => {
+  const { trpg, scenes } = await setup([40, 70, 4]);
+  await assert.rejects(scenes.open("1", "2", "4", "combat", "pulp"), /KP/u);
+  await scenes.open("1", "2", "3", "combat", "pulp");
+  await prepared(scenes, trpg);
+  await assert.rejects(scenes.open("1", "2", "3", "combat", "coc"), /規則已選定/u);
+  await trpg.mutateSession("1", "2", (session) => {
+    Object.assign(session.players[1]!, { hpCurrent: 7, hpMax: 8, luckCurrent: 32 });
+  });
+  await scenes.launchAttack("1", "2", "4", "5", 0);
+  const result = await scenes.defend("1", "2", "5", "fight", 60);
+  assert.match(result.text, /HP 7 → 3[\s\S]+CON 檢定維持清醒/u);
+  const getHero = async () => (await trpg.getSession("1", "2"))!.players[1]!;
+  assert.ok(!(await getHero()).hpMajorWound);
+  assert.match(await trpg.damageHp("1", "2", "5", "5", 3), /昏迷/u);
+  assert.ok(!(await getHero()).hpDying);
+  assert.match(await trpg.damageHp("1", "2", "5", "5", 8), /死亡/u);
+  await assert.rejects(trpg.avoidPulpDeath("1", "2", "5", "5"), /KP/u);
+  assert.match(await trpg.avoidPulpDeath("1", "2", "3", "5", new SequenceRandomSource([3])), /HP 0 → 4/u);
+  const hero = await getHero();
+  assert.equal(hero.luckCurrent, 0);
+  assert.equal(hero.hpDead, false);
+  assert.equal(hero.hpUnconscious, false);
+  await assert.rejects(trpg.avoidPulpDeath("1", "2", "3", "5"), /已判定死亡/u);
+});
 test("槍械故障停止後續射擊、不強制彈匣上限、Build 差 3 不骰", async () => {
   const { trpg, scenes } = await setup([97]); await prepared(scenes, trpg, "firearm");
   await assert.rejects(scenes.launchAttack("1", "2", "4", "5", 0), /故障值/u);

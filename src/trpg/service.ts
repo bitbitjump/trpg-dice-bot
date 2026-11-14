@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rollExpression } from "../engine.ts";
 import { parseDiceExpression } from "../parser.ts";
-import { applyHpDamage, applyHpHealing, applyMpSpend } from "../coc/resources.ts";
+import { applyHpDamage, applyHpHealing, applyMpSpend, usesPulpCombat } from "../coc/resources.ts";
 import { classifyCocCheck, runCocCheck } from "../coc/checks.ts";
 import { canMarkGrowth } from "../coc/check-rules.js";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
@@ -232,9 +232,9 @@ export class TrpgService {
     baseline?: { current: number; max: number },
   ): Promise<string> {
     positiveInteger(amount, "傷害");
-    return this.updatePlayer(guildId, scopeId, actorId, targetId, (player) => {
+    return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
       initializePair(player, "hpCurrent", "hpMax", baseline, "HP");
-      return applyHpDamage(player, amount);
+      return applyHpDamage(player, amount, usesPulpCombat(session, targetId));
     });
   }
 
@@ -262,7 +262,7 @@ export class TrpgService {
     baseline?: { current: number; max: number; hpCurrent?: number; hpMax?: number },
   ): Promise<string> {
     positiveInteger(amount, "MP 消耗");
-    return this.updatePlayer(guildId, scopeId, actorId, targetId, (player) => {
+    return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
       initializePair(player, "mpCurrent", "mpMax", baseline, "MP");
       const overflow = Math.max(0, amount - player.mpCurrent!);
       if (overflow > 0) {
@@ -270,7 +270,7 @@ export class TrpgService {
           ? undefined
           : { current: baseline.hpCurrent, max: baseline.hpMax }, "HP");
       }
-      return applyMpSpend(player, amount);
+      return applyMpSpend(player, amount, usesPulpCombat(session, targetId));
     });
   }
 
@@ -338,6 +338,23 @@ export class TrpgService {
       const summary = `Luck ${oldValue} → ${player.luckCurrent}｜回復 ${player.luckCurrent - oldValue}`;
       addEvent(player, { resource: "Luck", summary, oldValue, newValue: player.luckCurrent });
       return `Luck 回復檢定：1D100 = ${padPercentile(checkRoll)} / Luck ${oldValue} → 成功\n回復：1D10 = ${recoveryRoll}\n${summary}`;
+    });
+  }
+
+  async avoidPulpDeath(guildId: string, scopeId: string, actorId: string, targetId: string, random: RandomSource = new CryptoRandomSource()): Promise<string> {
+    return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
+      if (actorId !== session.kpUserId) throw new Error("請由 KP 確認英雄如何避開死亡");
+      if (!usesPulpCombat(session, targetId) || !player.hpDead) throw new Error("避免死亡僅可用於本場 Pulp 戰鬥中已判定死亡的英雄");
+      const luck = player.luckCurrent;
+      if (luck === undefined || luck < 30) throw new Error("請先登記目前 Luck，且需至少 30 點");
+      const recovery = rollExpression({ expression: "1d6+1", display: "verbose" }, random).results[0]!;
+      player.luckCurrent = 0;
+      addEvent(player, { resource: "Luck", oldValue: luck, newValue: 0, summary: `Luck ${luck} → 0｜避免死亡` });
+      player.hpDead = false;
+      player.hpDying = false;
+      player.hpMajorWound = false;
+      player.hpConPending = false;
+      return `Pulp｜避免死亡\nLuck ${luck} → 0\n恢復骰：1D6+1 = ${recovery.compact}\n${applyHpHealing(player, recovery.value as number)}\n由 KP 與玩家決定英雄如何在下一幕重新出現。`;
     });
   }
 
@@ -472,6 +489,7 @@ export class TrpgService {
   ): Promise<string> {
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
       initializePair(player, "hpCurrent", "hpMax", options.baseline, "HP");
+      const pulp = usesPulpCombat(session, targetId);
       if (player.hpDead) throw new Error("角色已死亡，不能進行治療");
       const injury = player.injuryRevision ?? 0;
       const label = kind === "firstaid" ? "急救" : kind === "medicine" ? "醫學" : "自然恢復";
@@ -479,12 +497,12 @@ export class TrpgService {
       if (kind === "medicine" && player.medicineRevision === injury) throw new Error("同一次傷害已成功接受醫學治療，不能重複回血");
       if (kind === "medicine" && player.hpDying) throw new Error("瀕死角色必須先成功急救穩定");
       if (kind === "recovery" && player.hpDying) throw new Error("瀕死角色不能直接自然恢復");
-      if (kind === "recovery" && !player.hpMajorWound) {
+      if (kind === "recovery" && (pulp || !player.hpMajorWound)) {
         const days = player.pendingRecoveryDays ?? 0;
         if (!days) throw new Error("尚未經過可恢復的完整遊戲日，請由 KP 使用 /cc time 推進遊戲時間");
         player.pendingRecoveryDays = 0;
         player.lastRecoveryMinutes = session.gameElapsedMinutes;
-        return `已確認套用 ${days} 個遊戲日的自然恢復。\n${applyHpHealing(player, days)}`;
+        return `已確認套用 ${days} 個遊戲日的自然恢復。\n${applyHpHealing(player, days * (pulp ? 2 : 1))}`;
       }
       if (kind === "recovery" && !(player.pendingRecoveryWeeks ?? 0)) throw new Error("尚未到重傷每週恢復檢定時間");
       const checkValue = value ?? (kind === "recovery" ? player.conValue : undefined);
@@ -497,6 +515,14 @@ export class TrpgService {
       if (!success) return [...lines, "HP 未恢復。"].join("\n");
       if (kind === "firstaid") {
         player.firstAidRevision = injury;
+        if (pulp) {
+          const stabilized = player.hpDying;
+          const maximum = stabilized && ["極難成功", "大成功"].includes(check.level);
+          const healing = maximum ? 4 : random.integer(1, 4);
+          player.hpDying = false;
+          return [...lines, `Pulp 急救：${maximum ? "極難以上固定" : "1D4 = "}${healing}${stabilized ? "｜瀕死已穩定" : ""}`,
+            applyHpHealing(player, healing)].join("\n");
+        }
         if (player.hpDying) {
           const old = player.hpCurrent!;
           player.hpDying = false; player.hpCurrent = 1; player.hpUnconscious = true;
@@ -506,7 +532,7 @@ export class TrpgService {
         return [...lines, applyHpHealing(player, 1)].join("\n");
       }
       if (kind === "medicine") player.medicineRevision = injury;
-      const expression = kind === "recovery" && ["極難成功", "大成功"].includes(check.level) ? "2d3" : "1d3";
+      const expression = pulp ? "1d4" : kind === "recovery" && ["極難成功", "大成功"].includes(check.level) ? "2d3" : "1d3";
       const rolled = rollExpression({ expression, display: "verbose" }, random).results[0]!;
       lines.push(`恢復骰：${expression} = ${rolled.compact}`, applyHpHealing(player, rolled.value as number));
       if (kind === "recovery" && ["極難成功", "大成功"].includes(check.level)) player.hpMajorWound = false;
@@ -610,9 +636,10 @@ export class TrpgService {
           player.dayInsanityWarned = false;
         }
         if (player.insanityMinutesRemaining !== undefined) player.insanityMinutesRemaining = Math.max(0, player.insanityMinutesRemaining - minutes);
-        if (crossedDays > 0 && player.hpCurrent !== undefined && player.hpMax !== undefined && player.hpCurrent < player.hpMax && !player.hpDead && !player.hpDying && !player.hpMajorWound) player.pendingRecoveryDays = (player.pendingRecoveryDays ?? 0) + crossedDays;
+        const pulp = usesPulpCombat(session, player.userId);
+        if (crossedDays > 0 && player.hpCurrent !== undefined && player.hpMax !== undefined && player.hpCurrent < player.hpMax && !player.hpDead && !player.hpDying && (pulp || !player.hpMajorWound)) player.pendingRecoveryDays = (player.pendingRecoveryDays ?? 0) + crossedDays;
         const weeks = Math.floor(after / 10_080) - Math.floor(before / 10_080);
-        if (weeks > 0 && player.hpMajorWound && !player.hpDead && !player.hpDying) player.pendingRecoveryWeeks = (player.pendingRecoveryWeeks ?? 0) + weeks;
+        if (weeks > 0 && !pulp && player.hpMajorWound && !player.hpDead && !player.hpDying) player.pendingRecoveryWeeks = (player.pendingRecoveryWeeks ?? 0) + weeks;
         if (wholeHours > 0 && player.mpCurrent !== undefined && player.powValue === undefined) recovery.push(`<@${player.userId}> POW 未知，未自動恢復 MP。`);
         if (wholeHours > 0 && player.mpCurrent !== undefined && player.mpMax !== undefined && player.powValue !== undefined) {
           const perHour = Math.max(1, Math.floor(player.powValue / 100) + 1);

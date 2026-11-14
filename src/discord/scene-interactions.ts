@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CocScenes, actorLabel, type SceneResult } from "../coc/scenes.ts";
+import { CocScenes, actorLabel, type CombatRules, type SceneResult } from "../coc/scenes.ts";
 import { splitDiscordMessage } from "../engine.ts";
 import type { TrpgService } from "../trpg/service.ts";
 import type { TrpgSession } from "../trpg/types.ts";
@@ -25,16 +25,17 @@ export class SceneInteractions {
   }
 
   // Slash combat/chase has already been acknowledged by the main dispatcher.
-  async open(interaction: FeatureInteraction, kind: Kind, command = "start"): Promise<void> {
+  async open(interaction: FeatureInteraction, kind: Kind, command = "start", rules?: CombatRules): Promise<void> {
     const { guild, channel, actor } = context(interaction);
     const session = await this.requireSession(guild, channel);
+    if (rules && (kind !== "combat" || command !== "start")) throw new Error("rules 只用於開啟新戰鬥時選規則");
     if (command === "end") {
       await this.engine.end(guild, session.scopeId, actor, kind);
       await updateDeferredComponentMessage(this.applicationId, interaction, "場景已結束；團務、筆記與持有物仍保留。", []);
       return;
     }
     if (command === "next") await this.result(interaction, await this.engine.nextRound(guild, session.scopeId, actor, kind));
-    else if (!session[kind]?.active) await this.engine.open(guild, session.scopeId, actor, kind);
+    else if (!session[kind]?.phase || rules) await this.engine.open(guild, session.scopeId, actor, kind, rules);
     const live = await this.requireSession(guild, session.scopeId);
     const action = this.base(guild, channel, live, kind);
     const panel = this.publicPanel(action, live);
@@ -196,6 +197,8 @@ export class SceneInteractions {
     const displayed = actors.slice(page * 8, (page + 1) * 8);
     if (action.scene === "combat") {
       const combat = session.combat!;
+      lines.push(combat.rules === "pulp" ? "規則：Pulp Cthulhu（玩家英雄傷勢）" : "規則：CoC 7 版");
+      if (combat.phase === "preparing") lines.push("玩家從「設定自己的準備」新增武器，並選入武器欄。");
       for (const actor of displayed as NonNullable<typeof combat.actors>) {
         const state = session.players.find((item) => item.userId === actor.id) ?? session.npcs?.find((item) => item.id === actor.id);
         lines.push(`${actorLabel(session, actor.id)}｜DEX ${actor.dex ?? "待補"}｜${combat.phase === "preparing" ? actor.ready ? "✅ 準備完成" : "尚未準備" : actor.done ? "已完成" : `剩 ${actor.remaining} 次攻擊`}｜HP ${state?.hpCurrent ?? "—"}/${state?.hpMax ?? "—"}${state?.hpDying ? "【瀕死】" : ""}${actor.surprise ? "【突襲／措手不及】" : ""}`);

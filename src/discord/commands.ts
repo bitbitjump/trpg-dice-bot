@@ -55,7 +55,7 @@ export const COMMANDS = [
       },
       {
         type: SUBCOMMAND, name: "luck", description: "Luck 花費或聚會後回復", options: [
-          { type: STRING, name: "action", description: "操作", required: true, choices: [{ name: "花費", value: "spend" }, { name: "回復檢定", value: "recover" }] },
+          { type: STRING, name: "action", description: "操作", required: true, choices: [{ name: "花費", value: "spend" }, { name: "回復檢定", value: "recover" }, { name: "Pulp｜避免死亡", value: "avoid-death" }] },
           { type: INTEGER, name: "amount", description: "花費數值", required: false, min_value: 1 }, playerOption,
           { type: INTEGER, name: "current", description: "尚未建立資料時的目前 Luck", required: false, min_value: 0 },
         ],
@@ -113,6 +113,7 @@ export const COMMANDS = [
       {
         type: SUBCOMMAND, name: "combat", description: "戰鬥面板", options: [
           { type: STRING, name: "action", description: "操作", required: false, choices: [{ name: "開始／查看", value: "start" }, { name: "下一回合", value: "next" }, { name: "結束", value: "end" }] },
+          { type: STRING, name: "rules", description: "KP 開新戰鬥時選擇規則，預設 CoC 7 版", required: false, choices: [{ name: "CoC 7 版", value: "coc" }, { name: "Pulp Cthulhu", value: "pulp" }] },
         ],
       },
       { type: SUBCOMMAND, name: "chase", description: "建立或查看追逐面板" },

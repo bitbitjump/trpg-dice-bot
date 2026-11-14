@@ -124,6 +124,8 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(guideHtml, /name="hp" value="10\/12"/u);
   assert.match(guideHtml, /href="#practice"[^>]*>練習<\/a>/u);
   assert.match(guideHtml, /href="#explain">講解<\/a>/u);
+  assert.match(guideHtml, /<select data-perspective>[\s\S]+>雙視角<[\s\S]+>玩家<[\s\S]+>KP</u);
+  assert.match(guideHtml, /\/cc combat rules:pulp/u);
   assert.match(guideHtml, /name="command" placeholder="例：\/cc status"/u);
   assert.match(guideHtml, /src="\/commands\/coc\/practice\.js"/u);
   assert.match(guide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
@@ -168,7 +170,12 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位
   ].join("\n"));
   let wakes = 0;
   const server = startWebServer({
-    port: 0, applicationId: "123", displayName: "骰塔", cocHelp,
+    port: 0, applicationId: "123", displayName: "骰塔",
+    ruleLibraries: [
+      { id: "coc", label: "CoC 7 版", example: "食屍鬼", index: cocHelp },
+      { id: "pulp", label: "Pulp Cthulhu", example: "避免死亡",
+        index: await CocHelpIndex.load(new URL("../data/PULP_規則詞條.csv", import.meta.url)) },
+    ],
     getGatewayStatus: () => ({ gatewayReady: false }),
     wakeGateway: () => { wakes++; },
   });
@@ -187,6 +194,13 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位
   const category = encodeURIComponent("克蘇魯神話/怪物");
   assert.match(await (await fetch(`${base}/rules?category=${category}`)).text(), />食屍鬼<\/a>/u);
   assert.match(await (await fetch(`${base}/rules?q=gho`)).text(), />食屍鬼<\/a>/u);
+  assert.match(html, /href="\/rules\?system=pulp&amp;q=Ghoul">Pulp Cthulhu<\/a>/u);
+  const pulp = await (await fetch(`${base}/rules?system=pulp&q=Avoid+Certain+Death`)).text();
+  assert.match(pulp, /<h2>避免死亡<\/h2>/u);
+  assert.match(pulp, /name="system" value="pulp"/u);
+  assert.match(pulp, /href="\/rules\?system=pulp&amp;q=[^"]+">保持清醒<\/a>/u);
+  assert.match(pulp, /href="\/rules\?system=pulp">瀏覽所有分類<\/a>/u);
+  assert.doesNotMatch(await (await fetch(`${base}/rules?system=pulp&q=Ghoul`)).text(), /食屍鬼|公開文字/u);
   assert.equal(wakes, 0);
 });
 

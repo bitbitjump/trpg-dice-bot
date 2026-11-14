@@ -43,6 +43,7 @@ const usage = new UsageMonitor(config.token, config.ownerUserId, config.renderAp
 const guildData = new DiscordGuildDataStore(config.token, config.applicationId);
 const trpg = new TrpgService(guildData);
 const help = await CocHelpIndex.load();
+const pulpHelp = await CocHelpIndex.load(new URL("../data/PULP_規則詞條.csv", import.meta.url));
 const traits = await GaslightTraitIndex.load();
 const features = new FeatureInteractions(config.token, config.applicationId, trpg, help, traits);
 const sheetClient = new CocSheetClient(config.externalHttpTimeoutMs, config.externalHttpMaxRetries);
@@ -87,7 +88,11 @@ const webServer = startWebServer({
   wakeGateway: () => gateway.start(),
   approvals,
   tables,
-  cocHelp: help,
+  ruleLibraries: [
+    { id: "coc", label: "CoC 7 版", index: help, example: "年齡調整、卡特、食屍鬼" },
+    { id: "pulp", label: "Pulp Cthulhu", index: pulpHelp, example: "英雄原型、幸運、避免死亡",
+      description: "CoC 7 版的擴充規則。共用規則可切回 CoC 7 版查詢。" },
+  ],
   handleHttpInteraction: config.discordPublicKey ? createHttpInteractionHandler({
     publicKey: config.discordPublicKey,
     applicationId: config.applicationId,

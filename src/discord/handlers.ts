@@ -35,6 +35,7 @@ import { OpposedInteractions } from "./opposed-interactions.ts";
 import { sendInteractionFollowup, updateDeferredComponentMessage } from "./rest.ts";
 import type { BoundedTaskQueue } from "../concurrency/bounded-task-queue.ts";
 import { deferInteractionResponse, editDeferredInteraction } from "./rest.ts";
+import { usesPulpCombat } from "../coc/resources.ts";
 
 type CommandOption = { name: string; type: number; value?: string | number | boolean; options?: CommandOption[] };
 type Interaction = FeatureInteraction & {
@@ -287,10 +288,12 @@ export class DiscordHandlers {
         return;
       }
       case "luck": {
-        const action = requiredNested<"spend" | "recover">(sub, "action");
+        const action = requiredNested<"spend" | "recover" | "avoid-death">(sub, "action");
         const target = nestedOption<string>(sub, "player") ?? context.userId;
         const current = nestedOption<number>(sub, "current");
-        if (action === "spend") {
+        if (action === "avoid-death") {
+          await this.reply(interaction, await this.trpg.avoidPulpDeath(context.guildId, context.channelId, context.userId, target), false);
+        } else if (action === "spend") {
           const amount = nestedOption<number>(sub, "amount");
           if (amount === undefined) throw new Error("花費 Luck 時必須提供 amount");
           await this.reply(interaction, await this.trpg.spendLuck(context.guildId, context.channelId, context.userId, target, amount, current), false);
@@ -366,7 +369,8 @@ export class DiscordHandlers {
         const target = nestedOption<string>(healing, "player") ?? context.userId;
         const session = await this.trpg.getSession(context.guildId, context.channelId);
         const player = session?.players.find((item) => item.userId === target);
-        if ((player?.hpCurrent === undefined || player?.hpMax === undefined) && (current === undefined || max === undefined) || value === undefined && (healing.name !== "recovery" || player?.hpMajorWound && player.conValue === undefined)) {
+        const pulp = session && usesPulpCombat(session, target);
+        if ((player?.hpCurrent === undefined || player?.hpMax === undefined) && (current === undefined || max === undefined) || value === undefined && (healing.name !== "recovery" || !pulp && player?.hpMajorWound && player.conValue === undefined)) {
           await this.resources.askHealing(interaction, target, healing.name as "firstaid" | "medicine" | "recovery", value, nestedOption<boolean>(healing, "late")); return;
         }
         await this.runDeferred(interaction, false, false, () => this.trpg.treatHp(
@@ -467,7 +471,8 @@ export class DiscordHandlers {
       }
       case "combat": {
         const action = nestedOption<"start" | "next" | "end">(sub, "action") ?? "start";
-        await this.scenes.open(interaction, "combat", action);
+        const rules = nestedOption<"coc" | "pulp">(sub, "rules");
+        await this.scenes.open(interaction, "combat", action, rules);
         return;
       }
       case "chase": await this.scenes.open(interaction, "chase"); return;

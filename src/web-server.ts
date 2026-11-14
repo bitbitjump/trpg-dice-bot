@@ -9,6 +9,7 @@ import type { CocHelpEntry, CocHelpIndex } from "./coc/help.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
+type RuleLibrary = { id: string; label: string; index: CocHelpIndex; example: string; description?: string };
 const WAKE_URL = "https://dice-tower-bitbitjump.onrender.com/";
 const RULES_PATH = "/rules";
 const guideScripts = new Map([
@@ -25,7 +26,7 @@ export type WebServerOptions = {
   wakeGateway?: () => void;
   approvals?: ApprovalManager;
   tables?: TableStore;
-  cocHelp?: CocHelpIndex;
+  ruleLibraries?: readonly RuleLibrary[];
   handleHttpInteraction?: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
 };
 
@@ -73,7 +74,7 @@ async function handleRequest(
       }
       if (request.method === "GET" && url.pathname === "/") {
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(renderLandingPage(options.displayName, options.applicationId, Boolean(options.approvals), Boolean(options.cocHelp)));
+        response.end(renderLandingPage(options.displayName, options.applicationId, Boolean(options.approvals), Boolean(options.ruleLibraries?.length)));
         return;
       }
       if (request.method === "GET" && url.pathname === "/oauth/start" && options.approvals) {
@@ -162,9 +163,9 @@ async function handleRequest(
         response.end(renderCommandsPage(options.displayName));
         return;
       }
-      if (request.method === "GET" && url.pathname === RULES_PATH && options.cocHelp) {
+      if (request.method === "GET" && url.pathname === RULES_PATH && options.ruleLibraries?.length) {
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(renderRulesPage(options.displayName, options.cocHelp, url.searchParams));
+        response.end(renderRulesPage(options.displayName, options.ruleLibraries, url.searchParams));
         return;
       }
       if (request.method === "GET" && url.pathname === COC_GUIDE_PATH) {
@@ -556,12 +557,21 @@ function renderCommandsPage(displayName: string): string {
     <p class="help">點選分類即可展開或收合指令。</p>${content}${accordionScript()}`);
 }
 
-function renderRulesPage(displayName: string, index: CocHelpIndex, params: URLSearchParams): string {
+function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[], params: URLSearchParams): string {
+  const selected = libraries.find((library) => library.id === params.get("system")) ?? libraries[0]!;
+  const { index } = selected;
   const query = (params.get("q") ?? "").trim().slice(0, 100);
   const category = (params.get("category") ?? "").slice(0, 160);
   const key = (params.get("entry") ?? "").slice(0, 100);
+  function url(library: RuleLibrary, param?: "q" | "entry" | "category", value = ""): string {
+    const search = new URLSearchParams();
+    if (library !== libraries[0]) search.set("system", library.id);
+    if (param && value) search.set(param, value);
+    return search.size ? `${RULES_PATH}?${search}` : RULES_PATH;
+  }
+  const home = url(selected);
   const link = (param: "q" | "entry" | "category", value: string, label = value) =>
-    `<a href="${RULES_PATH}?${param}=${encodeURIComponent(value)}">${escapeHtml(label)}</a>`;
+    `<a href="${escapeHtml(url(selected, param, value))}">${escapeHtml(label)}</a>`;
   const links = (items: string[], param: "q" | "entry" | "category", leafLabels = false) =>
     `<ul class="rules-links">${items.map((item) => `<li>${link(param, item, leafLabels ? item.split("/").at(-1)! : item)}</li>`).join("")}</ul>`;
 
@@ -598,7 +608,7 @@ function renderRulesPage(displayName: string, index: CocHelpIndex, params: URLSe
   } else {
     const listing = index.browse(category);
     const parent = category.split("/").slice(0, -1).join("/");
-    const parentLink = parent ? link("category", parent, "上一層分類") : `<a href="${RULES_PATH}">所有分類</a>`;
+    const parentLink = parent ? link("category", parent, "上一層分類") : `<a href="${escapeHtml(home)}">所有分類</a>`;
     content = category
       ? `<p class="rules-category">${parentLink}</p><h2>${escapeHtml(category.replaceAll("/", " › "))}</h2>`
       : "<h2>依分類瀏覽</h2>";
@@ -607,13 +617,19 @@ function renderRulesPage(displayName: string, index: CocHelpIndex, params: URLSe
     if (listing.entries.length) content += links(listing.entries, "entry");
   }
 
-  return page(`${displayName}｜CoC 詞條查詢`, `<h1>CoC 詞條查詢</h1>
+  return page(`${displayName}｜${selected.label} 詞條查詢`, `<h1>詞條查詢</h1>
+    <nav class="guide-tabs" aria-label="選擇規則">${libraries.map((library) => {
+      const href = library === selected ? home : url(library, "q", query || key);
+      return `<a href="${escapeHtml(href)}"${library === selected ? ' aria-current="page"' : ""}>${escapeHtml(library.label)}</a>`;
+    }).join("")}</nav>
+    ${selected.description ? `<p>${escapeHtml(selected.description)}</p>` : ""}
     <form class="rules-search" action="${RULES_PATH}" method="get" role="search">
+      <input type="hidden" name="system" value="${escapeHtml(selected.id)}">
       <label for="rule-query">詞條名稱或別名</label>
-      <div><input id="rule-query" name="q" type="search" value="${escapeHtml(query)}" maxlength="100" placeholder="年齡調整、卡特、食屍鬼"><button type="submit">搜尋</button></div>
+      <div><input id="rule-query" name="q" type="search" value="${escapeHtml(query)}" maxlength="100" placeholder="${escapeHtml(selected.example)}"><button type="submit">搜尋</button></div>
     </form>
-    ${query || key || category ? `<p class="rules-category"><a href="${RULES_PATH}">瀏覽所有分類</a></p>` : ""}
-    ${content}`, RULES_CSS, true);
+    ${query || key || category ? `<p class="rules-category"><a href="${escapeHtml(home)}">瀏覽所有分類</a></p>` : ""}
+    ${content}`, COC_GUIDE_CSS + RULES_CSS, true);
 }
 
 const RULES_CSS = `
