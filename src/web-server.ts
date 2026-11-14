@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { ApprovalManager, ManagementSession, OAuthMode } from "./approval-manager.ts";
 import type { StoredDiceTable, TableStore } from "./tables/table-store.ts";
 import { parseDiceTable } from "./tables/table-parser.ts";
+import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS } from "./coc/web-guide.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
@@ -151,6 +152,11 @@ async function handleRequest(
       if (request.method === "GET" && url.pathname === "/commands") {
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         response.end(renderCommandsPage(options.displayName));
+        return;
+      }
+      if (request.method === "GET" && url.pathname === COC_GUIDE_PATH) {
+        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        response.end(renderCocGuide(options.displayName));
         return;
       }
       if (request.method === "POST" && url.pathname === "/api/wake") {
@@ -520,15 +526,42 @@ function renderCommandsPage(displayName: string): string {
       ["/cc combat・chase・npc", "戰鬥、追逐與臨時 NPC 面板"],
     ]],
   ] as const;
-  const content = groups.map(([title, commands], index) => `<section class="command-group"><button class="accordion-toggle" type="button" aria-expanded="false" aria-controls="command-panel-${index}">${escapeHtml(title)}</button><div class="accordion-body" id="command-panel-${index}"><div class="command-list">${commands.map(([command, description]) => `<div class="command"><code>${escapeHtml(command)}</code><span>${escapeHtml(description)}</span></div>`).join("")}</div></div></section>`).join("");
-  return page(displayName, `<h1>骰塔指令說明</h1><p class="help">點選分類即可展開或收合指令。</p>${content}
-    <script>
-      for(const button of document.querySelectorAll('.accordion-toggle'))button.addEventListener('click',()=>{
-        const expanded=button.getAttribute('aria-expanded')==='true';
-        button.setAttribute('aria-expanded',String(!expanded));
-        button.closest('.command-group').classList.toggle('expanded',!expanded);
+  const content = groups.map(([title, commands], index) => accordionSection(
+    `command-panel-${index}`, title,
+    commands.map(([command, description]) => `<div class="command"><code>${escapeHtml(command)}</code><span>${escapeHtml(description)}</span></div>`).join(""),
+  )).join("");
+  return page(displayName, `<h1>骰塔指令說明</h1>
+    <a class="invite secondary" href="${COC_GUIDE_PATH}">CoC 7 版帶團指南</a>
+    <p class="help">點選分類即可展開或收合指令。</p>${content}${accordionScript()}`);
+}
+
+function renderCocGuide(displayName: string): string {
+  const sections = COC_GUIDE_SECTIONS.map((section) => accordionSection(
+    section.id, section.title, `<div class="guide-instructions">${section.content}</div>`, "open" in section && section.open,
+  )).join("");
+  return page(`${displayName}｜CoC 7 版帶團指南`, `<h1>CoC 7 版帶團指南</h1>
+    <p class="guide-intro">在 Discord 跟著做：開團、擲技能、記成長、跑戰鬥輪。</p>
+    ${sections}${accordionScript()}`, COC_GUIDE_CSS);
+}
+
+function accordionSection(id: string, title: string, content: string, open = false): string {
+  return `<section class="command-group${open ? " expanded" : ""}">
+    <button class="accordion-toggle" type="button" aria-expanded="${open}" aria-controls="${id}">${escapeHtml(title)}</button>
+    <div class="accordion-body" id="${id}"${open ? "" : " inert"}><div class="command-list">${content}</div></div>
+  </section>`;
+}
+
+function accordionScript(): string {
+  return `<script>
+    for (const button of document.querySelectorAll('.accordion-toggle')) {
+      button.addEventListener('click', () => {
+        const open = button.getAttribute('aria-expanded') !== 'true';
+        button.setAttribute('aria-expanded', String(open));
+        button.closest('.command-group').classList.toggle('expanded', open);
+        document.getElementById(button.getAttribute('aria-controls')).inert = !open;
       });
-    </script>`);
+    }
+  </script>`;
 }
 
 function renderNotice(title: string, message: string): string {
@@ -538,9 +571,9 @@ function renderNotice(title: string, message: string): string {
   return page(title, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${login}<a class="invite secondary" href="/">返回首頁</a>`);
 }
 
-function page(title: string, content: string): string {
+function page(title: string, content: string, css = ""): string {
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${escapeHtml(title)}</title><style>${sharedCss()}</style></head><body><main><nav><a href="${WAKE_URL}">喚醒機器人</a><a href="/commands">指令說明</a><a href="/oauth/start?mode=manage">管理骰表</a></nav>${content}</main></body></html>`;
+  <title>${escapeHtml(title)}</title><style>${sharedCss()}${css}</style></head><body><main><nav><a href="${WAKE_URL}">喚醒機器人</a><a href="/commands">指令說明</a><a href="/oauth/start?mode=manage">管理骰表</a></nav>${content}</main></body></html>`;
 }
 
 function sharedCss(): string {

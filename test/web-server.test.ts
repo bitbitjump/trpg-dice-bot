@@ -102,6 +102,19 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(commandsHtml, /transition:grid-template-rows \.32s ease/u);
   assert.doesNotMatch(commandsHtml, /⌄/u);
   assert.doesNotMatch(commandsHtml, /command-category/u);
+  assert.match(commandsHtml, /href="\/commands\/coc">CoC 7 版帶團指南/u);
+
+  const guide = await fetch(`${baseUrl}/commands/coc`);
+  assert.equal(guide.status, 200);
+  const guideHtml = await guide.text();
+  assert.match(guideHtml, /aria-expanded="true" aria-controls="start"/u);
+  for (const topic of ["checks", "growth", "combat"]) {
+    assert.ok(guideHtml.includes(`aria-expanded="false" aria-controls="${topic}"`));
+    assert.ok(guideHtml.includes(`id="${topic}" inert`));
+  }
+  assert.match(guideHtml, /\/cc check target:60/u);
+  assert.match(guideHtml, /\/cc growth mode:marked/u);
+  assert.match(guideHtml, /\/cc combat action:next/u);
 
   const guild = await fetch(`${baseUrl}/manage/guild?guild=100`, { headers });
   const guildHtml = await guild.text();
