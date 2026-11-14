@@ -5,6 +5,8 @@
 `00` 包含：
 
 - GitHub 與 Render 部署
+- Cloudflare 的喚醒入口與常駐文字骰
+- CoC Help 隨部署載入的資料檔與驗收
 - Discord Application、Bot、Gateway Intents 與權限
 - OAuth 安裝申請及擁有者核准
 - 全域環境變數
@@ -31,25 +33,21 @@
 
 ```text
 GitHub Private Repository
-        │ 自動部署
-        ▼
-Render Free Web Service
-        ├─ 安裝申請／喚醒網頁
-        ├─ Discord Gateway
-        ├─ Discord REST API
-        └─ /healthz
-                │
-                ▼
-Discord
-  ├─ Bot 擁有者私訊：安裝核准紀錄
-  ├─ 各 guild 隱藏頻道：自己的骰表與團務資料
-  └─ 各使用者與 Bot 的私訊：該使用者自己的 CoC 角卡綁定附件
+  ├─ main → Render Free Web Service（網站、一般互動、CoC Help）
+  ├─ wake-worker/ → Cloudflare Workers / Queues Free（Discord 指令入口）
+  └─ text-roll-worker/ → Cloudflare Workers / Durable Objects Free（文字骰）
+
+Discord → 喚醒 Worker → Render /api/interactions 或 /api/wake
+Discord Gateway → 常駐文字骰 Worker → 回覆原文字骰訊息
+Render → 以簽章同步已核准伺服器 ID → 常駐文字骰 Worker
+Discord 私訊及各 guild 隱藏頻道 → 安裝核准、角卡綁定、骰表及團務資料
 ```
 
 ### 2.1 GitHub
 
 - Repository 預設 Private。
-- 只保存程式碼、測試、規格與部署描述。
+- 保存程式碼、測試、規格、部署描述與靜態 Help 資料。CoC Help 的來源是 [`data/COC_規則詞條.csv`](../data/COC_規則詞條.csv)，部署時隨 Git commit 帶入並於啟動載入。煤氣燈與瘋狂表各使用原本的 JSON。
+- 正式 Render 自動部署 `main`；Cloudflare Worker 有自己的設定與發布流程。只更新詞條、文件或 Render 程式時，只需推送 GitHub 並驗證 Render 新版。
 - 不提交 `.env`、Token、Client Secret、Render API Key、日誌或 guild 資料。
 
 ### 2.2 Render
@@ -59,6 +57,7 @@ Discord
 - Discord Gateway 是服務主動連出的連線，使用者操作不一定會被 Render Web 入口計為入站活動；收到真人 Interaction 或有效訊息時，Bot 應以公開 Web URL 送出一次受限流的活動觸發。不得建立排程或無人操作時的循環保活，最後一次真人操作後仍須進入正常閒置倒數。
 - 不使用付費資料庫或 Persistent Disk。
 - Ephemeral filesystem 不作為永久資料庫。
+- 目前主要服務在 Oregon，公開站為 [骰塔](https://dice-tower-bitbitjump-oregon.onrender.com/)。[原喚醒網址](https://dice-tower-bitbitjump.onrender.com/) 會導向主站首頁。CoC 指令和模擬練習使用主站的 [帶團指南](https://dice-tower-bitbitjump-oregon.onrender.com/commands/coc)。
 - 骰子 Bot 使用獨立 Hobby Workspace，不與卡牌 Bot 共用免費時數。
 - 不加入付款方式。
 
@@ -114,7 +113,7 @@ Discord Developer Portal 必須加入：
 https://<render-service>.onrender.com/oauth/callback
 ```
 
-Redirect URI 必須與公開網址完全一致。
+Discord Developer Portal 登記的 URI 必須與實際送給 Discord 的 `redirect_uri` 完全一致。一般部署使用主站的 `/oauth/callback`；搬遷時可用 `DISCORD_OAUTH_REDIRECT_URI` 指定已登記的舊回呼網址，再由舊服務依 README 的搬遷設定轉送。
 
 ## 4. 安裝申請與核准
 
@@ -184,16 +183,20 @@ Bot 尚未加入任何 guild 時，Discord 可能阻止它主動私訊擁有者�
 |---|---:|---|
 | `DISCORD_TOKEN` | 是 | Bot Token |
 | `DISCORD_APPLICATION_ID` | 是 | Application ID |
+| `DISCORD_PUBLIC_KEY` | 使用 HTTP 互動入口時 | 驗證 Discord 簽章的公開金鑰 |
 | `DISCORD_CLIENT_SECRET` | 是 | OAuth2 Client Secret 及簽章秘密 |
 | `DISCORD_OWNER_USER_ID` | 是 | 唯一能核准安裝的 User ID |
 | `PUBLIC_URL` | Render 可省略 | 公開根網址；可使用 `RENDER_EXTERNAL_URL` |
+| `DISCORD_OAUTH_REDIRECT_URI` | 否 | 要覆寫時填已登記的完整 HTTPS 回呼，預設為公開網址加 `/oauth/callback` |
 | `DISCORD_GUILD_ID` | 否 | 開發期測試 guild；正式環境移除 |
 | `PORT` | 否 | HTTP port，預設 10000 |
 | `BOT_DISPLAY_NAME` | 否 | 網頁顯示名稱 |
+| `CLOUD_TEXT_ROLL_WORKER_URL` | 啟用跨伺服器文字骰時 | 常駐文字骰 Worker 的 HTTPS 根網址 |
+| `CLOUD_TEXT_ROLL_CHANNELS` | 否 | 初次同步前的試跑頻道清單，格式為 `guildId/channelId` |
 | `RENDER_API_KEY` | 建議 | 查詢 Metrics 及暫停服務 |
 | `RENDER_SERVICE_ID` | 建議 | 目標 Render Service ID |
 
-正式秘密只放 Render Secret Environment Variables 與 GitHub Actions Secrets。`.env.example` 只能列名稱，不可放真值。
+正式秘密分別放在使用它的服務：Render Environment、常駐文字骰 Worker 的 Secret，以及每月恢復流程的 GitHub Actions Secrets。喚醒 Worker 使用 Application ID 和 Public Key 驗證互動。`.env.example` 只列變數與示例值。
 
 Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定義比較；只有結構不同時才執行 bulk overwrite。這可讓部署後的新增／選填參數自動生效，同時避免每次免費主機喚醒都重送相同指令。
 
@@ -202,7 +205,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 ### 6.1 基本策略
 
 - 骰子 Bot 使用獨立 Render Workspace。
-- Workspace 只放一個 Free Web Service。
+- Workspace 內免費 Web Service 共用時數。若保留舊網址的轉址服務，也要在 Render Dashboard 檢查 Workspace 總用量；自動門檻只量測設定的主服務。
 - 不使用 UptimeRobot、定時 Ping 或其他保活。
 - 休眠期間不消耗免費 instance hours。
 - 不綁付款方式，超額時接受服務暫停。
@@ -232,6 +235,8 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 
 若沒有可用的最後活動頻道，只私訊擁有者後暫停。
 
+80%／95% 門檻需要設定 `RENDER_API_KEY` 和 `RENDER_SERVICE_ID`，且只控制 Render 主服務。常駐文字骰用 Cloudflare 帳號自己的免費額度，Render 暫停時仍可獨立回覆。各平台的用量以 [Render Free](https://render.com/docs/free)、[Workers](https://developers.cloudflare.com/workers/platform/pricing/) 與 [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) 的帳號用量為準。
+
 ### 6.4 下月恢復
 
 - GitHub Actions 每月 1 日呼叫 Render Resume Service API。
@@ -249,6 +254,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - Render 休眠與冷啟動說明
 - 申請安裝按鈕
 - 基本指令摘要
+- 指令頁 `/commands` 與 CoC 帶團指南 `/commands/coc`。練習在瀏覽器模擬，正式詞條在 Discord 用 `/cc help` 查詢。
 
 ### 7.2 `/healthz`
 
@@ -287,6 +293,12 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - Render 的 `DISCORD_PUBLIC_KEY` 使用原 Application 的 Public Key（非秘密）；本專案原骰塔 ID 附有公開驗證鍵 fallback，其他自行部署者必須改填自己的 key。兩端均拒絕偽造、過期及其他 Application 的請求，Render 以互動 ID 去重。
 - 使用 Cloudflare Workers Free 與 Queues Free，額度與該 Cloudflare 帳號其他服務共用，不加入付費方案。部署步驟及註冊指令見 `wake-worker/README.md`。
 - `/wake` 接受請求不代表 Gateway 已經 Ready；不得把排隊成功宣稱成 Bot 已上線。網址喚醒仍保留。正式驗收須包含真實 `/wake`、Render 休眠後冷啟動、原有指令、按鈕與 modal 可用。失敗回復：清空原 Application 的 Interactions Endpoint，恢復原 Gateway 接收；不更換 Token、不刪除 Application。
+
+### 7.5 常駐文字骰
+
+- 見 [`text-roll-worker/README.md`](../text-roll-worker/README.md)。這個 Worker 用同一個 Bot 的 Token Secret 連 Gateway，在已核准、已安裝且可讀寫的頻道處理完整單行骰式，例如 `2d6`。Render 可休眠，跨頻道可並行，同頻道依序回覆。
+- Render 的 Gateway 就緒後，以簽章同步已核准伺服器 ID。Worker 持久化 ID 清單與同步時間；聊天與骰式只在處理時使用。Worker 每兩分鐘的排程只檢查自己的 Discord 連線。
+- 查 Worker 的 `/healthz` 應顯示 `ready: true`、`guildSync: true`，以及合理的 `approvedGuilds` 數量。實測 Render 休眠時，從已核准伺服器送一次文字骰，只回覆一則結果。團務、角卡、骰表及一般指令由原服務處理。
 
 
 ## 7A. 多人同時操作與效能保護
@@ -367,11 +379,11 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 
 ## 8. 部署流程
 
-1. 本機執行 `node --test`。
+1. 使用 Node.js 24 執行 `node --test`，確認 CoC Help 能從正式檔名載入 CSV，且公開回覆不含 KP 數值。
 2. 確認 GitHub commit 不含秘密。
 3. Push 到 Private Repository。
 4. 建立獨立 Render Hobby Workspace。
-5. New → Blueprint，連接 Repository 根目錄的 `render.yaml`。
+5. 新架時以根目錄的 `render.yaml` 建立 Free Web Service；更新既有服務時，確認連接 `main` 且自動部署開啟。
 6. 選 Free Plan 並填入 Secret Environment Variables。
 7. 部署後取得 `.onrender.com` 網址。
 8. 回 Discord Developer Portal 設定 OAuth2 Redirect。
@@ -383,6 +395,8 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 14. 測試 `/save #頻道` 的來源 scope、權限、JSON 附件與目的地可見性保護。
 15. 執行第 7A 節的多人同時建卡、擲骰、外部 API 降速、限流及錯誤隔離測試。
 16. 測試 `/cc login`、`/cc sheet`、`/cc sheet-sync`、`/cc logout`，並確認重啟後可從使用者自己的 Discord 私訊附件恢復綁定。
+17. 對照 Render `/healthz` 的 `revision` 與本次 GitHub commit。驗證 `/cc help 年齡調整`、`/cc help 卡特`、`/cc help 重要人物`、`/cc help 食屍鬼`，並用玩家與 KP 各測一次完整數值權限。
+18. 變更 Cloudflare 設定時，依兩份 Worker README 分別驗收 Discord 互動與常駐文字骰的連線。資料更新只需核對 Render 的版本。
 
 
 ## 9. 部署驗收標準

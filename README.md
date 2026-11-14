@@ -16,13 +16,14 @@
 - `#1`、`#1-5` 範圍與 `@dice` 驗證
 - `/table roll`、`list`、`show`、`delete`
 - `/privacy` 直接查看資料保存方式
-- CoC 7版 `/cc check`、`/cc sc`、單項／批次技能成長、場次檢定篩選與人工成長標記、一般對抗、車卡擲骰面板
+- CoC 7版 `/cc check`、`/cc sc`、單項／批次技能成長、本場成功技能清單、一般對抗與車卡擲骰面板
 - `/help`、`/help robot`、`/cc help robot` 與 `/cc help <詞條>` 分層說明；CoC 規則詞條支援分類、別名、近似搜尋、KP 資料隔離與公開按鈕
 - `/trpg session`、CoC 狀態／資源、持有物、recap 白板、分流 Thread 與 `/save` JSON 備份
 - guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫
 - Discord Gateway 斷線重連、session resume 及 rate-limit 基本處理
 - Render 免費主機喚醒頁與 `/healthz` 上線狀態
 - 原本同一隻骰塔的 Cloudflare Worker `/wake` 指令入口；網站喚醒並行保留（見 `wake-worker/`）
+- 已核准伺服器可用 Cloudflare 常駐文字骰，例如在頻道直接輸入 `2d6`（見 [文字骰部署](text-roll-worker/README.md)）
 - `/cc sheet` 私密角卡選單：分頁查詢自己的屬性、技能與成功門檻；與 `/cc create` 骰組完全獨立
 - `/cc heal firstaid|medicine|recovery`：治療、瀕死穩定與經遊戲時間確認的自然恢復／重傷週檢
 - `/cc time day|hour|minute`：遊戲時間、MP 恢復、SAN 日基準與瘋狂持續時間；不依現實時間背景觸發
@@ -49,12 +50,13 @@ src/
   discord/                 Gateway、REST、Slash Command 與事件處理
   tables/                  骰表解析、匯入 session、持久化
 test/                      Node 內建測試
+data/COC_規則詞條.csv       CoC Help 的 13 欄詞條資料
 ```
 
 ## Discord 準備
 
 1. 在 Discord Developer Portal 建立 Application 及 Bot。
-2. 在 Bot 頁面開啟 **Message Content Intent**。只有 `/table import` 建立有效 session 後，程式才會解析對應使用者在對應頻道的下一則訊息。
+2. 在 Bot 頁面開啟 **Message Content Intent**。用於辨識完整的單行文字骰，以及由 `/table import` 或 `/trpg note recap` 啟動的限時單次訊息擷取。
 3. 邀請 Bot 時授予下列能力：
    - `bot`
    - `applications.commands`
@@ -85,6 +87,8 @@ test/                      Node 內建測試
 請勿提交 `.env`；它已列入 `.gitignore`。
 
 ## 免費部署：GitHub + Render
+
+完整步驟與驗收見 [部署規格](docs/00_DEPLOYMENT.md)。CoC 詞條隨 `main` 一起部署，Render 啟動時從 [`data/COC_規則詞條.csv`](data/COC_規則詞條.csv) 載入。可在 Discord 用 `/cc help term:年齡調整`、`/cc help term:卡特` 或 `/cc help term:重要人物` 驗證；內容與權限見 [CoC 規格](docs/02_COC.md)。
 
 1. 把本專案提交到一個 GitHub Repo。GitHub 只保存程式碼，不保存任何伺服器或使用者資料。
 2. 在 Render 選擇 **New → Blueprint**，連接該 Repo。Render 會讀取根目錄的 `render.yaml`。

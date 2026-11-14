@@ -1,6 +1,6 @@
 .env
 data/*
-!data/coc_規則書詞條.csv
+!data/COC_規則詞條.csv
 !data/coc_gaslight_traits.json
 !data/coc_insanity_tables.json
 *.log

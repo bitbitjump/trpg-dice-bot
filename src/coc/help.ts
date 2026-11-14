@@ -33,7 +33,7 @@ export class CocHelpIndex {
     this.validateAndIndex();
   }
 
-  static async load(fileUrl = new URL("../../data/coc_規則書詞條.csv", import.meta.url)): Promise<CocHelpIndex> {
+  static async load(fileUrl = new URL("../../data/COC_規則詞條.csv", import.meta.url)): Promise<CocHelpIndex> {
     const text = await readFile(fileUrl, "utf8");
     return CocHelpIndex.fromCsv(text);
   }
