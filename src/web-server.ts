@@ -1,13 +1,18 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { ApprovalManager, ManagementSession, OAuthMode } from "./approval-manager.ts";
 import type { StoredDiceTable, TableStore } from "./tables/table-store.ts";
 import { parseDiceTable } from "./tables/table-parser.ts";
-import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS } from "./coc/web-guide.ts";
+import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE } from "./coc/web-guide.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
 const WAKE_URL = "https://dice-tower-bitbitjump.onrender.com/";
+const guideScripts = new Map([
+  [`${COC_GUIDE_PATH}/practice.js`, readFileSync(new URL("./coc/web-practice.js", import.meta.url))],
+  [`${COC_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./coc/check-rules.js", import.meta.url))],
+]);
 
 export type WebServerOptions = {
   port: number;
@@ -155,8 +160,15 @@ async function handleRequest(
         return;
       }
       if (request.method === "GET" && url.pathname === COC_GUIDE_PATH) {
+        applySecurityHeaders(response, true);
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         response.end(renderCocGuide(options.displayName));
+        return;
+      }
+      const guideScript = request.method === "GET" ? guideScripts.get(url.pathname) : undefined;
+      if (guideScript) {
+        response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache" });
+        response.end(guideScript);
         return;
       }
       if (request.method === "POST" && url.pathname === "/api/wake") {
@@ -541,7 +553,7 @@ function renderCocGuide(displayName: string): string {
   )).join("");
   return page(`${displayName}｜CoC 7 版帶團指南`, `<h1>CoC 7 版帶團指南</h1>
     <p class="guide-intro">在 Discord 跟著做：開團、擲技能、記成長、跑戰鬥輪。</p>
-    ${sections}${accordionScript()}`, COC_GUIDE_CSS);
+    ${COC_PRACTICE}${sections}${accordionScript()}`, COC_GUIDE_CSS);
 }
 
 function accordionSection(id: string, title: string, content: string, open = false): string {
@@ -651,8 +663,8 @@ function safeFilename(value: string): string {
   return (cleaned || "dice-table").slice(0, 100);
 }
 
-function applySecurityHeaders(response: ServerResponse): void {
-  response.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://discord.com");
+function applySecurityHeaders(response: ServerResponse, guide = false): void {
+  response.setHeader("Content-Security-Policy", `default-src 'self'; script-src ${guide ? "'self' " : ""}'unsafe-inline'; style-src 'unsafe-inline'; connect-src ${guide ? "'none'" : "'self'"}; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://discord.com`);
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("X-Frame-Options", "DENY");
   response.setHeader("Referrer-Policy", "no-referrer");

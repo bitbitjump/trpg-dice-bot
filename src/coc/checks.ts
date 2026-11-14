@@ -2,32 +2,8 @@ import { rollExpression } from "../engine.ts";
 import { parseDiceExpression } from "../parser.ts";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
 import type { AstNode } from "../types.ts";
-
-export type CocCheckLevel = "大成功" | "極難成功" | "困難成功" | "一般成功" | "失敗" | "大失敗";
-
-export type CocCheckResult = {
-  value: number;
-  roll: number;
-  regular: number;
-  hard: number;
-  extreme: number;
-  level: CocCheckLevel;
-};
-
-export function classifyCocCheck(value: number, roll: number): CocCheckResult {
-  if (!Number.isSafeInteger(value) || value < 0 || value > 999) throw new Error("檢定數值必須是 0 到 999 的整數");
-  if (!Number.isSafeInteger(roll) || roll < 1 || roll > 100) throw new Error("百分骰結果必須是 1 到 100");
-  const hard = Math.floor(value / 2);
-  const extreme = Math.floor(value / 5);
-  let level: CocCheckLevel;
-  if (roll === 1) level = "大成功";
-  else if ((value >= 50 && roll === 100) || (value < 50 && roll >= 96)) level = "大失敗";
-  else if (roll <= extreme) level = "極難成功";
-  else if (roll <= hard) level = "困難成功";
-  else if (roll <= value) level = "一般成功";
-  else level = "失敗";
-  return { value, roll, regular: value, hard, extreme, level };
-}
+import { classifyCocCheck, type CocCheckResult } from "./check-rules.js";
+export { classifyCocCheck, type CocCheckLevel, type CocCheckResult } from "./check-rules.js";
 
 export function runCocCheck(value: number, random: RandomSource = new CryptoRandomSource()): CocCheckResult {
   const rolled = rollExpression({ expression: "1d100" }, random).results[0]?.value;

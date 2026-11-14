@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
 import { CocHelpIndex, formatPublicHelpEntry, type CocHelpEntry } from "../coc/help.ts";
+import { growthSucceeds } from "../coc/check-rules.js";
 import { GaslightTraitIndex, type GaslightTrait } from "../coc/gaslight-traits.ts";
 import { IMMEDIATE_SYMPTOMS, SUMMARY_SYMPTOMS, rollInsanity } from "../coc/insanity.ts";
 import type { TrpgService } from "../trpg/service.ts";
@@ -803,7 +804,7 @@ export class FeatureInteractions {
     const lines = ["**【CoC 7版｜技能成長】**"];
     for (const item of uniqueGrowthItems(items)) {
       const check = rollExpression({ expression: "1d100" }).results[0]!.value as number;
-      const success = check > item.skillValue || check >= 96;
+      const success = growthSucceeds(item.skillValue, check);
       lines.push("", `**${sanitizeGrowthText(item.skillName)} ${item.skillValue}**`, `成長檢定：1D100 = ${String(check).padStart(2, "0")}`);
       if (!success) {
         lines.push(`${check} <= ${item.skillValue} → 未成長`, `技能值維持 ${item.skillValue}`);

@@ -1,5 +1,31 @@
 export const COC_GUIDE_PATH = "/commands/coc";
 
+export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practice-title">
+  <h2 id="practice-title">互動範例｜從調查到戰鬥</h2>
+  <p>跟著按鈕扮演玩家和 KP。每次都會擲出新骰值，結果只留在這個頁面。</p>
+  <noscript><p>互動範例需要開啟 JavaScript。</p></noscript>
+  <p class="practice-status" data-status role="status" aria-atomic="true"></p>
+  <div class="practice-actions">
+    <button type="button" data-action="check" hidden>擲偵查 60</button>
+    <button type="button" data-action="mark" hidden>確認技能並標記成長</button>
+    <button type="button" data-action="confirm" hidden>確認偵查 60</button>
+    <button type="button" data-action="growth" hidden>開始成長</button>
+    <button type="button" data-action="combat" hidden>開啟戰鬥面板</button>
+    <button type="button" data-action="target" hidden>選擇攻擊目標：守衛</button>
+    <button type="button" data-action="weapon" hidden>武器 1｜鬥毆</button>
+    <button type="button" data-action="dodge" hidden>閃避 40</button>
+    <button type="button" data-action="fight" hidden>反擊 50</button>
+    <button type="button" data-action="done" hidden>完成一次行動</button>
+    <button type="button" data-action="next" hidden>下一回合</button>
+    <button type="button" data-action="reset" hidden>重新練習</button>
+  </div>
+  <div class="practice-results" data-results hidden>
+    <h3>範例紀錄</h3>
+    <ol reversed aria-label="範例擲骰紀錄，由新到舊"></ol>
+  </div>
+</section>
+<script type="module" src="${COC_GUIDE_PATH}/practice.js"></script>`;
+
 export const COC_GUIDE_CSS = `
   .guide-intro{color:#d4d6dc;line-height:1.55;margin:.45rem 0 1rem}
   .guide-instructions{color:#e5e6ea;line-height:1.65;padding:.15rem .2rem .4rem;overflow-wrap:anywhere}
@@ -8,6 +34,19 @@ export const COC_GUIDE_CSS = `
   .guide-instructions strong{color:#fff}
   .guide-instructions code{white-space:normal;box-decoration-break:clone;-webkit-box-decoration-break:clone}
   .guide-note{margin-block:.8rem;padding:.6rem .7rem;border-inline-start:3px solid #aeb8ff;background:#343741;border-radius:.25rem}
+  #coc-practice{margin:0 0 1rem;padding:.95rem;background:#2b2e35;border:1px solid #3a4a62;border-radius:.65rem}
+  #coc-practice p{color:#d4d6dc;line-height:1.5;margin:.45rem 0 .65rem}
+  #coc-practice .practice-status{color:#f5f5f5;min-height:1.5em}
+  .practice-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+  .practice-actions button{min-height:2.75rem;padding:.45rem .75rem;border:1px solid #828bff;border-radius:.5rem;background:#4655db;color:#fff;font:inherit;font-weight:650;cursor:pointer}
+  .practice-actions button[data-action="reset"]{border-color:#515665;background:#343741}
+  .practice-actions button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .practice-results{margin:.85rem 0 0;border-top:1px solid #454a58}
+  .practice-results h3{margin:.7rem 0 .4rem;font-size:1rem}
+  .practice-results ol{padding-inline-start:1.5rem;margin:.35rem 0}
+  .practice-results li{white-space:pre-line;margin-block:.2rem .5rem;line-height:1.5;color:#d4d6dc}
+  .practice-results li strong{color:#fff}
+  @media(max-width:26rem){.practice-actions button{flex:1 1 auto}}
 `;
 
 export const COC_GUIDE_SECTIONS = [

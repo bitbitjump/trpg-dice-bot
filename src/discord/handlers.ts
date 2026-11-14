@@ -4,6 +4,7 @@ import { DiceEvaluationError } from "../errors.ts";
 import { parseTextRoll, rollTextDice } from "./text-roll.ts";
 import { textRollScope } from "./text-roll-scope.ts";
 import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from "../coc/checks.ts";
+import { growthSucceeds } from "../coc/check-rules.js";
 import { CocHelpIndex, formatHelpEntry, isDelayedStatBlock } from "../coc/help.ts";
 import { parseDiceTable } from "../tables/table-parser.ts";
 import { ImportSessionStore } from "../tables/import-sessions.ts";
@@ -324,7 +325,7 @@ export class DiscordHandlers {
         if (value === undefined || name === undefined) throw new Error("單項成長模式必須同時提供 value 與 name");
         if (["克蘇魯神話", "信用評級"].includes(name.normalize("NFKC").trim())) throw new Error(`${name} 不取得一般技能成長標記`);
         const check = rollNumber("1d100");
-        const success = check > value || check >= 96;
+        const success = growthSucceeds(value, check);
         const lines = [`**${escapeMarkdown(name)} ${value}**`, `成長檢定：1D100 = ${padPercentile(check)}`];
         if (!success) lines.push(`${check} <= ${value} → 未成長`, `技能值維持 ${value}`);
         else {

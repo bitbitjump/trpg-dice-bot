@@ -115,6 +115,14 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(guideHtml, /\/cc check target:60/u);
   assert.match(guideHtml, /\/cc growth mode:marked/u);
   assert.match(guideHtml, /\/cc combat action:next/u);
+  assert.match(guideHtml, /data-action="check" hidden>擲偵查 60/u);
+  assert.match(guideHtml, /src="\/commands\/coc\/practice\.js"/u);
+  assert.match(guide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
+  for (const asset of ["practice.js", "check-rules.js"]) {
+    const script = await fetch(`${baseUrl}/commands/coc/${asset}`);
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get("Content-Type") ?? "", /text\/javascript/u);
+  }
 
   const guild = await fetch(`${baseUrl}/manage/guild?guild=100`, { headers });
   const guildHtml = await guild.text();

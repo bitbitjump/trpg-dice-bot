@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { rollExpression } from "../engine.ts";
 import { parseDiceExpression } from "../parser.ts";
 import { classifyCocCheck, runCocCheck, type CocCheckResult } from "./checks.ts";
+import { meleeWinner, rank, successful } from "./check-rules.js";
 import { applyHpDamage, applyHpHealing, applyMpSpend, addResourceEvent } from "./resources.ts";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
 import type { CocPlayerState, TrpgSession } from "../trpg/types.ts";
@@ -193,14 +194,13 @@ export class CocScenes {
         const attack = percentile(pending.weapon.skillValue, bonus, this.random);
         const defense = percentile(value, 0, this.random);
         lines.push(`攻擊：${attack.text} / ${pending.weapon.skillValue} → ${attack.result.level}`, `${mode === "fight" ? "反擊" : "閃避"}：${defense.text} / ${value} → ${defense.result.level}`);
-        const rankA = rank(attack.result), rankB = rank(defense.result);
-        const won = successful(attack.result) && (rankA > rankB || rankA === rankB && mode === "fight");
-        if (won) lines.push(pending.maneuver ? "戰技成功，具體效果交由宣告與 KP 裁定。" : damageResult(target, pending.damage, aState.damageBonus, this.random));
-        else if (mode === "fight" && successful(defense.result) && rankB > rankA) {
+        const winner = meleeWinner(attack.result, defense.result, mode);
+        if (winner === "attack") lines.push(pending.maneuver ? "戰技成功，具體效果交由宣告與 KP 裁定。" : damageResult(target, pending.damage, aState.damageBonus, this.random));
+        else if (winner === "counter") {
           lines.push("反擊方勝。");
           if (counterDamage) lines.push(damageResult(aState, counterDamage, target.damageBonus, this.random));
           else lines.push("反擊傷害尚未提供，請依實際傷害使用 HP 指令。 ");
-        } else lines.push(mode === "dodge" && rankA === rankB ? "同成功等級，閃避方勝。" : "攻擊未命中。");
+        } else lines.push(mode === "dodge" && rank(attack.result) === rank(defense.result) ? "同成功等級，閃避方勝。" : "攻擊未命中。");
       }
       spendAttack(attacker); combat.pending = undefined; combat.revision = (combat.revision ?? 0) + 1;
       return { text: `${lines.join("\n")}\n\n【狀態更新】\n${actorLabel(session, pending.attackerId)} HP ${aState.hpCurrent ?? "—"}/${aState.hpMax ?? "—"}\n${actorLabel(session, pending.targetId)} HP ${target.hpCurrent ?? "—"}/${target.hpMax ?? "—"}${target.hpDying ? "【瀕死】" : target.hpMajorWound ? "【重傷】" : ""}` };
@@ -421,8 +421,6 @@ function ownActor(session: TrpgSession, actor: string, target: string): void { i
 function requireCombat(session: TrpgSession, phase?: CombatState["phase"]): CombatState { if (!session.combat?.active || phase && session.combat.phase !== phase) throw new Error("目前不是可操作的戰鬥階段"); return session.combat; }
 function requireChase(session: TrpgSession, phase?: ChaseState["phase"]): ChaseState { if (!session.chase?.active || phase && session.chase.phase !== phase) throw new Error("目前不是可操作的追逐階段"); session.chase.actors ??= []; session.chase.obstacles ??= []; return session.chase; }
 function number(value: number, label: string, minimum = 0): number { if (!Number.isSafeInteger(value) || value < minimum || value > 999) throw new Error(`${label} 數值不合法`); return value; }
-function successful(check: CocCheckResult): boolean { return check.level !== "失敗" && check.level !== "大失敗"; }
-function rank(check: CocCheckResult): number { return ["大失敗", "失敗", "一般成功", "困難成功", "極難成功", "大成功"].indexOf(check.level); }
 function validateDamage(expression: string): void {
   const substituted = expression.replace(/DB/giu, "0");
   if (substituted.includes("/")) throw new Error("請依距離選定單一傷害骰式，不把範圍傷害表當除法");
