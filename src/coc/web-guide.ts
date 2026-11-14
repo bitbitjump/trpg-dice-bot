@@ -1,5 +1,41 @@
 export const COC_GUIDE_PATH = "/commands/coc";
 
+export const COC_SESSION_EXAMPLE = `<section class="session-example" aria-labelledby="session-example-title">
+  <h2 id="session-example-title">今晚在 Discord 跑一場 CoC</h2>
+  <p>你是 KP，小雨和阿杰是玩家。大家到已經有骰塔的 <code>#跑團</code> 頻道。</p>
+  <div class="guide-note">
+    <h3>第一次用骰塔，只學一個指令就能跑</h3>
+    <p>你說「小雨，翻書桌擲偵查」，小雨輸入 <code>/cc check</code>，在 Discord 的 <code>target</code> 欄填角卡上的偵查值 <code>60</code>，再送出。骰塔會報骰值和成功等級。傷害骰可以直接在聊天傳 <code>1d3</code>，HP 和成長先照平常的方式記。</p>
+  </div>
+  <p>想讓骰塔也幫你記血量和成長，從下面的開團開始。</p>
+  <ol>
+    <li>
+      <h3>開團 · 你說「今天小雨、阿杰一起跑」</h3>
+      <p><strong>你（KP）</strong>選 <code>/trpg session start</code>，在 <code>players</code> 填 <code>@小雨 @阿杰</code>（實際選兩人的 Discord 提及）。骰塔會回報誰是 KP、誰是這場的玩家。接下來在同一個頻道操作。</p>
+    </li>
+    <li>
+      <h3>開場 · 小雨說「我現在 10 血，最大 12」</h3>
+      <p><strong>小雨</strong>用 <code>/cc status</code> →「查看自己的詳細狀態」→「初始化未知資源」，在 HP 欄填 <code>10/12</code>。阿杰也用同樣方式填自己的數值。這場如果要記 SAN 或 Luck，可以一起填。</p>
+    </li>
+    <li>
+      <h3>調查 · 你說「小雨，翻書桌請擲偵查」</h3>
+      <p><strong>小雨</strong>選 <code>/cc check</code>，在 <code>target</code> 填 <code>60</code>，想加備註可在 <code>note</code> 填「偵查，翻書桌」。例如擲到 27，偵查 60 是困難成功。骰塔會留下這筆檢定。如果你判定可成長，小雨按「確認技能並標記成長」，在表單填技能名稱「偵查」和技能值 <code>60</code>。</p>
+    </li>
+    <li>
+      <h3>受傷 · 你說「抽屜的陷阱打了你 3 點」</h3>
+      <p><strong>小雨</strong>選 <code>/cc hp</code>，<code>action</code> 選「傷害」，<code>amount</code> 填 <code>3</code>。骰塔把他的 HP 從 10/12 改成 7/12。也可以由<strong>你（KP）</strong>代填，在 <code>player</code> 選小雨；兩人只需要其中一人送出。</p>
+    </li>
+    <li>
+      <h3>戰鬥 · 你說「守衛衝進來了」</h3>
+      <p><strong>你（KP）</strong>先用 <code>/cc npc</code> 建守衛，再用 <code>/cc combat</code> 開面板。玩家各自填 DEX、選武器並按「準備完成」，你替守衛準備，再按「全員準備後開始」。輪到小雨時，他選守衛和武器；你替守衛選閃避並填技能值。骰塔會結算攻防和傷害。看面板讓下一位行動，等「全員完成」再由你按「下一回合」。</p>
+    </li>
+    <li>
+      <h3>收團 · 你說「今天到這裡，可以做成長」</h3>
+      <p><strong>玩家</strong>先用 <code>/cc growth</code> 查看本場紀錄和已標記技能，有漏標可先補，再按「開始成長」。玩家結算完後，<strong>你（KP）</strong>才用 <code>/trpg session end</code> 並確認，避免清掉還沒用到的紀錄和標記。</p>
+    </li>
+  </ol>
+</section>`;
+
 export const COC_HP_PRACTICE = `<form id="hp-practice" class="guide-example" hidden>
   <h3>試填 HP 指令</h3>
   <div class="hp-fields">
@@ -39,7 +75,12 @@ export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practic
 <script type="module" src="${COC_GUIDE_PATH}/practice.js"></script>`;
 
 export const COC_GUIDE_CSS = `
-  .guide-intro{color:#d4d6dc;line-height:1.55;margin:.45rem 0 1rem}
+  .session-example{margin:0 0 1.1rem;padding:1rem;background:#2b2e35;border:1px solid #454a58;border-radius:.65rem;line-height:1.6;overflow-wrap:anywhere}
+  .session-example ol{margin:.7rem 0 0;padding-inline-start:1.5rem}
+  .session-example li+li{margin-top:.8rem}
+  .session-example h3{font-size:1rem;margin:0;color:#fff}
+  .session-example p{margin:.3rem 0;color:#d4d6dc}
+  .session-example strong{color:#fff}
   .guide-instructions{color:#e5e6ea;line-height:1.65;padding:.15rem .2rem .4rem;overflow-wrap:anywhere}
   .guide-instructions ol,.guide-instructions ul{padding-inline-start:1.5rem}
   .guide-instructions li+li{margin-block-start:.7rem}
@@ -76,7 +117,6 @@ export const COC_GUIDE_SECTIONS = [
   {
     id: "start",
     title: "開團｜KP 和玩家先做什麼",
-    open: true,
     content: `<p class="guide-note">在 Discord 輸入 <code>/</code>，從選單選骰塔的指令，再填出現的欄位。下方的 <code>欄位:值</code> 是填寫範例，像 <code>target:60</code> 就是在 <code>target</code> 欄填 <code>60</code>。看到選單時點中文選項，例如 <code>damage</code> 對應「傷害」。</p>
     <ol>
       <li><strong>KP 在跑團頻道開團。</strong> 選 <code>/trpg session start</code>，在 <code>players</code> 欄填玩家的 Discord @提及或 ID，多人用空格隔開。下指令的人就是這團的 KP。接下來請在這個頻道擲骰和更新狀態。</li>
@@ -87,7 +127,6 @@ export const COC_GUIDE_SECTIONS = [
   {
     id: "hp",
     title: "血量與狀態｜HP 怎麼填、怎麼扣",
-    open: true,
     content: `<div class="guide-example">
       <h3>只登記數值</h3>
       <p><code>/cc status</code> →「查看自己的詳細狀態」→「初始化未知資源」。</p>

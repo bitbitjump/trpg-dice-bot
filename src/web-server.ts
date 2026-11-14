@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type { ApprovalManager, ManagementSession, OAuthMode } from "./approval-manager.ts";
 import type { StoredDiceTable, TableStore } from "./tables/table-store.ts";
 import { parseDiceTable } from "./tables/table-parser.ts";
-import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE } from "./coc/web-guide.ts";
+import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE, COC_SESSION_EXAMPLE } from "./coc/web-guide.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
@@ -549,17 +549,18 @@ function renderCommandsPage(displayName: string): string {
 
 function renderCocGuide(displayName: string): string {
   const sections = COC_GUIDE_SECTIONS.map((section) => accordionSection(
-    section.id, section.title, `<div class="guide-instructions">${section.content}</div>`, "open" in section && section.open,
+    section.id, section.title, `<div class="guide-instructions">${section.content}</div>`,
   )).join("");
   return page(`${displayName}｜CoC 7 版帶團指南`, `<h1>CoC 7 版帶團指南</h1>
-    <p class="guide-intro">對著 Discord 填指令：開團、登記血量、擲技能、結算成長和跑戰鬥輪。</p>
+    ${COC_SESSION_EXAMPLE}
+    <h2>指令及欄位細節</h2>
     ${sections}${COC_PRACTICE}${accordionScript()}`, COC_GUIDE_CSS);
 }
 
-function accordionSection(id: string, title: string, content: string, open = false): string {
-  return `<section class="command-group${open ? " expanded" : ""}">
-    <button class="accordion-toggle" type="button" aria-expanded="${open}" aria-controls="${id}">${escapeHtml(title)}</button>
-    <div class="accordion-body" id="${id}"${open ? "" : " inert"}><div class="command-list">${content}</div></div>
+function accordionSection(id: string, title: string, content: string): string {
+  return `<section class="command-group">
+    <button class="accordion-toggle" type="button" aria-expanded="false" aria-controls="${id}">${escapeHtml(title)}</button>
+    <div class="accordion-body" id="${id}" inert><div class="command-list">${content}</div></div>
   </section>`;
 }
 

@@ -107,15 +107,16 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   const guide = await fetch(`${baseUrl}/commands/coc`);
   assert.equal(guide.status, 200);
   const guideHtml = await guide.text();
-  assert.match(guideHtml, /aria-expanded="true" aria-controls="start"/u);
-  for (const topic of ["checks", "growth", "combat"]) {
+  assert.match(guideHtml, /今晚在 Discord 跑一場 CoC/u);
+  assert.match(guideHtml, /第一次用骰塔，只學一個指令就能跑/u);
+  assert.match(guideHtml, /HP 從 10\/12 改成 7\/12/u);
+  for (const topic of ["start", "hp", "checks", "growth", "combat"]) {
     assert.ok(guideHtml.includes(`aria-expanded="false" aria-controls="${topic}"`));
     assert.ok(guideHtml.includes(`id="${topic}" inert`));
   }
   assert.match(guideHtml, /\/cc check target:60/u);
   assert.match(guideHtml, /\/cc growth mode:marked/u);
   assert.match(guideHtml, /\/cc combat action:next/u);
-  assert.match(guideHtml, /aria-expanded="true" aria-controls="hp"/u);
   assert.match(guideHtml, /查看自己的詳細狀態.*初始化未知資源/u);
   assert.match(guideHtml, /\/cc hp action:damage amount:3/u);
   assert.match(guideHtml, /name="hp" value="10\/12"/u);
