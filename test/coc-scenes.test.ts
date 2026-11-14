@@ -341,3 +341,47 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
     assert.deepEqual(getPanel().components, []);
   } finally { globalThis.fetch = original; }
 });
+
+test("未開團也可建立面板、加入與結束獨立戰鬥", async () => {
+  const trpg = new TrpgService(new MemoryGuildDataStore());
+  const scenes = new CocScenes(trpg);
+  const controller = new SceneInteractions("fake", "bot", trpg);
+  const calls: any[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    calls.push(JSON.parse(String(options?.body)));
+    return new Response('{"id":"42"}');
+  };
+  const slash = { id: "open", token: "open", type: 2, guild_id: "1", channel_id: "2", member: { user: { id: "3" } } };
+  try {
+    await assert.rejects(controller.open(slash, "combat", "next"), /沒有進行中的戰鬥/u);
+    await controller.open(slash, "combat");
+    const panel = calls.find((body) => body.content?.includes("獨立戰鬥"));
+    const join = panel.components[0].components.find((button: any) => button.label === "加入戰鬥");
+    await controller.handle({
+      ...slash, id: "join", token: "join", type: 3, member: { user: { id: "4" } },
+      data: { custom_id: join.custom_id }, message: { id: "42", content: "" },
+    });
+    const active = (await trpg.getSession("1", "2"))!;
+    assert.equal(active.combatOnly, true);
+    assert.deepEqual(active.playerUserIds, ["4"]);
+    await trpg.initializeResources("1", "2", "4", "4", { hpCurrent: 10, hpMax: 10 });
+    await scenes.configureCombat("1", "2", "4", "4", 80);
+    await scenes.ready("1", "2", "4", "4", true);
+    await scenes.startCombat("1", "2", "3");
+    const npc = await scenes.nextRound("1", "2", "3", "combat");
+    assert.match(npc.text, /第 2 輪/u);
+    await controller.open({ ...slash, id: "end" }, "combat", "end");
+    assert.equal(await trpg.getSession("1", "2"), undefined);
+
+    await scenes.open("1", "2", "3", "combat");
+    await scenes.setCombatParticipation("1", "2", "4", true);
+    await assert.rejects(trpg.startSession("1", "2", "9", []), /目前獨立戰鬥的 KP/u);
+    const promoted = await trpg.startSession("1", "2", "3", ["5"]);
+    assert.equal(promoted.combatOnly, undefined);
+    assert.deepEqual(promoted.playerUserIds, ["4", "5"]);
+    assert.deepEqual(promoted.combat?.actors?.map((actor) => actor.id), ["4"]);
+    await scenes.end("1", "2", "3", "combat");
+    assert.deepEqual((await trpg.getSession("1", "2"))?.playerUserIds, ["4", "5"]);
+  } finally { globalThis.fetch = original; }
+});

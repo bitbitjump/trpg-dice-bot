@@ -49,6 +49,7 @@ export class CocScenes {
   async open(guild: string, scope: string, actor: string, kind: "combat" | "chase", rules?: CombatRules): Promise<void> {
     await this.trpg.mutateSession(guild, scope, (session) => {
       kp(session, actor);
+      if (kind === "chase" && session.combatOnly) throw new Error("請先正式開團再建立追逐");
       if (rules !== undefined && rules !== "coc" && rules !== "pulp") throw new Error("無效的戰鬥規則");
       if (kind === "combat" && session.combat?.phase && rules && rules !== (session.combat.rules ?? "coc")) {
         throw new Error("戰鬥規則已選定，請結束本場後再選其他規則");
@@ -58,19 +59,32 @@ export class CocScenes {
         for (const npc of session.npcs ?? []) { npc.id ??= `npc-${randomUUID()}`; session.combat.actors!.push(combatActor(npc.id, npc.dex, npc.attacks)); }
       }
       if (kind === "chase" && !session.chase?.phase) session.chase = { active: true, round: 1, phase: "preparing", revision: 0, locations: [], actors: [], obstacles: [], order: [], gap: 2 };
-    });
+    }, kind === "combat" ? actor : undefined);
   }
 
   async setCombatParticipation(guild: string, scope: string, actor: string, join: boolean): Promise<void> {
     await this.trpg.mutateSession(guild, scope, (session) => {
-      const player = session.players.find((item) => item.userId === actor);
-      if (!player || !session.playerUserIds.includes(actor)) throw new Error("請先按「加入團務」，再加入戰鬥");
       const combat = requireCombat(session, "preparing");
+      let player = session.players.find((item) => item.userId === actor);
+      if (!player || !session.playerUserIds.includes(actor)) {
+        if (!session.combatOnly) throw new Error("請先按「加入團務」，再加入戰鬥");
+        if (!join) return;
+        if (actor === session.kpUserId) throw new Error("你是這場戰鬥的 KP，可操作 NPC");
+        player = { userId: actor };
+        session.players.push(player);
+        session.playerUserIds.push(actor);
+      }
       const actors = combat.actors!;
       const index = actors.findIndex((item) => item.id === actor);
       if (join && index === -1) {
         actors.push({ ...combatActor(actor, player.dexValue), enrollmentId: randomUUID() });
-      } else if (!join && index !== -1) actors.splice(index, 1);
+      } else if (!join && index !== -1) {
+        actors.splice(index, 1);
+        if (session.combatOnly) {
+          session.players = session.players.filter((item) => item.userId !== actor);
+          session.playerUserIds = session.playerUserIds.filter((id) => id !== actor);
+        }
+      }
       else return;
       combat.revision = (combat.revision ?? 0) + 1;
     });
@@ -457,7 +471,13 @@ export class CocScenes {
   }
 
   async end(guild: string, scope: string, actor: string, kind: "combat" | "chase"): Promise<void> {
-    await this.trpg.mutateSession(guild, scope, (session) => { kp(session, actor); if (kind === "combat") session.combat = undefined; else session.chase = undefined; });
+    await this.trpg.mutateSession(guild, scope, (session, data) => {
+      kp(session, actor);
+      if (kind === "combat") {
+        if (session.combatOnly) data.sessions.splice(data.sessions.indexOf(session), 1);
+        else session.combat = undefined;
+      } else session.chase = undefined;
+    });
   }
 
   async addNpc(guild: string, scope: string, actor: string, input: { name: string; hpCurrent?: number; hpMax?: number; dex?: number; mov?: number; build?: number; attacks?: number; note?: string }): Promise<string> {

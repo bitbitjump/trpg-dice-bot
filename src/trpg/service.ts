@@ -27,21 +27,19 @@ export class TrpgService {
 
   async startSession(guildId: string, scopeId: string, kpUserId: string, playerUserIds: string[]): Promise<TrpgSession> {
     return this.store.update(guildId, (data) => {
-      if (data.sessions.some((session) => session.scopeId === scopeId && session.active)) {
-        throw new Error("目前此範圍已有進行中的團務");
+      const existing = data.sessions.find((session) => session.scopeId === scopeId && session.active);
+      if (existing) {
+        if (!existing.combatOnly) throw new Error("目前此範圍已有進行中的團務");
+        if (existing.kpUserId !== kpUserId) throw new Error("請由目前獨立戰鬥的 KP 正式開團");
+        delete existing.combatOnly;
+        for (const userId of uniqueIds(playerUserIds)) {
+          if (userId === kpUserId || existing.playerUserIds.includes(userId)) continue;
+          existing.playerUserIds.push(userId);
+          existing.players.push({ userId });
+        }
+        return structuredClone(existing);
       }
-      const players = uniqueIds(playerUserIds.filter((id) => id !== kpUserId));
-      const session: TrpgSession = {
-        sessionId: randomUUID(),
-        scopeId,
-        system: "coc",
-        kpUserId,
-        playerUserIds: players,
-        active: true,
-        gameElapsedMinutes: 0,
-        players: players.map((userId) => ({ userId })),
-        checkEvents: [],
-      };
+      const session = newSession(scopeId, kpUserId, playerUserIds);
       data.sessions.push(session);
       return structuredClone(session);
     });
@@ -54,7 +52,7 @@ export class TrpgService {
 
   async joinSession(guildId: string, scopeId: string, sessionId: string, userId: string): Promise<TrpgSession> {
     return this.mutateSession(guildId, scopeId, (session) => {
-      if (session.sessionId !== sessionId) throw new Error("這張報名面板已失效");
+      if (session.combatOnly || session.sessionId !== sessionId) throw new Error("這張報名面板已失效");
       if (session.kpUserId === userId) throw new Error("你已經是這團的 KP");
       if (!session.playerUserIds.includes(userId)) {
         session.playerUserIds.push(userId);
@@ -64,8 +62,16 @@ export class TrpgService {
     });
   }
 
-  async mutateSession<T>(guildId: string, scopeId: string, operation: (session: TrpgSession, data: GuildTrpgData) => T): Promise<T> {
-    return this.store.update(guildId, (data) => operation(requireSession(data, scopeId), data));
+  async mutateSession<T>(guildId: string, scopeId: string, operation: (session: TrpgSession, data: GuildTrpgData) => T, standaloneCombatKp?: string): Promise<T> {
+    return this.store.update(guildId, (data) => {
+      let session = data.sessions.find((item) => item.scopeId === scopeId && item.active);
+      if (!session && standaloneCombatKp) {
+        session = { ...newSession(scopeId, standaloneCombatKp, []), combatOnly: true };
+        data.sessions.push(session);
+      }
+      if (!session) throw new Error("目前此範圍沒有進行中的團務");
+      return operation(session, data);
+    });
   }
 
   async recordCocCheck(
@@ -76,10 +82,10 @@ export class TrpgService {
   ): Promise<boolean> {
     const current = await this.store.read(guildId);
     const active = current.sessions.find((item) => item.scopeId === scopeId && item.active);
-    if (!active || !active.playerUserIds.includes(event.userId)) return false;
+    if (!active || active.combatOnly || !active.playerUserIds.includes(event.userId)) return false;
     return this.store.update(guildId, (data) => {
       const session = data.sessions.find((item) => item.scopeId === scopeId && item.active);
-      if (!session || !session.playerUserIds.includes(event.userId)) return false;
+      if (!session || session.combatOnly || !session.playerUserIds.includes(event.userId)) return false;
       session.checkEvents ??= [];
       if (!session.checkEvents.some((item) => item.id === eventId)) session.checkEvents.push({ ...event, id: eventId, occurredAt: new Date().toISOString(), growthMarked: false });
       return true;
@@ -120,7 +126,7 @@ export class TrpgService {
   ): Promise<{ active: boolean; events: CocCheckEvent[]; marks: Array<{ skillName: string; skillValue: number }> }> {
     const data = await this.store.read(guildId);
     const session = data.sessions.find((item) => item.scopeId === scopeId && item.active);
-    if (!session || !session.playerUserIds.includes(userId)) return { active: false, events: [], marks: [] };
+    if (!session || session.combatOnly || !session.playerUserIds.includes(userId)) return { active: false, events: [], marks: [] };
     const player = session.players.find((item) => item.userId === userId);
     return {
       active: true,
@@ -194,6 +200,7 @@ export class TrpgService {
       const index = data.sessions.findIndex((session) => session.scopeId === scopeId && session.active);
       if (index < 0) throw new Error("目前此範圍沒有進行中的團務");
       const session = data.sessions[index]!;
+      if (session.combatOnly) throw new Error("目前只有獨立戰鬥，請用 /cc combat action:end 結束");
       if (session.kpUserId !== actorId) throw new Error("只有目前團務 KP 可以結束團務");
       data.sessions.splice(index, 1);
       for (const thread of data.threads.filter((item) => item.originScopeId === scopeId)) thread.active = false;
@@ -709,6 +716,7 @@ export class TrpgService {
   ): Promise<void> {
     await this.store.update(guildId, (data) => {
       const origin = requireSession(data, originScopeId);
+      if (origin.combatOnly) throw new Error("請先正式開團再建立分流");
       if (origin.kpUserId !== actorId) throw new Error("只有目前團務 KP 可以建立分流");
       const participants = uniqueIds(participantUserIds);
       if (participants.length === 0 || participants.some((id) => !origin.playerUserIds.includes(id))) {
@@ -778,6 +786,14 @@ export class TrpgService {
       return operation(findPlayer(session, targetId), session);
     });
   }
+}
+
+function newSession(scopeId: string, kpUserId: string, playerUserIds: string[]): TrpgSession {
+  const players = uniqueIds(playerUserIds.filter((id) => id !== kpUserId));
+  return {
+    sessionId: randomUUID(), scopeId, system: "coc", kpUserId, playerUserIds: players,
+    active: true, gameElapsedMinutes: 0, players: players.map((userId) => ({ userId })), checkEvents: [],
+  };
 }
 
 function requireSession(data: GuildTrpgData, scopeId: string): TrpgSession {

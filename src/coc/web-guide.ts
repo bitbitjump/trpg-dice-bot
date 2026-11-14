@@ -219,7 +219,7 @@ export const COC_GUIDE_SECTIONS = [
     id: "combat",
     title: "戰鬥輪｜準備、攻防、下一輪",
     content: `<ol>
-      <li><strong>KP 開面板。</strong> 在已開團的頻道用 <code>/cc combat</code>。整場預設要用 Pulp 時用 <code>/cc combat rules:pulp</code>。要加入臨時敵人時，KP 可用 <code>/cc npc name:守衛</code>，在表單填 HP、DEX 等，再從戰鬥面板的「KP：設定臨時 NPC」替敵人準備。</li>
+      <li><strong>用 <code>/cc combat</code> 開面板。</strong> 已開團時由團務 KP 操作。未開團時，發出指令的人是本場 KP，玩家直接按「加入戰鬥」。整場預設要用 Pulp 時用 <code>/cc combat rules:pulp</code>。面板開好後，KP 可用 <code>/cc npc name:守衛</code> 新增敵人，再從面板替敵人準備。</li>
       <li><strong>玩家在開戰前新增武器。</strong> 按「設定自己的準備」→「新增武器資料」→選範本。骰塔會預填名稱、基礎技能值、傷害、類型及可用的容量與故障值。請按角卡修改技能值，其餘欄位也可編輯。送出後在「武器欄 1」選放入的武器。準備期間若已鎖定，先按「修改」。</li>
       <li><strong>這場要出手的人按「加入戰鬥」。</strong> 在個人面板填「DEX／同值技能」並按「準備完成」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。KP 只等已入列的角色準備完成，再按「開始戰鬥」。開打前可按「退出戰鬥」。</li>
       <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。按武器後送出攻擊表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械可填本次發數與故障值，例如 <code>1/96</code>。</li>

@@ -81,6 +81,7 @@ export type TrpgSession = {
   scopeId: string;
   sessionId?: string;
   system: "coc";
+  combatOnly?: boolean;
   kpUserId: string;
   playerUserIds: string[];
   active: boolean;

@@ -63,16 +63,20 @@ export class SceneInteractions {
   // Slash combat/chase has already been acknowledged by the main dispatcher.
   async open(interaction: FeatureInteraction, kind: Kind, command = "start", rules?: CombatRules): Promise<void> {
     const { guild, channel, actor } = context(interaction);
-    const session = await this.requireSession(guild, channel);
     if (rules && (kind !== "combat" || command !== "start")) throw new Error("rules 只用於開啟新戰鬥時選規則");
     if (kind === "combat") {
-      await this.serial(`${guild}:${session.scopeId}`, async () => {
-        const current = await this.requireSession(guild, session.scopeId);
-        if (current.sessionId !== session.sessionId) throw new Error("團務已變更");
+      await this.serial(`${guild}:${channel}`, async () => {
+        let current = await this.trpg.getSession(guild, channel);
+        if (!current && command === "start") {
+          await this.engine.open(guild, channel, actor, "combat", rules);
+          current = await this.trpg.getSession(guild, channel);
+        }
+        if (!current) throw new Error("目前沒有進行中的戰鬥");
         await this.openCombat(interaction, guild, channel, actor, current, command, rules);
       });
       return;
     }
+    const session = await this.requireSession(guild, channel);
     if (command === "end") {
       await this.engine.end(guild, session.scopeId, actor, kind);
       await updateDeferredComponentMessage(this.applicationId, interaction, "場景已結束；團務、筆記與持有物仍保留。", []);
@@ -419,6 +423,7 @@ export class SceneInteractions {
     if (action.scene === "combat") {
       const combat = session.combat!;
       lines.push(combat.rules === "pulp" ? "規則：Pulp Cthulhu（玩家英雄傷勢）" : "規則：CoC 7 版");
+      if (session.combatOnly) lines.push(`獨立戰鬥｜KP <@${session.kpUserId}>`);
       if (combat.phase === "preparing") {
         lines.push("要出手的玩家先按「加入戰鬥」，再設定自己的準備。");
         if (!combat.actors?.length) lines.push("目前還沒有角色入列。");

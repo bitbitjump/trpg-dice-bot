@@ -571,11 +571,13 @@ export class DiscordHandlers {
       const session = await this.trpg.startSession(context.guildId, context.channelId, context.userId, players);
       const panel = this.scenes.sessionSignupPanel(session);
       await this.replyWithComponents(interaction, panel.content, panel.components);
+      if (session.combat) await this.scenes.refresh(context.guildId, context.channelId);
       return;
     }
     if (group.name === "session" && sub.name === "end") {
       const session = await this.trpg.getSession(context.guildId, context.channelId);
       if (!session) throw new Error("目前此範圍沒有進行中的團務");
+      if (session.combatOnly) throw new Error("目前只有獨立戰鬥，請用 /cc combat action:end 結束");
       if (session.kpUserId !== context.userId) throw new Error("只有目前團務 KP 可以結束團務");
       const pending = await this.trpg.sessionPendingSummary(context.guildId, context.channelId);
       await replyInteractionData(interaction, {
