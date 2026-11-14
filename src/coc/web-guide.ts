@@ -156,7 +156,7 @@ export const COC_GUIDE_SECTIONS = [
       <h3>只登記數值</h3>
       <p><code>/cc status</code> →「查看自己的詳細狀態」→「初始化未知資源」。</p>
       <ul>
-        <li>HP 欄填 <code>10/12</code>，代表目前 10、最大 12；滿血就填 <code>12/12</code>。</li>
+        <li>HP 欄填 <code>10/12</code>，代表目前 10、最大 12。若劇情或效果讓目前 HP 超過最大值，也可登記 <code>15/10</code>。回血以最大值為上限，已超出的 HP 保留。</li>
         <li>MP 同樣填目前／最大，例如 <code>8/10</code>。SAN、Luck 各填一個數字，例如 <code>55</code>、<code>45</code>。其他欄位可留空；已登記的欄位也請留空。</li>
       </ul>
     </div>

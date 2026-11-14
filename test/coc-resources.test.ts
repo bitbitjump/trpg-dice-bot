@@ -54,6 +54,18 @@ test("遊戲時間 MP 級距、不扣額外 MP、自然 HP 確認後才改；重
   assert.equal(player.hpMajorWound, false);
 });
 
+test("HP 可超出最大值，回血不會扣掉超出的 HP", async () => {
+  const service = new TrpgService(new MemoryGuildDataStore());
+  await service.startSession("1", "2", "3", ["4"]);
+  await service.initializeResources("1", "2", "4", "4", { hpCurrent: 15, hpMax: 10 });
+  assert.match(await service.healHp("1", "2", "4", "4", 3), /HP 15 → 15｜恢復 0/u);
+  assert.match(await service.damageHp("1", "2", "4", "4", 11), /HP 15 → 4｜受到 11 點傷害｜重傷/u);
+  const player = (await service.getSession("1", "2"))!.players[0]!;
+  assert.equal(player.hpDead, undefined);
+  assert.match(await service.healHp("1", "2", "4", "4", 20), /HP 4 → 10｜恢復 6/u);
+  await assert.rejects(service.initializeResources("1", "2", "4", "4", { mpCurrent: 15, mpMax: 10 }), /目前 MP/u);
+});
+
 test("SAN 一次性檢定不暗中建立資料；有日基準才判斷 1/5 且只提示一次", async () => {
   const service = new TrpgService(new MemoryGuildDataStore());
   await service.startSession("1", "2", "3", ["4"]);

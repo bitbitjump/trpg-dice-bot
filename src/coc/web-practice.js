@@ -147,11 +147,10 @@ function integer(raw, min = 0, max = 999) {
   return value;
 }
 
-function hitPoints(raw, min = 0) {
+function hitPoints(raw) {
   const parts = raw.split("/").map((part) => part.trim());
   if (parts.length !== 2) throw new Error("HP 請填目前／最大，例如 10/12。");
-  const max = integer(parts[1], 1);
-  return { hp: integer(parts[0], min, max), max };
+  return { hp: integer(parts[0], 0, Number.MAX_SAFE_INTEGER), max: integer(parts[1], 1, Number.MAX_SAFE_INTEGER) };
 }
 
 function check(value) {
@@ -194,7 +193,7 @@ function doAttack(mode, raw) {
       " = " + damage + "，HP " + old + " → " + target.hp + "。");
     const rules = winner === "attack" ? state.attackRules : state.counterRules;
     if (rules === "pulp" && damage > 0 && damage >= Math.ceil(target.max / 2)) {
-      lines.push(damage >= target.max ? "Pulp｜單擊達最大 HP，判定死亡。" : target.hp ? "Pulp｜請擲 CON 維持清醒。" : "Pulp｜本次單擊造成瀕死。");
+      lines.push(target.hp ? "Pulp｜請擲 CON 維持清醒。" : damage >= target.max ? "Pulp｜單擊達最大 HP，判定死亡。" : "Pulp｜本次單擊造成瀕死。");
     }
     if (!target.hp) lines.push("HP 歸零；由 KP 確認傷勢與後續處理。");
   }
@@ -310,7 +309,7 @@ const steps = {
       const old = state.player.hp;
       state.player.hp = Math.max(0, old - damage);
       let notice = "";
-      if (damage > state.player.max) notice = "｜單次傷害超過最大 HP，死亡";
+      if (!state.player.hp && damage > state.player.max) notice = "｜單次傷害超過最大 HP，死亡";
       else if (damage >= Math.ceil(state.player.max / 2)) notice = state.player.hp ? "｜重傷，請擲 CON" : "｜重傷、瀕死";
       else if (!state.player.hp) notice = "｜昏迷";
       say("骰塔", "HP " + old + " → " + state.player.hp + "/" + state.player.max + notice);
@@ -333,7 +332,7 @@ const steps = {
     fields: [["HP 目前／最大", "例如 8/8"], ["DEX／MOV／Build", "例如 50/8/0"]],
     demo: { "HP 目前／最大": "8/8", "DEX／MOV／Build": "50/8/0" },
     run(data) {
-      const hp = hitPoints(data["HP 目前／最大"], 1);
+      const hp = hitPoints(data["HP 目前／最大"]);
       const parts = data["DEX／MOV／Build"].split("/").map((part) => part.trim());
       if (parts.length !== 3 || !/^-?\d+$/u.test(parts[2]) || !Number.isSafeInteger(Number(parts[2]))) throw new Error("請填 DEX／MOV／Build，例如 50/8/0。");
       const dex = integer(parts[0]);
@@ -643,14 +642,16 @@ hpForm.addEventListener("input", () => {
 
 hpForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const match = /^(\d+)\s*\/\s*(\d+)$/u.exec(hpValue.value.trim());
-  const current = Number(match?.[1]);
-  const max = Number(match?.[2]);
+  let hp;
+  try { hp = hitPoints(hpValue.value); } catch {
+    hpPreview.hidden = false;
+    hpPreview.textContent = "請輸入「目前／最大 HP」，例如 10/12。最大值至少 1，目前值可為 0 或超過最大值。";
+    return;
+  }
+  const { hp: current, max } = hp;
   const action = hpAction.value;
   let preview;
-  if (!Number.isSafeInteger(current) || !Number.isSafeInteger(max) || max < 1 || current > max) {
-    preview = "請輸入「目前／最大 HP」，例如 10/12。最大值至少 1，目前值可為 0，但不能超過最大值。";
-  } else if (action === "init") {
+  if (action === "init") {
     preview = `Discord：選 /cc status →「查看自己的詳細狀態」→「初始化未知資源」。\nHP 欄填 ${current}/${max} 後送出。`;
   } else {
     const amount = hpAmount.valueAsNumber;
@@ -658,7 +659,7 @@ hpForm.addEventListener("submit", (event) => {
       preview = "變動量請填正整數，例如 3。";
     } else {
       const damage = action === "damage";
-      const next = damage ? Math.max(0, current - amount) : current + Math.min(max - current, amount);
+      const next = damage ? Math.max(0, current - amount) : current + Math.min(Math.max(0, max - current), amount);
       const baseline = firstChange.checked ? ` current:${current} max:${max}` : "";
       const fields = firstChange.checked ? `，current 填 ${current}，max 填 ${max}` : "";
       preview = `/cc hp action:${action} amount:${amount}${baseline}\nDiscord 欄位：action 選「${damage ? "傷害" : "恢復"}」，amount 填 ${amount}${fields}。\n基本 HP 試算：${current}/${max} → ${next}/${max}。實際指令也會依角色狀態處理重傷或瀕死。`;

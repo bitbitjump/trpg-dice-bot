@@ -794,7 +794,7 @@ function initializePair(
     if (!baseline) throw new Error(`${label} 尚未建立；請同時提供 current 與 max`);
     const current = nonNegativeInteger(baseline.current, `目前 ${label}`);
     const maximum = positiveInteger(baseline.max, `最大 ${label}`);
-    if (current > maximum) throw new Error(`目前 ${label} 不得大於最大值`);
+    if (currentKey === "mpCurrent" && current > maximum) throw new Error(`目前 ${label} 不得大於最大值`);
     player[currentKey] = current;
     player[maximumKey] = maximum;
   }

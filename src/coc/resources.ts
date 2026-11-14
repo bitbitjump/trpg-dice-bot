@@ -20,7 +20,7 @@ export function applyHpDamage(player: CocPlayerState, amount: number, pulp = fal
   player.dyingLastCheckedRound = undefined;
   const half = Math.ceil(player.hpMax / 2);
   const lethal = pulp ? amount >= player.hpMax : amount > player.hpMax;
-  if (lethal) {
+  if (lethal && player.hpCurrent === 0) {
     player.hpDead = true; player.hpDying = false; player.hpUnconscious = true; player.hpConPending = false;
   } else {
     if (amount >= half) {
@@ -48,10 +48,11 @@ export function applyHpHealing(player: CocPlayerState, amount: number): string {
   if (player.hpDead) throw new Error("角色已死亡，不能用一般 HP 恢復處理");
   if (player.hpDying) throw new Error("角色正在瀕死；請先使用急救穩定傷勢");
   const old = player.hpCurrent;
-  player.hpCurrent = Math.min(player.hpMax, old + amount);
+  const restored = Math.min(amount, Math.max(0, player.hpMax - old));
+  player.hpCurrent = old + restored;
   if (player.hpMajorWound && player.hpCurrent >= Math.ceil(player.hpMax / 2)) player.hpMajorWound = false;
   if (player.hpCurrent > 0 && !player.hpMajorWound) { player.hpUnconscious = false; player.hpConPending = false; }
-  const summary = `HP ${old} → ${player.hpCurrent}｜恢復 ${player.hpCurrent - old}`;
+  const summary = `HP ${old} → ${player.hpCurrent}｜恢復 ${restored}`;
   addResourceEvent(player, { resource: "HP", oldValue: old, newValue: player.hpCurrent, summary });
   return summary;
 }

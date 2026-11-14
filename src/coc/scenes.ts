@@ -372,7 +372,7 @@ export class CocScenes {
       if (session.combat?.phase === "running" || session.chase?.phase === "running") throw new Error("請在場景準備階段建立 NPC");
       if (!input.name.trim() || input.name.length > 100) throw new Error("NPC 名稱不合法");
       for (const key of ["hpCurrent", "hpMax", "dex", "mov", "attacks"] as const) if (input[key] !== undefined) number(input[key]!, key);
-      if (input.hpMax !== undefined && input.hpMax < 1 || input.hpMax !== undefined && input.hpCurrent !== undefined && input.hpCurrent > input.hpMax || input.attacks !== undefined && input.attacks < 1) throw new Error("HP／攻擊次數不合法");
+      if (input.hpMax !== undefined && input.hpMax < 1 || input.attacks !== undefined && input.attacks < 1) throw new Error("HP／攻擊次數不合法");
       if (input.build !== undefined) number(input.build, "Build", -100);
       const id = `npc-${randomUUID()}`;
       (session.npcs ??= []).push({ ...input, id, buildValue: input.build });
@@ -390,7 +390,7 @@ export class CocScenes {
       kp(session, actor); const npc = session.npcs?.find((item) => item.id === target); if (!npc) throw new Error("找不到本次 NPC");
       if (input.hpCurrent !== undefined || input.hpMax !== undefined) {
         if (npc.hpCurrent !== undefined || npc.hpMax !== undefined) throw new Error("已知 NPC HP 不用初始化重設；戰鬥傷害會直接更新");
-        if (input.hpCurrent === undefined || input.hpMax === undefined || input.hpMax < 1 || input.hpCurrent > input.hpMax) throw new Error("首次 HP 需同時填目前/最大");
+        if (input.hpCurrent === undefined || input.hpMax === undefined || input.hpMax < 1) throw new Error("首次 HP 需同時填目前/最大");
         number(input.hpCurrent, "HP"); number(input.hpMax, "HP 最大值"); npc.hpCurrent = input.hpCurrent; npc.hpMax = input.hpMax;
       }
       if (input.damageBonus !== undefined && !/^[+-]?(?:\d+|\d*d\d+)$/iu.test(input.damageBonus)) throw new Error("DB 格式不合法");

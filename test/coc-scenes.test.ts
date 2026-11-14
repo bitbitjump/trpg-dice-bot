@@ -158,8 +158,8 @@ test("NPC 可先不填數值，KP 首次補資料，已知 HP 不能靠初始化
   let npc = (await trpg.getSession("1", "2"))!.npcs![0]!;
   assert.equal(npc.hpCurrent, undefined); assert.equal(npc.dex, undefined);
   await assert.rejects(scenes.updateNpc("1", "2", "4", id, { hpCurrent: 10, hpMax: 10 }), /只有/u);
-  await scenes.updateNpc("1", "2", "3", id, { hpCurrent: 10, hpMax: 10, build: 1, dex: 60 });
-  npc = (await trpg.getSession("1", "2"))!.npcs![0]!; assert.equal(npc.hpCurrent, 10); assert.equal(npc.buildValue, 1);
+  await scenes.updateNpc("1", "2", "3", id, { hpCurrent: 15, hpMax: 10, build: 1, dex: 60 });
+  npc = (await trpg.getSession("1", "2"))!.npcs![0]!; assert.equal(npc.hpCurrent, 15); assert.equal(npc.hpMax, 10); assert.equal(npc.buildValue, 1);
   await assert.rejects(scenes.updateNpc("1", "2", "3", id, { hpCurrent: 10, hpMax: 10 }), /不.*重設/u);
 });
 test("他人準備不使自己的武器欄失效，同一準備按鈕不能重複寫入", async () => {
