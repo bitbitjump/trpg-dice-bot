@@ -344,7 +344,9 @@ export class TrpgService {
   async avoidPulpDeath(guildId: string, scopeId: string, actorId: string, targetId: string, random: RandomSource = new CryptoRandomSource()): Promise<string> {
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
       if (actorId !== session.kpUserId) throw new Error("請由 KP 確認英雄如何避開死亡");
-      if (!usesPulpCombat(session, targetId) || !player.hpDead) throw new Error("避免死亡僅可用於本場 Pulp 戰鬥中已判定死亡的英雄");
+      if (!player.hpDead || !(player.hpInjuryRules ? player.hpInjuryRules === "pulp" : usesPulpCombat(session, targetId))) {
+        throw new Error("避免死亡僅可用於依 Pulp 傷勢已判定死亡的英雄");
+      }
       const luck = player.luckCurrent;
       if (luck === undefined || luck < 30) throw new Error("請先登記目前 Luck，且需至少 30 點");
       const recovery = rollExpression({ expression: "1d6+1", display: "verbose" }, random).results[0]!;
@@ -489,7 +491,7 @@ export class TrpgService {
   ): Promise<string> {
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
       initializePair(player, "hpCurrent", "hpMax", options.baseline, "HP");
-      const pulp = usesPulpCombat(session, targetId);
+      const pulp = player.hpInjuryRules === undefined ? usesPulpCombat(session, targetId) : player.hpInjuryRules === "pulp";
       if (player.hpDead) throw new Error("角色已死亡，不能進行治療");
       const injury = player.injuryRevision ?? 0;
       const label = kind === "firstaid" ? "急救" : kind === "medicine" ? "醫學" : "自然恢復";
@@ -636,7 +638,7 @@ export class TrpgService {
           player.dayInsanityWarned = false;
         }
         if (player.insanityMinutesRemaining !== undefined) player.insanityMinutesRemaining = Math.max(0, player.insanityMinutesRemaining - minutes);
-        const pulp = usesPulpCombat(session, player.userId);
+        const pulp = player.hpInjuryRules === undefined ? usesPulpCombat(session, player.userId) : player.hpInjuryRules === "pulp";
         if (crossedDays > 0 && player.hpCurrent !== undefined && player.hpMax !== undefined && player.hpCurrent < player.hpMax && !player.hpDead && !player.hpDying && (pulp || !player.hpMajorWound)) player.pendingRecoveryDays = (player.pendingRecoveryDays ?? 0) + crossedDays;
         const weeks = Math.floor(after / 10_080) - Math.floor(before / 10_080);
         if (weeks > 0 && !pulp && player.hpMajorWound && !player.hpDead && !player.hpDying) player.pendingRecoveryWeeks = (player.pendingRecoveryWeeks ?? 0) + weeks;

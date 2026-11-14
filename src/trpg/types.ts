@@ -26,6 +26,7 @@ export type CocPlayerState = {
   hpCurrent?: number;
   hpMax?: number;
   hpMajorWound?: boolean;
+  hpInjuryRules?: "coc" | "pulp";
   hpDying?: boolean;
   hpUnconscious?: boolean;
   hpDead?: boolean;

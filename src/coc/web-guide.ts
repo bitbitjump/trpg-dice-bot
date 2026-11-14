@@ -124,9 +124,11 @@ export const COC_GUIDE_CSS = `
   #coc-practice button:focus-visible,#hp-practice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   #coc-practice [data-buttons],#coc-practice [data-reset]{margin-top:.6rem}
   #coc-practice [data-command-form]{border:1px solid #515665;background:#20232b;padding:.7rem;border-radius:.6rem}
-  .practice-selectors{display:flex;gap:.65rem;flex-wrap:wrap}
-  .practice-selectors label{flex:1 1 12rem;min-width:0}
-  .practice-selectors select,.practice-input input{display:block;width:100%;min-height:2.65rem;margin-top:.25rem;padding:.45rem .55rem;border:1px solid #646a7d;border-radius:.4rem;background:#191c22;color:#fff;font:inherit}
+  .practice-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem .85rem;margin:.8rem 0;padding:.7rem;background:#24272f;border:1px solid #454a58;border-radius:.55rem}
+  .practice-selectors label{min-width:0;color:#d4d6dc;font-size:.9rem;font-weight:600}
+  .practice-selectors select,.practice-input input{display:block;width:100%;min-height:2.65rem;margin-top:.3rem;padding:.45rem .55rem;border:1px solid #646a7d;border-radius:.4rem;background:#191c22;color:#fff;font:inherit}
+  .practice-selectors select{font-size:1rem;font-weight:400}
+  @media(max-width:48rem){.practice-selectors{grid-template-columns:minmax(0,1fr)}}
   #coc-practice [data-suggestions]{margin-bottom:.55rem}
   .practice-results{margin:.85rem 0 0;border-top:1px solid #454a58}
   .practice-results h3{margin:.7rem 0 .4rem;font-size:1rem}
@@ -211,8 +213,8 @@ export const COC_GUIDE_SECTIONS = [
     id: "combat",
     title: "戰鬥輪｜準備、攻防、下一輪",
     content: `<ol>
-      <li><strong>KP 開面板。</strong> 在已開團的頻道用 <code>/cc combat</code>。要加入臨時敵人時，KP 可用 <code>/cc npc name:守衛</code>，在表單填 HP、DEX 等，再從戰鬥面板的「KP：設定臨時 NPC」替敵人準備。</li>
-      <li><strong>玩家在開戰前新增武器。</strong> 按「設定自己的準備」→「新增武器資料」。例如名稱填「拳頭」、技能填 <code>格鬥(鬥毆):60</code>、傷害填 <code>1d3</code>、類型填 <code>melee</code>。送出後在「武器欄 1」選拳頭。準備期間若已鎖定，先按「修改」。</li>
+      <li><strong>KP 開面板。</strong> 在已開團的頻道用 <code>/cc combat</code>。整場預設要用 Pulp 時用 <code>/cc combat rules:pulp</code>。要加入臨時敵人時，KP 可用 <code>/cc npc name:守衛</code>，在表單填 HP、DEX 等，再從戰鬥面板的「KP：設定臨時 NPC」替敵人準備。</li>
+      <li><strong>玩家在開戰前新增武器。</strong> 按「設定自己的準備」→「新增武器資料」→選範本。骰塔會預填名稱、基礎技能值、傷害、類型及可用的容量與故障值。請按角卡修改技能值，其餘欄位也可編輯。送出後在「武器欄 1」選放入的武器。準備期間若已鎖定，先按「修改」。</li>
       <li><strong>每人填 DEX 並準備。</strong> 在個人面板按「DEX／同值技能」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。按「準備完成」後，由 KP 按「全員準備後開始」。</li>
       <li><strong>輪到誰，就由誰選攻擊。</strong> 看公開面板的「目前行動」，選攻擊目標和「武器 1／2／3」，送出表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械表單要填發數／該武器故障值，例如 <code>1/96</code>。</li>
       <li><strong>由目標回應，再由骰塔結算。</strong> 近戰目標選「反擊」或「閃避／俯衝躲避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。骰塔結算攻防、傷害及 HP；一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
@@ -222,11 +224,11 @@ export const COC_GUIDE_SECTIONS = [
       <h3>練習一輪時，各欄可這樣填</h3>
       <ul>
         <li><strong>KP 建守衛：</strong> <code>/cc npc name:守衛</code>，表單的 HP 欄填 <code>8/8</code>，DEX／MOV／Build 欄填 <code>50/8/0</code>。</li>
-        <li><strong>玩家準備：</strong> 自己的 DEX 填 <code>70</code>；新增武器時，名稱填 <code>拳頭</code>，技能填 <code>格鬥(鬥毆):60</code>，傷害填 <code>1d3</code>，類型填 <code>melee</code>，接著在武器欄 1 選「拳頭」。</li>
+        <li><strong>玩家準備。</strong> DEX 填 <code>70</code>，選「空手／拳頭」範本，技能按角卡改成 <code>格鬥（鬥毆）:60</code>，傷害沿用 <code>1D3+DB</code>。先用狀態面板補 DB，再把拳頭放進武器欄 1。練習中 DB 為 0。</li>
         <li><strong>玩家攻擊：</strong> 選目標「守衛」→「武器 1」。保留表單預填的目標，獎懲骰欄填 <code>0</code>，武器傷害沿用 <code>1d3</code>。KP 替守衛按閃避，技能值填 <code>40</code>。若攻防結算已扣 HP，就可以接著讓下一位行動。</li>
       </ul>
     </div>
     <p class="guide-note">手動跑戰鬥時，可用 <code>/cc check target:60 note:格鬥</code> 擲攻擊，再用 <code>/r expression:1d3</code> 擲傷害。若命中的是團務玩家，由本人或 KP 用 <code>/cc hp action:damage amount:2</code> 登記這次的傷害（以擲出 2 為例）。</p>
-    <p class="guide-note"><strong>Pulp 團</strong>由 KP 用 <code>/cc combat rules:pulp</code> 開場。玩家照常登記武器、填 DEX 和角色卡上的 HP。該場戰鬥會依 Pulp 判定玩家英雄的傷勢、急救與恢復。英雄確定死亡時，KP 可在結束戰鬥前用 <code>/cc luck action:avoid-death player:@玩家</code> 處理。其他特殊幸運用途與天賦由 KP 裁定。 <a href="/rules?system=pulp">查 Pulp 規則</a></p>`,
+    <p class="guide-note"><strong>單次攻防可另選傷勢規則。</strong> 在攻擊表單選「沿用戰鬥設定」「CoC 7 版」或「Pulp Cthulhu」。指定規則只影響本次攻防與反擊的傷勢。整場預設由 KP 開場時選。英雄依 Pulp 判定死亡時，KP 可用 <code>/cc luck action:avoid-death player:@玩家</code> 處理。其他特殊幸運用途與天賦由 KP 裁定。 <a href="/rules?system=pulp">查 Pulp 規則</a></p>`,
   },
 ] as const;

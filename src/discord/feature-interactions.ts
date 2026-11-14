@@ -19,7 +19,7 @@ import {
   updateDeferredComponentMessage,
 } from "./rest.ts";
 
-type Component = { custom_id?: string; value?: string; components?: Component[] };
+type Component = { custom_id?: string; value?: string; values?: string[]; components?: Component[]; component?: Component };
 export type FeatureInteraction = {
   id: string;
   token: string;

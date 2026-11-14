@@ -15,6 +15,7 @@ const RULES_PATH = "/rules";
 const guideScripts = new Map([
   [`${COC_GUIDE_PATH}/practice.js`, readFileSync(new URL("./coc/web-practice.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./coc/check-rules.js", import.meta.url))],
+  [`${COC_GUIDE_PATH}/weapon-presets.js`, readFileSync(new URL("./coc/weapon-presets.js", import.meta.url))],
 ]);
 
 export type WebServerOptions = {

@@ -1,4 +1,5 @@
 import { canMarkGrowth, classifyCocCheck, growthSucceeds, meleeWinner, rank, successful } from "./check-rules.js";
+import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "./weapon-presets.js";
 
 const practice = document.querySelector("#coc-practice");
 const lesson = practice.querySelector("[data-lesson]");
@@ -41,7 +42,7 @@ function appendMessage(name, text) {
   chat.scrollTop = chat.scrollHeight;
 }
 
-function makeField([name, example, options, optional = false]) {
+function makeField([name, example, options, optional = false, initial = ""]) {
   const label = document.createElement("label");
   label.textContent = name + (optional ? "（選填）" : "");
   const input = document.createElement(options ? "select" : "input");
@@ -54,6 +55,7 @@ function makeField([name, example, options, optional = false]) {
     input.placeholder = example;
     input.maxLength = 120;
   }
+  input.value = initial;
   label.append(input);
   return label;
 }
@@ -156,30 +158,56 @@ function check(value) {
   return classifyCocCheck(value, die(100));
 }
 
-function doMelee(mode, raw) {
-  const defense = check(integer(raw));
+function doAttack(mode, raw) {
   const weapon = state.weaponSlot;
-  const attack = check(weapon.value);
-  const winner = meleeWinner(attack, defense, mode);
-  const lines = [
-    weapon.name + "｜" + weapon.skill + " " + attack.value + "：1D100 = " + attack.roll + " → " + attack.level,
-    (mode === "dodge" ? "閃避 " : "反擊 ") + defense.value + "：1D100 = " + defense.roll + " → " + defense.level,
-  ];
-  if (winner === "no-hit") {
-    lines.push(mode === "dodge" && successful(defense) && rank(attack) === rank(defense)
+  const defense = mode === "none" ? undefined : check(integer(raw));
+  const cover = weapon.type === "firearm" && defense && successful(defense);
+  const units = cover ? die(10) - 1 : 0;
+  const candidates = cover ? Array.from({ length: 2 }, () => 10 * (die(10) - 1) + units || 100) : [];
+  const attack = cover ? classifyCocCheck(weapon.value, Math.max(...candidates)) : check(weapon.value);
+  const winner = weapon.fault && attack.roll >= weapon.fault ? "fault"
+    : defense && weapon.type !== "firearm" ? meleeWinner(attack, defense, mode)
+    : successful(attack) ? "attack" : "no-hit";
+  const lines = [weapon.name + "｜" + weapon.skill + " " + attack.value +
+    (cover ? "｜俯衝懲罰骰候選 [" + candidates.join("、") + "]" : "") + "：1D100 = " + attack.roll + " → " + attack.level];
+  if (defense) lines.push((mode === "fight" ? "反擊 " : weapon.type === "firearm" ? "俯衝躲避 " : "閃避 ") +
+    defense.value + "：1D100 = " + defense.roll + " → " + defense.level);
+  if (winner === "fault") {
+    lines.push("達故障值 " + weapon.fault + "，本次攻擊失效。");
+  } else if (winner === "no-hit") {
+    lines.push(weapon.type !== "firearm" && defense && mode === "dodge" && successful(defense) && rank(attack) === rank(defense)
       ? "同成功等級，閃避方勝。" : "攻擊未命中。");
   } else {
     const target = winner === "attack" ? state.guard : state.player;
-    const [count, sides] = winner === "attack" ? [weapon.count, weapon.sides] : [1, 3];
-    const rolls = Array.from({ length: count }, () => die(sides));
-    const damage = rolls.reduce((sum, value) => sum + value, 0);
+    const expression = winner === "attack" ? state.damage : "1D3";
+    const rolls = expression.match(/[+-]?(?:\d*D\d+|半DB|DB|\d+)/giu).map((term) => {
+      const dice = /^([+-]?)(\d*)D(\d+)$/iu.exec(term);
+      if (!dice) return /DB/iu.test(term) ? term.replace(/半?DB/iu, "0") : term;
+      const values = Array.from({ length: Number(dice[2] || 1) }, () => die(Number(dice[3])));
+      return dice[1] + values.reduce((sum, value) => sum + value, 0) + "[" + values.join("+") + "]";
+    });
+    const damage = Math.max(0, rolls.reduce((sum, value) => sum + Number.parseInt(value, 10), 0));
     const old = target.hp;
     target.hp = Math.max(0, target.hp - damage);
-    lines.push((winner === "attack" ? state.guard.name : "小雨") + " 承受傷害 " + count + "D" + sides +
-      (count === 1 ? "" : " [" + rolls.join("+") + "]") + " = " + damage + "，HP " + old + " → " + target.hp + "。");
+    lines.push((winner === "attack" ? state.guard.name : "小雨") + " 承受傷害 " + expression +
+      "｜" + rolls.map((term, i) => i && !/^[+-]/u.test(term) ? "+" + term : term).join("") +
+      " = " + damage + "，HP " + old + " → " + target.hp + "。");
+    const rules = winner === "attack" ? state.attackRules : state.counterRules;
+    if (rules === "pulp" && damage > 0 && damage >= Math.ceil(target.max / 2)) {
+      lines.push(damage >= target.max ? "Pulp｜單擊達最大 HP，判定死亡。" : target.hp ? "Pulp｜請擲 CON 維持清醒。" : "Pulp｜本次單擊造成瀕死。");
+    }
     if (!target.hp) lines.push("HP 歸零；由 KP 確認傷勢與後續處理。");
   }
   say("骰塔", lines.join("\n"));
+}
+
+function practiceDamage(raw) {
+  const expression = raw.replace(/\s+/gu, "").toUpperCase();
+  const term = "(?:[0-9]{0,2}D[1-9][0-9]{0,2}|半?DB|[0-9]{1,3})";
+  if (!new RegExp("^" + term + "(?:[+-]" + term + ")*$", "u").test(expression) || expression.length > 70) {
+    throw new Error("練習接受骰式相加減，例如 1D3+1+DB 或 2D6+4。範例角色的 DB 是 0。");
+  }
+  return expression;
 }
 
 function afterSearch() {
@@ -321,6 +349,7 @@ const steps = {
     demo: {},
     run(data) {
       const pulp = data.rules === "pulp";
+      state.combatRules = pulp ? "pulp" : "coc";
       say("骰塔", "【戰鬥｜準備】\n規則：" + (pulp ? "Pulp Cthulhu（玩家英雄傷勢）" : "CoC 7 版") +
         "\n小雨｜尚未準備\n" + state.guard.name + "｜尚未準備");
       if (pulp) say("KP", "正式團務先登記 Pulp 角卡的 HP。這個範例練習武器準備和攻防操作。");
@@ -335,7 +364,7 @@ const steps = {
     actor: "小雨",
     get prompt() { return "個人準備｜DEX " + (state.dex ?? "未填") + "｜武器欄 1：" + (state.weaponSlot?.name ?? "無"); },
     get buttons() {
-      return [["DEX／同值技能", () => "dex-form"], ["新增武器資料", () => "weapon-form"],
+      return [["DEX／同值技能", () => "dex-form"], ["新增武器資料", () => "weapon-preset"],
         ...(state.weapon ? [["武器欄 1", () => "weapon-slot"]] : []),
         ["準備完成", () => {
           if (state.dex === undefined || !state.weaponSlot) {
@@ -361,18 +390,31 @@ const steps = {
       return "prepare";
     },
   },
+  "weapon-preset": {
+    actor: "小雨", prompt: "選擇武器範本，下一步可以修改預填資料。",
+    fields: [["武器範本", "", WEAPON_PRESETS.map((preset) => [preset.id, preset.name])]],
+    demo: { "武器範本": "fist" },
+    run(data) { state.preset = findWeaponPreset(data["武器範本"]); return "weapon-form"; },
+  },
   "weapon-form": {
-    actor: "小雨", prompt: "練習新增近戰武器。例：拳頭，格鬥(鬥毆):60，1d3，melee。",
-    fields: [["武器名稱", "例如 拳頭"], ["相關技能名稱:數值", "例如 格鬥(鬥毆):60"], ["傷害骰式", "例如 1d3"],
-      ["類型", "", [["melee", "melee（近戰）"]]]],
-    demo: { "武器名稱": "拳頭", "相關技能名稱:數值": "格鬥(鬥毆):60", "傷害骰式": "1d3", "類型": "melee" },
+    actor: "小雨",
+    get prompt() { return state.preset.note ?? "按角卡調整技能值，名稱和其他欄位也可以改。練習角色 DB 為 0。"; },
+    get fields() {
+      const { id, name, damage, type, capacity, fault } = state.preset;
+      return [["武器名稱", "例如 拳頭", undefined, false, id === "custom" ? "" : name.split("｜").at(-1)],
+        ["相關技能名稱:數值", "例如 格鬥（鬥毆）:60", undefined, false, presetSkill(state.preset)],
+        ["傷害骰式", "例如 1D3+DB", undefined, false, damage],
+        ["類型", "", Object.entries(WEAPON_TYPES), false, type],
+        ["容量／故障值", "例如 6/100", undefined, true, capacity || fault ? (capacity ?? "") + "/" + (fault ?? "") : ""]];
+    },
+    demo: { "武器名稱": "拳頭", "相關技能名稱:數值": "格鬥（鬥毆）:60", "傷害骰式": "1D3+DB", "類型": "melee", "容量／故障值": "" },
     run(data) {
       const name = data["武器名稱"].trim();
       const skill = /^(.+?)[:：]\s*(\d+)$/u.exec(data["相關技能名稱:數值"].trim());
-      const damage = /^(\d*)d(\d+)$/iu.exec(data["傷害骰式"].trim());
-      if (!name || !skill || !damage) throw new Error("請填武器名稱、技能名稱:數值，和一組傷害骰（例如 1d3）。");
-      state.weapon = { name, skill: skill[1], value: integer(skill[2]), count: integer(damage[1] || "1", 1, 99),
-        sides: integer(damage[2], 1, 999) };
+      if (!name || !skill) throw new Error("請填武器名稱與技能名稱:數值。");
+      const damage = data["傷害骰式"].trim().split("/").map(practiceDamage);
+      const [, fault] = (data["容量／故障值"] ?? "").split("/");
+      state.weapon = { name, skill: skill[1], value: integer(skill[2]), damage, type: data["類型"], fault: fault ? integer(fault.trim(), 1, 100) : undefined };
       say("骰塔", "已新增「" + name + "」。在武器欄 1 選取後即可用來攻擊。");
       return "prepare";
     },
@@ -421,24 +463,45 @@ const steps = {
   },
   "attack-form": {
     actor: "小雨", prompt: "確認本次攻擊；練習使用武器欄內的傷害和技能值。",
-    buttons: [["送出攻擊", () => { say("骰塔", "待回應：小雨 → " + state.guard.name); return "defend"; }]],
+    submit: "送出攻擊",
+    get fields() {
+      const bands = state.weaponSlot.damage;
+      return [["本次傷勢規則", "", [["default", "沿用戰鬥設定"], ["coc", "CoC 7 版"], ["pulp", "Pulp Cthulhu"]], true, "default"],
+        ...(bands.length > 1 ? [["本次傷害", "", bands.map((band) => [band, band])]] : [])];
+    },
+    demo: {},
+    run(data) {
+      const rules = data["本次傷勢規則"] === "default" ? undefined : data["本次傷勢規則"];
+      state.attackRules = rules || "coc";
+      state.counterRules = rules || state.combatRules;
+      state.damage = data["本次傷害"] || state.weaponSlot.damage[0];
+      say("骰塔", "待回應：小雨 → " + state.guard.name +
+        (rules ? "｜本次 " + (rules === "pulp" ? "Pulp Cthulhu" : "CoC 7 版") : "｜沿用戰鬥設定"));
+      return "defend";
+    },
   },
   defend: {
     actor: "KP",
     prompt: "現在換 KP 替 NPC 選擇回應。",
-    buttons: [["閃避／俯衝躲避", () => "dodge"], ["反擊", () => "fight"]],
+    get buttons() {
+      const type = state.weaponSlot.type;
+      return [[type === "firearm" ? "俯衝躲避" : "閃避", () => "dodge"],
+        ...(["firearm", "missile", "thrown"].includes(type)
+          ? [["不躲避", () => { doAttack("none"); return state.guardFirst ? "next" : "done"; }]]
+          : [["反擊", () => "fight"]])];
+    },
   },
   dodge: {
     actor: "KP", prompt: "填 NPC 的閃避技能值，送出後會擲雙方的骰。",
     fields: [["閃避技能值", "例如 40"]],
     demo: { "閃避技能值": "40" },
-    run(data) { doMelee("dodge", data["閃避技能值"]); return state.guardFirst ? "next" : "done"; },
+    run(data) { doAttack("dodge", data["閃避技能值"]); return state.guardFirst ? "next" : "done"; },
   },
   fight: {
     actor: "KP", prompt: "填 NPC 的反擊技能值。反擊傷害在這個範例用 1D3。",
     fields: [["反擊技能值", "例如 50"]],
     demo: { "反擊技能值": "50" },
-    run(data) { doMelee("fight", data["反擊技能值"]); return state.guardFirst ? "next" : "done"; },
+    run(data) { doAttack("fight", data["反擊技能值"]); return state.guardFirst ? "next" : "done"; },
   },
   done: {
     actor: "KP",

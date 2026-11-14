@@ -14,6 +14,7 @@ export function applyHpDamage(player: CocPlayerState, amount: number, pulp = fal
   if (player.hpDead) throw new Error("角色已死亡");
   const old = player.hpCurrent;
   player.hpCurrent = Math.max(0, old - amount);
+  player.hpInjuryRules = pulp ? "pulp" : "coc";
   player.injuryRevision = (player.injuryRevision ?? 0) + 1;
   player.pendingRecoveryDays = 0; player.pendingRecoveryWeeks = 0;
   player.dyingLastCheckedRound = undefined;

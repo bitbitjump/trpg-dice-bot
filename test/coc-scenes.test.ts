@@ -89,6 +89,32 @@ test("槍械故障停止後續射擊、不強制彈匣上限、Build 差 3 不�
   await other.scenes.launchAttack("1", "2", "4", "5", 0, { maneuver: true, attackerBuild: 0 });
   assert.match((await other.scenes.defend("1", "2", "5", "dodge", 60, 3)).text, /沒有擲/u);
 });
+test("弓箭快捷攻擊公開半 DB，只在本次攻防套用手選傷勢規則", async () => {
+  const { trpg, scenes } = await setup([35, 3, 5]);
+  await scenes.open("1", "2", "3", "combat");
+  await scenes.configureCombat("1", "2", "4", "4", 80);
+  await scenes.configureCombat("1", "2", "5", "5", 60);
+  await scenes.addWeapon("1", "2", "4", "4", { name: "弓箭", skillName: "射擊（弓）", skillValue: 60, damage: "1d6+半DB", type: "missile", prepared: false, fault: 97 });
+  const combat = (await trpg.getSession("1", "2"))!.combat!;
+  await trpg.mutateSession("1", "2", (session) => {
+    session.players[0]!.damageBonus = "1d4";
+    Object.assign(session.players[1]!, { hpCurrent: 5, hpMax: 6, luckCurrent: 35 });
+  });
+  await scenes.setWeaponSlot("1", "2", "4", "4", 0, combat.actors![0]!.weapons[0]!.id);
+  await scenes.ready("1", "2", "4", "4", true);
+  await scenes.ready("1", "2", "5", "5", true);
+  await scenes.startCombat("1", "2", "3");
+  await scenes.launchAttack("1", "2", "4", "5", 0, { rules: "pulp" });
+  await assert.rejects(scenes.defend("1", "2", "5", "fight", 60), /投射／投擲/u);
+  const result = await scenes.defend("1", "2", "5", "none", 0);
+  assert.match(result.text, /本次傷勢規則：Pulp Cthulhu/u);
+  assert.match(result.text, /半 DB：.*÷ 2 → 1/u);
+  assert.match(result.text, /HP 5 → 0.*死亡/u);
+  const live = (await trpg.getSession("1", "2"))!;
+  assert.equal(live.combat!.rules, "coc");
+  assert.equal(live.players[1]!.hpMajorWound, undefined);
+  assert.match(await trpg.avoidPulpDeath("1", "2", "3", "5", new SequenceRandomSource([2])), /HP 0 → 3/u);
+});
 test("追逐速度只骰一次，實際 AP、障礙失敗骰與下一輪", async () => {
   const { trpg, scenes } = await setup([30, 30, 80, 2, 3]);
   await scenes.open("1", "2", "3", "chase");
@@ -151,5 +177,38 @@ test("他人準備不使自己的武器欄失效，同一準備按鈕不能重�
     assert.match(calls.at(-1).content, /個人準備/u);
     await controller.handle({ ...click, id: "s2" });
     assert.match(calls.at(-1).data.content, /過期|不是你的/u);
+  } finally { globalThis.fetch = original; }
+});
+
+test("武器範本顯示可編輯預填值，保存使用者改寫的武器欄位", async () => {
+  const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
+  const controller = new SceneInteractions("fake", "bot", trpg);
+  const session = (await trpg.getSession("1", "2"))!;
+  const base = (controller as any).base("1", "2", session, "combat");
+  const panel = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, session);
+  const calls: any[] = [], original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => { calls.push(JSON.parse(String(options?.body))); return new Response("{}", { status: 200 }); };
+  const interaction = { id: "weapon", token: "test", type: 3, guild_id: "1", channel_id: "2", member: { user: { id: "4" } } };
+  try {
+    await controller.handle({ ...interaction, data: { custom_id: panel.components[0].components[1].custom_id } });
+    const menu = calls.at(-1).components[0].components[0];
+    assert.ok(menu.options.some((option: any) => option.value === "shotgun"));
+    await controller.handle({ ...interaction, data: { custom_id: menu.custom_id, values: ["bow"] } });
+    const modal = calls.at(-1).data;
+    assert.equal(modal.components[1].component.value, "射擊（弓）:15");
+    assert.equal(modal.components[2].component.value, "1D6+半DB");
+    assert.ok(modal.components[3].component.options.find((option: any) => option.value === "missile").default);
+    await controller.handle({ ...interaction, type: 5, data: { custom_id: modal.custom_id, components: [
+      { component: { custom_id: "name", value: "我的弓" } },
+      { component: { custom_id: "skill", value: "射擊（弓）:65" } },
+      { component: { custom_id: "damage", value: "1d8+半DB" } },
+      { component: { custom_id: "type", values: ["missile"] } },
+      { component: { custom_id: "gun", value: "否/1/98" } },
+    ] } });
+    const weapon = (await trpg.getSession("1", "2"))!.combat!.actors![0]!.weapons[0]!;
+    assert.equal(weapon.skillValue, 65);
+    assert.equal(weapon.name, "我的弓");
+    assert.equal(weapon.damage, "1d8+半DB");
+    assert.equal(weapon.fault, 98);
   } finally { globalThis.fetch = original; }
 });

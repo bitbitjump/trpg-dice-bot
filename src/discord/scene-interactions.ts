@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { CocScenes, actorLabel, type CombatRules, type SceneResult } from "../coc/scenes.ts";
+import { CocScenes, actorLabel, isRangedWeapon, type CombatRules, type QuickWeapon, type SceneResult } from "../coc/scenes.ts";
+import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "../coc/weapon-presets.js";
 import { splitDiscordMessage } from "../engine.ts";
 import type { TrpgService } from "../trpg/service.ts";
 import type { TrpgSession } from "../trpg/types.ts";
@@ -8,7 +9,7 @@ import { deferInteractionResponse, discordRequest, editDiscordMessage, replyInte
 
 type Kind = "combat" | "chase";
 type Action = { guild: string; scope: string; channel: string; session: string | undefined; revision: number; scene: Kind;
-  kind: string; owner?: string; target?: string; actorFingerprint?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; expires: number };
+  kind: string; owner?: string; target?: string; actorFingerprint?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; preset?: string; expires: number };
 
 /** All player actions are re-authorized against live guild/session state, not the visible button. */
 export class SceneInteractions {
@@ -84,7 +85,13 @@ export class SceneInteractions {
     const modalKinds = ["config", "weapon", "attack", "defense", "locations", "obstacle", "chase-config", "chase-obstacle", "chase-other", "npc-edit"];
     if (interaction.type === 3 && modalKinds.includes(action.kind)) {
       const bound = { ...action, ...(action.kind === "npc-edit" ? { target: interaction.data?.values?.[0] ?? action.target } : {}), owner: actor, kind: `${action.kind}-submit` };
-      await showInteractionModal(interaction, this.id(bound), modalTitle(action.kind), this.modalFields(action));
+      if (action.kind === "weapon") {
+        bound.preset = interaction.data?.values?.[0] ?? "custom";
+        if (!findWeaponPreset(bound.preset)) {
+          await replyInteraction(this.applicationId, interaction, ["找不到武器範本，請重新開啟準備面板。"], true); return true;
+        }
+      }
+      await showInteractionModal(interaction, this.id(bound), modalTitle(action.kind), this.modalFields({ ...action, preset: bound.preset }));
       return true;
     }
     await deferInteractionResponse(interaction, true);
@@ -99,7 +106,7 @@ export class SceneInteractions {
           if (!participant || JSON.stringify(participant) !== action.actorFingerprint) throw new Error("你的準備資料已更新，請開啟最新個人面板");
         } else if (!["page", "self", "npc-select"].includes(action.kind) && action.kind !== "npc" && (session[action.scene]?.revision ?? 0) !== action.revision) throw new Error("場景已更新，請使用最新面板，尚未擲骰或修改資料");
         const target = action.target ?? actor;
-        if (["self", "npc-select", "config-submit", "weapon-submit", "slot", "ready", "modify", "chase-config-submit"].includes(action.kind)) this.authorize(session, actor, target);
+        if (["self", "npc-select", "config-submit", "weapon-menu", "weapon-submit", "slot", "ready", "modify", "chase-config-submit"].includes(action.kind)) this.authorize(session, actor, target);
         const args = [action.guild, action.scope, actor] as const;
         let result: SceneResult | undefined;
         if (action.kind === "page") {
@@ -118,6 +125,16 @@ export class SceneInteractions {
           const bound = { ...action, victim };
           await updateDeferredComponentMessage(this.applicationId, interaction, `已選 ${actorLabel(session, victim)}，選擇自己的快捷武器後填本次修正。`, [row(...[0, 1, 2].map((slot) => this.button(bound, "attack", `武器 ${slot + 1}`, { slot })), this.button(bound, "attack", "戰技（欄 1）", { slot: 0, verb: "maneuver" }))]); return;
         }
+        if (action.kind === "weapon-menu") {
+          const participant = session.combat?.actors?.find((item) => item.id === target);
+          if (session.combat?.phase !== "preparing" || !participant || participant.ready) throw new Error("請在戰鬥準備期間解除鎖定，再新增武器");
+          const options = WEAPON_PRESETS.map((preset) => ({
+            label: preset.name, value: preset.id, description: preset.note ?? [WEAPON_TYPES[preset.type], preset.damage].filter(Boolean).join("｜"),
+          }));
+          await updateDeferredComponentMessage(this.applicationId, interaction, "選擇武器範本。表單會預填欄位，技能值請按自己的角卡調整。", [
+            select(this.id({ ...action, kind: "weapon", target, owner: actor, actorFingerprint: JSON.stringify(participant) }), "選擇武器範本", options),
+          ]); return;
+        }
         if (action.kind === "surprise-menu") {
           if (actor !== session.kpUserId) throw new Error("只有 KP 能標記突襲");
           const candidates = session.combat?.actors?.slice((action.page ?? 0) * 8, ((action.page ?? 0) + 1) * 8) ?? [];
@@ -127,11 +144,17 @@ export class SceneInteractions {
         if (action.kind === "config-submit") {
           await this.engine.configureCombat(...args, target, integer(interaction, "dex"), optionalInteger(interaction, "tie"), value(interaction, "boost") === "是");
         } else if (action.kind === "weapon-submit") {
-          const skill = value(interaction, "skill"); const split = skill.lastIndexOf(":");
+          const skill = value(interaction, "skill").replaceAll("：", ":"); const split = skill.lastIndexOf(":");
           if (split < 1) throw new Error("技能請輸入 名稱:數值，例如 格鬥(鬥毆):60");
-          const type = value(interaction, "type"); if (!["melee", "firearm", "magic"].includes(type)) throw new Error("類型需填 melee、firearm 或 magic");
-          const config = value(interaction, "gun").split("/");
-          await this.engine.addWeapon(...args, target, { name: value(interaction, "name"), skillName: skill.slice(0, split), skillValue: strictInteger(skill.slice(split + 1)), damage: value(interaction, "damage"), type: type as "melee" | "firearm" | "magic", prepared: config[0] === "是", capacity: config[1] ? strictInteger(config[1]) : undefined });
+          const type = value(interaction, "type") as QuickWeapon["type"];
+          if (!Object.hasOwn(WEAPON_TYPES, type)) throw new Error("請選武器類型");
+          const [prepared, capacity, fault, ...extra] = value(interaction, "gun").split(/[/／]/u).map((item) => item.trim());
+          if (extra.length || !["", "是", "否"].includes(prepared ?? "")) throw new Error("請依序填槍已準備／容量／故障值，例如 否/6/100；可留空");
+          await this.engine.addWeapon(...args, target, {
+            name: value(interaction, "name"), skillName: skill.slice(0, split), skillValue: strictInteger(skill.slice(split + 1)),
+            damage: value(interaction, "damage"), type, prepared: type === "firearm" && prepared === "是",
+            capacity: capacity ? strictInteger(capacity) : undefined, fault: fault ? strictInteger(fault) : undefined,
+          });
         } else if (action.kind === "slot") await this.engine.setWeaponSlot(...args, target, action.slot!, interaction.data?.values?.[0] === "none" ? null : interaction.data?.values?.[0] ?? null);
         else if (action.kind === "ready" || action.kind === "modify") await this.engine.ready(...args, target, action.kind === "ready");
         else if (action.kind === "start") result = action.scene === "combat" ? await this.engine.startCombat(...args) : await this.engine.startChase(...args);
@@ -140,7 +163,7 @@ export class SceneInteractions {
         else if (action.kind === "done" || action.kind === "aim" || action.kind === "reload" || action.kind === "delay") result = await this.engine.combatAction(...args, action.kind, interaction.data?.values?.[0], action.slot);
         else if (action.kind === "attack-submit") {
           const shotParts = value(interaction, "shots").split("/");
-          result = await this.engine.launchAttack(...args, value(interaction, "target"), action.slot!, { bonus: optionalInteger(interaction, "bonus"), shots: shotParts[0] ? strictInteger(shotParts[0]) : 1, fault: shotParts[1] ? strictInteger(shotParts[1]) : undefined, damage: value(interaction, "damage") || undefined, maneuver: action.verb === "maneuver", attackerBuild: optionalInteger(interaction, "build") });
+          result = await this.engine.launchAttack(...args, action.victim ?? value(interaction, "target"), action.slot!, { bonus: optionalInteger(interaction, "bonus"), shots: shotParts[0] ? strictInteger(shotParts[0]) : 1, fault: shotParts[1] ? strictInteger(shotParts[1]) : undefined, damage: value(interaction, "damage") || undefined, maneuver: action.verb === "maneuver", attackerBuild: optionalInteger(interaction, "build"), rules: (value(interaction, "rules") || undefined) as CombatRules | undefined });
         } else if (action.kind === "defense-submit") {
           if (action.verb === "none" && value(interaction, "confirm") !== "確認") throw new Error("請輸入 確認，尚未擲骰");
           result = await this.engine.defend(...args, action.verb as "fight" | "dodge" | "none", action.verb === "none" ? 0 : integer(interaction, "skill"), optionalInteger(interaction, "build"), value(interaction, "damage") || undefined);
@@ -207,8 +230,10 @@ export class SceneInteractions {
         const current = combat.order?.find((id) => !combat.actors!.find((actor) => actor.id === id)!.done);
         lines.push(`目前行動：${current ? actorLabel(session, current) : "全員完成"}`);
         if (combat.pending) {
-          const pending = combat.pending; lines.push(`待回應：${actorLabel(session, pending.attackerId)} → ${actorLabel(session, pending.targetId)}｜${safe(pending.weapon.name)}`);
-          rows.push(row(...(pending.weapon.type === "firearm" ? ["dodge", "none"] : ["fight", "dodge"]).map((verb) => this.button(action, `defense`, verb === "fight" ? "反擊" : verb === "dodge" ? "閃避／俯衝躲避" : "不躲避", { target: pending.targetId, owner: session.playerUserIds.includes(pending.targetId) ? pending.targetId : session.kpUserId, verb }))));
+          const pending = combat.pending;
+          lines.push(`待回應：${actorLabel(session, pending.attackerId)} → ${actorLabel(session, pending.targetId)}｜${safe(pending.weapon.name)}${pending.rules ? pending.rules === "pulp" ? "｜本次 Pulp" : "｜本次 CoC 7 版" : ""}`);
+          const dodge = pending.weapon.type === "firearm" ? "俯衝躲避" : "閃避";
+          rows.push(row(...(isRangedWeapon(pending.weapon.type) ? ["dodge", "none"] : ["fight", "dodge"]).map((verb) => this.button(action, "defense", verb === "fight" ? "反擊" : verb === "dodge" ? dodge : "不躲避", { target: pending.targetId, owner: session.playerUserIds.includes(pending.targetId) ? pending.targetId : session.kpUserId, verb }))));
         } else rows.push(row(this.button(action, "done", "完成一次行動"), this.button(action, "aim", "瞄準"), this.button(action, "reload", "換彈（欄 1）")));
         if (current && !combat.pending) {
           const targets = displayed.filter((item) => item.id !== current);
@@ -255,7 +280,7 @@ export class SceneInteractions {
     const lines = [`**【個人準備】**｜DEX ${participant.dex ?? "未填"}｜${participant.ready ? "已锁定，先按修改才能變更" : "尚未鎖定"}`];
     const rows: unknown[] = [];
     if (!participant.ready) {
-      rows.push(row(this.button(action, "config", "DEX／同值技能"), this.button(action, "weapon", "新增武器資料")));
+      rows.push(row(this.button(action, "config", "DEX／同值技能"), this.button(action, "weapon-menu", "新增武器資料")));
       for (let slot = 0; slot < 3; slot++) {
         const selected = participant.weapons.find((weapon) => weapon.id === participant.slots[slot]); lines.push(`欄 ${slot + 1}：${safe(selected?.name ?? "無")}`);
         rows.push(select(this.id({ ...action, kind: "slot", slot }), `武器欄 ${slot + 1}`, [{ label: "無", value: "none", default: !selected }, ...participant.weapons.map((weapon) => ({ label: weapon.name.slice(0, 100), description: `${weapon.skillName} ${weapon.skillValue}｜${weapon.damage}`.slice(0, 100), value: weapon.id, default: weapon.id === selected?.id }))]));
@@ -268,8 +293,22 @@ export class SceneInteractions {
   private modalFields(action: Action): unknown[] {
     switch (action.kind) {
       case "config": return [field("dex", "DEX"), field("tie", "DEX 同值時的相關战鬥技能值", false), field("boost", "此情境先手 +50 DEX？填 是／否", false)];
-      case "weapon": return [field("name", "武器名稱"), field("skill", "相關技能名稱:數值"), field("damage", "單一傷害骰式，可含 DB"), field("type", "類型 melee／firearm／magic", true, "melee"), field("gun", "槍已準備／容量，例如 是/6（可留空）", false)];
-      case "attack": return [field("target", "目標 Discord ID／NPC ID", true, action.victim), field("bonus", "獎懲骰 -2 至 2（0 = 無）", false, "0"), field("shots", "槍械：發數/正式故障值，例如 1/96", false), field("damage", "本次距離傷害骰式（省略用武器資料）", false), field("build", "戰技首次需自己的 Build", false)];
+      case "weapon": {
+        const preset = findWeaponPreset(action.preset);
+        const gun = preset && (preset.capacity !== undefined || preset.fault !== undefined) ? `否/${preset.capacity ?? ""}/${preset.fault ?? ""}` : undefined;
+        return [modalField("name", "武器名稱", true, preset?.id === "custom" ? undefined : preset?.name.split("｜").at(-1)),
+          modalField("skill", "技能名稱:數值", true, presetSkill(preset)),
+          modalField("damage", "傷害骰式，可含 DB、半DB", true, preset?.damage),
+          modalSelect("type", "武器類型", Object.entries(WEAPON_TYPES), preset?.type ?? "melee"),
+          modalField("gun", "槍已準備／容量／故障值", false, gun, "如 否/6/100。無欄位可留空。")];
+      }
+      case "attack": return [
+        modalSelect("rules", "本次攻防的傷勢規則", [["", "沿用戰鬥設定"], ["coc", "CoC 7 版"], ["pulp", "Pulp Cthulhu"]], ""),
+        modalField("bonus", "獎懲骰 -2 至 2（0 = 無）", false, "0"),
+        modalField("shots", "發數／本次故障值，例如 1/96", false, undefined, "省略時用 1 發和武器的故障值。"),
+        modalField("damage", "本次傷害骰式（可含 DB、半DB）", false, undefined, "多段傷害請填本次距離適用的單一骰式。"),
+        modalField("build", "戰技首次需自己的 Build", false),
+      ];
       case "defense": return action.verb === "none" ? [field("confirm", "填 確認 接受不躲避", true)] : [field("skill", "本次反擊／閃避技能值"), field("build", "戰技首次需自己的 Build", false), field("damage", "反擊傷害骰式（可含 DB）", false)];
       case "chase-config": return [field("role", "分類 pursuer／escape／observer"), field("mov", "MOV"), field("dex", "DEX"), field("skill", "步行 CON／車輛駕駛技能值"), field("vehicle", "是否車輛？填 是／否", false)];
       case "locations": return [field("names", "地點，每行一個（至少三個）", true, undefined, 2), field("gap", "初始間距 1 或 2", true, "2")];
@@ -295,7 +334,23 @@ export class SceneInteractions {
 function row(...components: unknown[]): unknown { return { type: 1, components }; }
 function select(custom_id: string, placeholder: string, options: unknown[]): unknown { return row({ type: 3, custom_id, placeholder, min_values: 1, max_values: 1, options }); }
 function field(custom_id: string, label: string, required = true, preset?: string, style = 1): unknown { return row({ type: 4, custom_id, label, style, required, max_length: style === 2 ? 2000 : 200, ...(preset ? { value: preset } : {}) }); }
-function value(interaction: FeatureInteraction, id: string): string { for (const row of interaction.data?.components ?? []) for (const field of row.components ?? []) if (field.custom_id === id) return field.value?.trim() ?? ""; return ""; }
+function modalField(custom_id: string, label: string, required: boolean, preset?: string, description?: string): unknown {
+  return { type: 18, label, description, component: { type: 4, custom_id, style: 1, required, max_length: 200, value: preset || undefined } };
+}
+function modalSelect(custom_id: string, label: string, choices: [string, string][], selected: string): unknown {
+  return { type: 18, label, component: {
+    type: 3, custom_id, min_values: 1, max_values: 1, required: true,
+    options: choices.map(([key, label]) => ({ value: key || "default", label, default: key === selected })),
+  } };
+}
+function value(interaction: FeatureInteraction, id: string): string {
+  for (const row of interaction.data?.components ?? []) {
+    for (const input of row.component ? [row.component] : row.components ?? []) {
+      if (input.custom_id === id) return (input.values?.[0] === "default" ? "" : input.values?.[0] ?? input.value)?.trim() ?? "";
+    }
+  }
+  return "";
+}
 function strictInteger(raw: string): number { if (!/^-?\d+$/u.test(raw.trim()) || !Number.isSafeInteger(Number(raw))) throw new Error("數值欄位必須填安全整數"); return Number(raw); }
 function integer(interaction: FeatureInteraction, id: string): number { return strictInteger(value(interaction, id)); }
 function optionalInteger(interaction: FeatureInteraction, id: string): number | undefined { return value(interaction, id) ? integer(interaction, id) : undefined; }

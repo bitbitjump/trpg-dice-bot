@@ -369,7 +369,7 @@ export class DiscordHandlers {
         const target = nestedOption<string>(healing, "player") ?? context.userId;
         const session = await this.trpg.getSession(context.guildId, context.channelId);
         const player = session?.players.find((item) => item.userId === target);
-        const pulp = session && usesPulpCombat(session, target);
+        const pulp = player?.hpInjuryRules === undefined ? session && usesPulpCombat(session, target) : player.hpInjuryRules === "pulp";
         if ((player?.hpCurrent === undefined || player?.hpMax === undefined) && (current === undefined || max === undefined) || value === undefined && (healing.name !== "recovery" || !pulp && player?.hpMajorWound && player.conValue === undefined)) {
           await this.resources.askHealing(interaction, target, healing.name as "firstaid" | "medicine" | "recovery", value, nestedOption<boolean>(healing, "late")); return;
         }
