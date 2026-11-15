@@ -126,6 +126,59 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "dd",
+    description: "D&D 5e 檢定、傷害、死亡豁免與規則查詢",
+    options: [
+      {
+        type: SUBCOMMAND, name: "check", description: "開啟 D20 判定面板", options: [
+          { type: STRING, name: "kind", description: "判定類型", required: false, choices: [
+            { name: "能力／技能檢定", value: "check" }, { name: "豁免檢定", value: "save" },
+            { name: "攻擊檢定", value: "attack" }, { name: "先攻", value: "initiative" },
+          ] },
+          { type: INTEGER, name: "ability", description: "屬性修正；預設 0", required: false, min_value: -999, max_value: 999 },
+          { type: INTEGER, name: "proficiency", description: "這次要加入的熟練加值；未熟練填 0", required: false, min_value: -999, max_value: 999 },
+          { type: INTEGER, name: "other", description: "魔法、掩護、力竭等其他總修正", required: false, min_value: -999, max_value: 999 },
+          { type: STRING, name: "mode", description: "普通、優勢或劣勢", required: false, choices: [
+            { name: "普通", value: "normal" }, { name: "優勢", value: "advantage" }, { name: "劣勢", value: "disadvantage" },
+          ] },
+          { type: INTEGER, name: "dc", description: "DC；攻擊時填 AC；先攻會忽略", required: false, min_value: 0, max_value: 999 },
+          { type: STRING, name: "version", description: "預設使用 2024 新版", required: false, choices: [
+            { name: "2024 新版", value: "2024" }, { name: "2014 舊版", value: "2014" },
+          ] },
+          { type: STRING, name: "note", description: "技能、武器或判定備註", required: false, max_length: 100 },
+        ],
+      },
+      {
+        type: SUBCOMMAND, name: "damage", description: "擲傷害並列出每顆骰與修正來源", options: [
+          { type: STRING, name: "dice", description: "傷害骰例如 1d8 或 2d6", required: true, max_length: 20 },
+          { type: INTEGER, name: "ability", description: "屬性修正；預設 0", required: false, min_value: -999, max_value: 999 },
+          { type: INTEGER, name: "magic", description: "魔法加值；預設 0", required: false, min_value: -999, max_value: 999 },
+          { type: INTEGER, name: "other", description: "其他傷害修正；預設 0", required: false, min_value: -999, max_value: 999 },
+          { type: BOOLEAN, name: "critical", description: "重擊時把傷害骰數加倍", required: false },
+          { type: STRING, name: "version", description: "預設使用 2024 新版", required: false, choices: [
+            { name: "2024 新版", value: "2024" }, { name: "2014 舊版", value: "2014" },
+          ] },
+          { type: STRING, name: "note", description: "武器、法術或傷害備註", required: false, max_length: 100 },
+        ],
+      },
+      {
+        type: SUBCOMMAND, name: "death", description: "開啟會原地更新的死亡豁免面板", options: [
+          { type: INTEGER, name: "successes", description: "目前成功次數；預設 0", required: false, min_value: 0, max_value: 3 },
+          { type: INTEGER, name: "failures", description: "目前失敗次數；預設 0", required: false, min_value: 0, max_value: 3 },
+          { type: STRING, name: "mode", description: "普通、優勢或劣勢", required: false, choices: [
+            { name: "普通", value: "normal" }, { name: "優勢", value: "advantage" }, { name: "劣勢", value: "disadvantage" },
+          ] },
+          { type: STRING, name: "version", description: "預設使用 2024 新版", required: false, choices: [
+            { name: "2024 新版", value: "2024" }, { name: "2014 舊版", value: "2014" },
+          ] },
+        ],
+      },
+      { type: SUBCOMMAND, name: "help", description: "查詢 D&D 規則或指令說明", options: [
+        { type: STRING, name: "term", description: "規則詞條、別名、分類；輸入 robot 查看指令", required: false, max_length: 100 },
+      ] },
+    ],
+  },
+  {
     name: "dx",
     description: "Double Cross 3rd 判定與規則查詢",
     options: [

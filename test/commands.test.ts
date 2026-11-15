@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { COMMANDS } from "../src/discord/commands.ts";
-import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT, DX3_HELP_ROBOT } from "../src/discord/help-pages.ts";
+import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT, DD_HELP_ROBOT, DX3_HELP_ROBOT } from "../src/discord/help-pages.ts";
 import { registeredCommandsMatch } from "../src/discord/rest.ts";
 
 test("新版 Slash Commands 結構符合 Discord 的選項數與 required 排序", () => {
-  assert.deepEqual(COMMANDS.map((command) => command.name), ["wake", "r", "sr", "cc", "help", "dx", "trpg", "save", "thread", "table", "privacy", "servers"]);
+  assert.deepEqual(COMMANDS.map((command) => command.name), ["wake", "r", "sr", "cc", "help", "dd", "dx", "trpg", "save", "thread", "table", "privacy", "servers"]);
   for (const command of COMMANDS) validateOptions(command.name, command.options ?? []);
 });
 
@@ -67,13 +67,22 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   assert.deepEqual(dx3.options.find((item: any) => item.name === "damage").options.map((item: any) => [item.name, item.required]), [["achieved", true], ["attack", false], ["note", false]]);
   assert.equal(dx3.options.find((item: any) => item.name === "help").options[0].required, false);
 
+  const dd = COMMANDS.find((command) => command.name === "dd")! as any;
+  assert.deepEqual(dd.options.map((item: any) => item.name), ["check", "damage", "death", "help"]);
+  assert.deepEqual(dd.options[0].options.map((item: any) => item.name), ["kind", "ability", "proficiency", "other", "mode", "dc", "version", "note"]);
+  assert.deepEqual(dd.options.find((item: any) => item.name === "damage").options.map((item: any) => [item.name, item.required]), [
+    ["dice", true], ["ability", false], ["magic", false], ["other", false], ["critical", false], ["version", false], ["note", false],
+  ]);
+
   assert.match(BOT_HELP_HOME, /目前收錄的 TRPG 系統/u);
   assert.match(BOT_HELP_HOME, /Double Cross 3rd[\s\S]*\/dx/u);
+  assert.match(BOT_HELP_HOME, /Dungeons & Dragons[\s\S]*\/dd/u);
   assert.match(BOT_HELP_ROBOT, /全域指令/u);
   assert.match(BOT_HELP_ROBOT, /\/dx/u);
   assert.match(COC_HELP_ROBOT, /\/cc help/u);
   assert.match(DX3_HELP_ROBOT, /\/dx check/u);
   assert.match(DX3_HELP_ROBOT, /\/dx combat/u);
+  assert.match(DD_HELP_ROBOT, /\/dd check/u);
 });
 
 function validateOptions(path: string, options: any[]): void {

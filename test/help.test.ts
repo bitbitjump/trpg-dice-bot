@@ -1,7 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CocHelpIndex, formatHelpEntry, formatKpReference, formatPublicHelpEntry, isDelayedStatBlock } from "../src/coc/help.ts";
+import { CocHelpIndex, formatHelpEntry, formatKpReference, formatPublicHelpEntry, isDelayedStatBlock, normalizeHelpTerm } from "../src/coc/help.ts";
 import { MonsterPresetIndex } from "../src/coc/monster-presets.ts";
+import { loadDndHelp } from "../src/dnd/help.ts";
+
+test("D&D 五份 CSV 合併為同一個 Discord 與網站搜尋索引", async () => {
+  const help = await loadDndHelp();
+  assert.ok(help.count() >= 80);
+  assert.equal(help.search("Advantage").type, "entry");
+  assert.equal(help.search("戰士").type, "entry");
+  assert.equal(help.search("Longsword").type, "entry");
+  assert.equal(help.search("Material Plane").type, "entry");
+  assert.match(help.get("突襲")!.publicText, /2024[\s\S]*2014/u);
+  assert.match(help.get("力竭")!.sourceBasis, /5\.2\.1[\s\S]*5\.1/u);
+  const terms = new Map<string, Set<string>>();
+  for (const entry of help.allEntries()) {
+    for (const term of [entry.key, ...entry.aliases]) {
+      const owners = terms.get(normalizeHelpTerm(term)) ?? new Set<string>();
+      owners.add(entry.key);
+      terms.set(normalizeHelpTerm(term), owners);
+    }
+    for (const related of entry.related) assert.notEqual(help.search(related).type, "missing", `${entry.key} 的 related「${related}」不存在`);
+  }
+  assert.deepEqual([...terms].filter(([, owners]) => owners.size > 1), []);
+});
 
 test("DX3 詞條 CSV 可供 Discord 與網站共用搜尋", async () => {
   const help = await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url));

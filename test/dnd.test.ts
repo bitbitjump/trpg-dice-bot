@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  dndCheckRequest,
+  dndDamageRequest,
+  dndDeathRequest,
+  formatDndCheckResult,
+  formatDndDamageResult,
+  runDndCheck,
+  runDndDamage,
+  runDndDeath,
+} from "../src/dnd/checks.ts";
+import { SequenceRandomSource } from "../src/rng.ts";
+import { DndInteractions } from "../src/dnd/interactions.ts";
+import type { FeatureInteraction } from "../src/discord/feature-interactions.ts";
+
+test("D&D 普通、優勢與劣勢會選正確 D20 並列出修正來源", () => {
+  const request = dndCheckRequest({ kind: "check", mode: "advantage", version: "2024", ability: 3, proficiency: 2, other: -1, dc: 15 });
+  const result = runDndCheck(request, new SequenceRandomSource([7, 13]));
+  assert.equal(result.selected, 13);
+  assert.equal(result.total, 17);
+  assert.equal(result.success, true);
+  const text = formatDndCheckResult(result, "調查");
+  assert.match(text, /D20：7、\*\*13\*\*｜優勢取 13/u);
+  assert.match(text, /屬性修正：\+3[\s\S]*熟練加值：\+2[\s\S]*其他修正：-1/u);
+  assert.match(text, /總值：13 \+ 3 \+ 2 − 1 = 17/u);
+
+  const disadvantage = runDndCheck(dndCheckRequest({ ...request, mode: "disadvantage" }), new SequenceRandomSource([7, 13]));
+  assert.equal(disadvantage.selected, 7);
+});
+
+test("D&D 攻擊自然 20 與自然 1 覆蓋 AC 但能力檢定不自動成敗", () => {
+  const critical = runDndCheck(dndCheckRequest({ kind: "attack", mode: "normal", version: "2024", ability: -99, proficiency: 0, other: 0, dc: 30 }), new SequenceRandomSource([20]));
+  assert.equal(critical.success, true);
+  assert.match(formatDndCheckResult(critical), /自動命中[\s\S]*重擊/u);
+  const miss = runDndCheck(dndCheckRequest({ kind: "attack", mode: "normal", version: "2024", ability: 99, proficiency: 0, other: 0, dc: 1 }), new SequenceRandomSource([1]));
+  assert.equal(miss.success, false);
+  const check = runDndCheck(dndCheckRequest({ kind: "check", mode: "normal", version: "2024", ability: 20, proficiency: 0, other: 0, dc: 10 }), new SequenceRandomSource([1]));
+  assert.equal(check.success, true);
+});
+
+test("D&D 重擊只加倍傷害骰並保留各固定修正一次", () => {
+  const request = dndDamageRequest({ dice: "1d8", critical: true, ability: 3, magic: 1, other: -2, version: "2024" });
+  const result = runDndDamage(request, new SequenceRandomSource([5, 7]));
+  assert.deepEqual(result.values, [5, 7]);
+  assert.equal(result.total, 14);
+  const text = formatDndDamageResult(result, "長劍");
+  assert.match(text, /重擊改擲 2d8/u);
+  assert.match(text, /每顆骰：5、7 → 12/u);
+  assert.match(text, /總傷害：12 \+ 3 \+ 1 − 2 = 14 = \*\*14\*\*/u);
+  const minimum = runDndDamage(dndDamageRequest({ dice: "1d4", ability: -10, version: "2024" }), new SequenceRandomSource([1]));
+  assert.equal(minimum.total, 0);
+});
+
+test("D&D 死亡豁免處理自然 1、自然 20、三成功與三失敗", () => {
+  const base = dndDeathRequest({ successes: 0, failures: 1, mode: "normal", version: "2024" });
+  const one = runDndDeath(base, new SequenceRandomSource([1]));
+  assert.equal(one.failures, 3);
+  assert.equal(one.outcome, "dead");
+  const twenty = runDndDeath(base, new SequenceRandomSource([20]));
+  assert.deepEqual([twenty.successes, twenty.failures, twenty.outcome], [0, 0, "revive"]);
+  const stable = runDndDeath(dndDeathRequest({ ...base, successes: 2, failures: 0 }), new SequenceRandomSource([10]));
+  assert.equal(stable.outcome, "stable");
+  const dead = runDndDeath(dndDeathRequest({ ...base, failures: 2 }), new SequenceRandomSource([2]));
+  assert.equal(dead.outcome, "dead");
+});
+
+test("D&D 判定 Modal 預填現值並在原面板調整與擲骰", async () => {
+  const calls: Array<{ url: string; method: string; body: any }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    calls.push({ url: String(input), method: init.method ?? "GET", body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const controller = new DndInteractions("app", undefined, new SequenceRandomSource([18]));
+    const base = { guild_id: "guild", channel_id: "channel", member: { user: { id: "user" } } };
+    await controller.openCheck(interaction("open", 2, base), dndCheckRequest({ kind: "attack", mode: "normal", version: "2024", ability: 3, proficiency: 2, other: 1, dc: 15 }), "長劍");
+    const opened = calls.at(-1)!.body;
+    assert.match(opened.data.content, /屬性：\+3｜熟練：\+2｜其他：\+1/u);
+    const editId = componentId(opened.data.components, "調整數值");
+    await controller.handle(interaction("edit", 3, { ...base, data: { custom_id: editId } }));
+    const modal = calls.at(-1)!.body;
+    assert.equal(modal.type, 9);
+    assert.deepEqual(modal.data.components.map((row: any) => row.components[0].value), ["3", "2", "1", "15", "長劍"]);
+    await controller.handle(interaction("submit", 5, { ...base, data: { custom_id: modal.data.custom_id, components: modalValues({ ability: "4", proficiency: "3", other: "-1", dc: "18", note: "魔法長劍" }) } }));
+    const adjusted = calls.at(-1)!;
+    assert.equal(calls.at(-2)!.body.type, 6);
+    assert.match(adjusted.url, /\/messages\/@original$/u);
+    assert.match(adjusted.body.content, /屬性：\+4｜熟練：\+3｜其他：-1/u);
+    await controller.handle(interaction("roll", 3, { ...base, data: { custom_id: componentId(adjusted.body.components, "擲骰") } }));
+    const rolled = calls.at(-1)!;
+    assert.equal(calls.at(-2)!.body.type, 6);
+    assert.match(rolled.body.content, /D20：\*\*18\*\*/u);
+    assert.match(rolled.body.content, /總值：18 \+ 4 \+ 3 − 1 = 24/u);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("D&D 死亡豁免在原面板累積並可重設", async () => {
+  const calls: Array<{ body: any }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_input, init = {}) => {
+    calls.push({ body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const controller = new DndInteractions("app", undefined, new SequenceRandomSource([1]));
+    const base = { guild_id: "guild", channel_id: "channel", member: { user: { id: "user" } } };
+    await controller.openDeath(interaction("death", 2, base), dndDeathRequest({ successes: 0, failures: 0, mode: "normal", version: "2024" }));
+    const opened = calls.at(-1)!.body;
+    await controller.handle(interaction("death-roll", 3, { ...base, data: { custom_id: componentId(opened.data.components, "擲死亡豁免") } }));
+    const rolled = calls.at(-1)!.body;
+    assert.match(rolled.content, /失敗：●●○ 2\/3/u);
+    assert.match(rolled.content, /自然 1：失敗兩次/u);
+    await controller.handle(interaction("death-reset", 3, { ...base, data: { custom_id: componentId(rolled.components, "重設") } }));
+    assert.match(calls.at(-1)!.body.content, /失敗：○○○ 0\/3/u);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+function interaction(id: string, type: number, extra: Partial<FeatureInteraction>): FeatureInteraction { return { id, token: `token-${id}`, type, ...extra }; }
+function componentId(rows: any[], label: string): string { for (const row of rows) for (const component of row.components ?? []) if (component.label === label) return component.custom_id; throw new Error(`找不到按鈕 ${label}`); }
+function modalValues(values: Record<string, string>): any[] { return Object.entries(values).map(([custom_id, value]) => ({ type: 1, components: [{ type: 4, custom_id, value }] })); }

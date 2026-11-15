@@ -24,7 +24,7 @@ import {
 import type { ApprovalManager } from "../approval-manager.ts";
 import type { UsageMonitor } from "../usage-monitor.ts";
 import { FeatureInteractions, type FeatureInteraction } from "./feature-interactions.ts";
-import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT, DX3_HELP_ROBOT } from "./help-pages.ts";
+import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT, DD_HELP_ROBOT, DX3_HELP_ROBOT } from "./help-pages.ts";
 import type { CocSheetBinding, CocSheetClient } from "../coc/sheet-client.ts";
 import { CocSheetError, resolveCocSheetValue } from "../coc/sheet-client.ts";
 import type { CocSheetBindingStore } from "../coc/sheet-binding-store.ts";
@@ -43,6 +43,17 @@ import { Dx3Interactions } from "../dx3/interactions.ts";
 import { Dx3SessionInteractions } from "../dx3/session-interactions.ts";
 import { Dx3CombatInteractions } from "../dx3/combat-interactions.ts";
 import { rollDx3Damage } from "../dx3/session.ts";
+import { DndInteractions } from "../dnd/interactions.ts";
+import {
+  dndCheckRequest,
+  dndDamageRequest,
+  dndDeathRequest,
+  formatDndDamageResult,
+  runDndDamage,
+  type DndCheckKind,
+  type DndMode,
+  type DndVersion,
+} from "../dnd/checks.ts";
 
 type CommandOption = { name: string; type: number; value?: string | number | boolean; options?: CommandOption[] };
 type Interaction = FeatureInteraction & {
@@ -93,6 +104,8 @@ export class DiscordHandlers {
   private readonly dx3Session: Dx3SessionInteractions;
   private readonly dx3Combat: Dx3CombatInteractions;
   private readonly dx3Help?: CocHelpIndex;
+  private readonly dnd: DndInteractions;
+  private readonly dndHelp?: CocHelpIndex;
 
   constructor(
     token: string,
@@ -109,6 +122,7 @@ export class DiscordHandlers {
     cloudTextRollScopes: ReadonlySet<string> = new Set(),
     cloudHandlesGuild: (guildId: string) => boolean = () => false,
     dx3Help?: CocHelpIndex,
+    dndHelp?: CocHelpIndex,
   ) {
     this.token = token;
     this.applicationId = applicationId;
@@ -125,6 +139,7 @@ export class DiscordHandlers {
     this.cloudTextRollScopes = cloudTextRollScopes;
     this.cloudHandlesGuild = cloudHandlesGuild;
     this.dx3Help = dx3Help;
+    this.dndHelp = dndHelp;
     this.resources = new ResourceInteractions(token, applicationId, trpg);
     this.scenes = new SceneInteractions(token, applicationId, trpg, help);
     this.checks = new CheckInteractions(token, applicationId, trpg);
@@ -133,6 +148,7 @@ export class DiscordHandlers {
     this.dx3 = new Dx3Interactions(token, applicationId, dx3Help);
     this.dx3Session = new Dx3SessionInteractions(token, applicationId, trpg);
     this.dx3Combat = new Dx3CombatInteractions(token, applicationId, trpg);
+    this.dnd = new DndInteractions(applicationId, dndHelp);
   }
 
   async dispatch(eventName: string, data: unknown, onMessageActivity?: () => void): Promise<void> {
@@ -221,6 +237,7 @@ export class DiscordHandlers {
       if (await this.dx3.handle(interaction)) return;
       if (await this.dx3Combat.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.dx3Session.refresh(interaction.guild_id, interaction.channel_id); return; }
       if (await this.dx3Session.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.dx3Combat.refresh(interaction.guild_id, interaction.channel_id); return; }
+      if (await this.dnd.handle(interaction)) return;
       if (this.approvals && await this.approvals.handleComponent(interaction)) return;
       if (await this.features.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (interaction.type !== 2 || !interaction.data?.name) return;
@@ -241,6 +258,7 @@ export class DiscordHandlers {
         case "table": await this.handleTable(interaction); return;
         case "cc": await this.handleCc(interaction); return;
         case "dx": await this.handleDx3(interaction); return;
+        case "dd": await this.handleDd(interaction); return;
         case "help": await this.handleHelp(interaction); return;
         case "trpg": await this.handleTrpg(interaction); return;
         case "save": await this.handleSave(interaction); return;
@@ -604,6 +622,86 @@ export class DiscordHandlers {
       ...(target !== undefined ? { target } : baseline.target === undefined ? {} : { target: baseline.target }),
     });
     await this.dx3.open(interaction, request, nestedOption<string>(sub, "note"));
+  }
+
+  private async handleDd(interaction: Interaction): Promise<void> {
+    const sub = interaction.data?.options?.[0];
+    if (!sub) throw new Error("缺少 dd 子指令");
+    if (sub.name === "help") {
+      await this.handleDdHelp(interaction, nestedOption<string>(sub, "term"));
+      return;
+    }
+    const version = (nestedOption<string>(sub, "version") ?? "2024") as DndVersion;
+    const mode = (nestedOption<string>(sub, "mode") ?? "normal") as DndMode;
+    if (sub.name === "check") {
+      const kind = (nestedOption<string>(sub, "kind") ?? "check") as DndCheckKind;
+      await this.dnd.openCheck(interaction, dndCheckRequest({
+        kind,
+        mode,
+        version,
+        ability: nestedOption<number>(sub, "ability") ?? 0,
+        proficiency: nestedOption<number>(sub, "proficiency") ?? 0,
+        other: nestedOption<number>(sub, "other") ?? 0,
+        dc: nestedOption<number>(sub, "dc"),
+      }), nestedOption<string>(sub, "note"));
+      return;
+    }
+    if (sub.name === "damage") {
+      const request = dndDamageRequest({
+        dice: requiredNested<string>(sub, "dice"),
+        ability: nestedOption<number>(sub, "ability") ?? 0,
+        magic: nestedOption<number>(sub, "magic") ?? 0,
+        other: nestedOption<number>(sub, "other") ?? 0,
+        critical: nestedOption<boolean>(sub, "critical") ?? false,
+        version,
+      });
+      await this.reply(interaction, formatDndDamageResult(runDndDamage(request), nestedOption<string>(sub, "note")), false);
+      return;
+    }
+    if (sub.name === "death") {
+      await this.dnd.openDeath(interaction, dndDeathRequest({
+        successes: nestedOption<number>(sub, "successes") ?? 0,
+        failures: nestedOption<number>(sub, "failures") ?? 0,
+        mode,
+        version,
+      }));
+      return;
+    }
+    throw new Error(`不支援 /dd ${sub.name}`);
+  }
+
+  private async handleDdHelp(interaction: Interaction, term?: string): Promise<void> {
+    if (term?.trim().toLocaleLowerCase() === "robot") {
+      await this.reply(interaction, DD_HELP_ROBOT, true);
+      return;
+    }
+    if (!this.dndHelp) throw new Error("D&D 規則詞條尚未載入");
+    const result = this.dndHelp.search(term);
+    if (result.type === "home") {
+      await this.reply(interaction, `**D&D 5e 規則查詢｜預設 2024**\n主要分類：${result.categories.join("、")}\n請使用 \`/dd help term:<詞條或分類>\` 繼續縮小範圍。`, true);
+      return;
+    }
+    if (result.type === "category") {
+      const lines = [`**D&D｜${escapeMarkdown(result.label)}**`];
+      if (result.categories.length) lines.push(`子分類：${result.categories.join("、")}`);
+      if (result.entries.length) lines.push(`可查詞條：${result.entries.join("、")}`);
+      lines.push("請直接搜尋更具體的詞條；一次只展開一條規則，避免刷頻。");
+      await this.reply(interaction, lines.join("\n"), true);
+      return;
+    }
+    if (result.type === "candidates") {
+      await this.reply(interaction, `沒有完全相同的詞條。你是不是想查：${result.candidates.join("、")}`, true);
+      return;
+    }
+    if (result.type === "missing") {
+      await this.reply(interaction, "找不到這個 D&D 詞條；骰塔不會自行生成不存在的規則。", true);
+      return;
+    }
+    await replyInteractionData(interaction, {
+      content: formatHelpEntry(result.entry, false).slice(0, 1_950),
+      flags: 64,
+      components: interaction.channel_id ? this.dnd.helpComponents(result.entry, actorId(interaction)) : [],
+    });
   }
 
   private async handleDx3Help(interaction: Interaction, term?: string): Promise<void> {

@@ -105,6 +105,9 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(commandsHtml, /\/dx combat/u);
   assert.match(commandsHtml, /href="\/rules\?system=dx3">DX3 規則詞條<\/a>/u);
   assert.match(commandsHtml, /href="\/commands\/dx3">DX3 判定指南與練習<\/a>/u);
+  assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Dungeons &amp; Dragons 5e/u);
+  assert.match(commandsHtml, /\/dd damage/u);
+  assert.match(commandsHtml, /href="\/commands\/dnd">D&D 5e 指南與練習<\/a>/u);
   assert.match(commandsHtml, /transition:grid-template-rows \.32s ease/u);
   assert.doesNotMatch(commandsHtml, /⌄/u);
   assert.doesNotMatch(commandsHtml, /command-category/u);
@@ -151,6 +154,20 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(dx3Html, /src="\/commands\/dx3\/practice\.js"/u);
   for (const asset of ["practice.js", "check-rules.js"]) {
     const script = await fetch(`${baseUrl}/commands/dx3/${asset}`);
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get("Content-Type") ?? "", /text\/javascript/u);
+  }
+
+  const dndGuide = await fetch(`${baseUrl}/commands/dnd`);
+  assert.equal(dndGuide.status, 200);
+  assert.match(dndGuide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
+  const dndHtml = await dndGuide.text();
+  assert.match(dndHtml, /value="\/dd check"/u);
+  assert.match(dndHtml, /name="proficiency"/u);
+  assert.match(dndHtml, /href="#explain">講解<\/a>/u);
+  assert.match(dndHtml, /src="\/commands\/dnd\/practice\.js"/u);
+  for (const asset of ["practice.js", "check-rules.js"]) {
+    const script = await fetch(`${baseUrl}/commands/dnd/${asset}`);
     assert.equal(script.status, 200);
     assert.match(script.headers.get("Content-Type") ?? "", /text\/javascript/u);
   }
@@ -203,6 +220,10 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，KP 參考可展開且保留
         index: await CocHelpIndex.load(new URL("../data/PULP_規則詞條.csv", import.meta.url)) },
       { id: "dx3", label: "Double Cross 3rd", example: "Critical",
         index: await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url)) },
+      { id: "dnd", label: "D&D 5e", example: "優勢",
+        index: await CocHelpIndex.loadMany([
+          "dnd_規則詞條.csv", "dnd_生物.csv", "dnd_職業.csv", "dnd_工具.csv", "dnd_世界觀.csv",
+        ].map((name) => new URL(`../data/${name}`, import.meta.url))) },
     ],
     getGatewayStatus: () => ({ gatewayReady: false }),
     wakeGateway: () => { wakes++; },
@@ -254,6 +275,10 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，KP 參考可展開且保留
   assert.match(dx3, /<h2>Critical<\/h2>/u);
   assert.match(dx3, /name="system" value="dx3"/u);
   assert.match(dx3, /href="\/rules\?system=dx3">瀏覽所有分類<\/a>/u);
+  const dnd = await (await fetch(`${base}/rules?system=dnd&q=優勢`)).text();
+  assert.match(dnd, /<h2>優勢<\/h2>/u);
+  assert.match(dnd, /來源基準：SRD 5\.2\.1/u);
+  assert.match(dnd, /href="\/commands\/dnd">D&D 5e 指南與練習<\/a>/u);
   assert.equal(wakes, 0);
 });
 

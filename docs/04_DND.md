@@ -1,0 +1,104 @@
+# Dungeons & Dragons 5e（D&D）規格
+
+## 1. 版本與來源
+
+骰塔同時支援 2024 與 2014 的第五版規則。沒有明確選擇時一律採 2024 新版：
+
+- 2024：System Reference Document 5.2.1。
+- 2014：System Reference Document 5.1。
+- 同名規則有差異時以 2024 為預設並在詞條內明確標示舊版差異。
+- 繁體中文名稱可參考社群常用譯名，但規則內容不得以非官方網站取代 SRD 核對。
+
+SRD 5.2.1 與 SRD 5.1 均由 Wizards of the Coast LLC 以 Creative Commons Attribution 4.0 International（CC BY 4.0）提供：
+
+- [System Reference Document 5.2.1](https://www.dndbeyond.com/srd)
+- [System Reference Document 5.1](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf)
+- [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
+
+本專案的短篇中文摘要是重新整理的查詢內容，不宣稱替代正式規則書。首版收錄遊戲桌上最常查的核心規則、狀態、職業、生物、工具與世界觀索引；不是 SRD 全文鏡像。後續可以直接增加 CSV 列而不改 Discord 指令或網站架構。
+
+## 2. Discord 指令
+
+D&D 專用根指令固定為 `/dd`：
+
+```text
+/dd check
+/dd check kind:攻擊檢定 ability:3 proficiency:2 dc:15 mode:優勢 note:長劍
+/dd damage dice:1d8 ability:3 note:長劍
+/dd damage dice:1d8 ability:3 critical:是 note:長劍重擊
+/dd death
+/dd help
+/dd help term:優勢
+/dd help term:robot
+```
+
+`version` 省略時為 `2024`。選擇 `2014` 時面板與結果會標明舊版，但共通 D20 算法仍使用相同引擎。
+
+## 3. `/dd check`
+
+`kind` 可選能力／技能檢定、豁免檢定、攻擊檢定或先攻。欄位分工如下：
+
+- `ability`：角色卡上的屬性修正。
+- `proficiency`：本次實際加入的熟練加值；未熟練填 0；專精時填雙倍後的值。
+- `other`：魔法、掩護、力竭、臨時狀態等其他總修正。
+- `mode`：普通、優勢或劣勢。
+- `dc`：一般檢定的 DC；攻擊檢定代表 AC；先攻忽略。
+- `note`：技能、武器或用途，只顯示而不自行推導規則。
+
+面板必須預填所有已知數字。調整數值、切換優劣勢及再次擲骰都編輯原訊息。結果列出每顆 D20、採用哪顆、屬性修正、熟練加值、其他修正、完整算式與總值。
+
+攻擊檢定的自然 20 自動命中並標示重擊；自然 1 自動失手。一般能力檢定與豁免不把自然 20／1 當成自動成功／失敗。
+
+## 4. `/dd damage`
+
+傷害骰使用 `NdM`，例如 `1d8` 或 `2d6`。固定修正分成 `ability`、`magic` 與 `other`。結果必須列出每顆骰、骰子小計、各修正來源和總傷害。
+
+`critical:是` 時只把傷害骰數加倍；固定修正只加入一次。此工具不自動套用抗性、免疫、易傷或扣除目標 HP。
+
+## 5. `/dd death`
+
+死亡豁免面板保存於單次互動記憶體 20 分鐘，不寫入永久團務資料：
+
+- 10–20：一次成功。
+- 2–9：一次失敗。
+- 自然 1：兩次失敗。
+- 自然 20：恢復 1 HP 並清除本面板的成功／失敗。
+- 三次成功：穩定。
+- 三次失敗：死亡。
+
+每次擲骰、切換優劣勢與重設都更新同一面板。只有開啟面板的使用者可以操作。
+
+## 6. Help 與五份資料
+
+Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
+
+1. `data/dnd_規則詞條.csv`
+2. `data/dnd_生物.csv`
+3. `data/dnd_職業.csv`
+4. `data/dnd_工具.csv`
+5. `data/dnd_世界觀.csv`
+
+每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`related` 與 `source_basis`。跨五檔的 key 不得重複。來源使用 `SRD 5.2.1`、`SRD 5.1`、兩者並列或明確的專案政策。具商標性的設定內容不因社群參考站出現就自動匯入。
+
+單一 Discord 詞條先以私密訊息顯示並提供「公開這條規則」按鈕。分類與候選結果不一次展開大量全文。
+
+## 7. 網站
+
+網站指令頁新增 D&D 分組與 `/commands/dnd`。指南提供「練習」與「講解」：
+
+- 示範 Discord 中應輸入 `/dd check`。
+- 說明 `ability`、`proficiency`、`other`、`mode` 與 `dc` 的填法。
+- 練習可調整數字、切換優劣勢並在同一面板重擲。
+- 詞條頁可切換 D&D 資料庫並顯示來源基準。
+
+## 8. 驗收
+
+- 普通、優勢與劣勢選骰正確。
+- 各修正來源和總值完整顯示。
+- 攻擊自然 20／1 正確覆蓋 AC 比較；能力檢定不誤套自動成敗。
+- 重擊只加倍傷害骰，不加倍固定修正。
+- 死亡豁免正確處理自然 1、自然 20、三成功與三失敗。
+- Modal 帶入現值，所有面板操作編輯原訊息。
+- 五份 CSV 可合併搜尋且沒有重複 key 或未解析的 related。
+- `/help`、`/help robot`、`/dd help`、網站指令頁、網站指南與詞條庫都能找到 D&D。
+- 完整 `npm test` 通過後才可合併。
