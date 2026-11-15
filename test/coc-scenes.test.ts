@@ -386,8 +386,7 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
     assert.match(getPanel().content, /目標：\*\* <@5>/u);
     const weapon = controls().find((button: any) => button.label === "1｜武器");
     await controller.handle(interaction("attack", "4", { custom_id: weapon.custom_id }, 3));
-    const attack = requests.at(-1)!.body.data.custom_id;
-    await controller.handle(interaction("declare", "4", { custom_id: attack }, 5));
+    assert.equal(requests.find(({ url }) => url.includes("/interactions/attack/"))!.body.type, 6);
     assert.match(getPanel().content, /待回應/u);
     const dodge = controls().find((button: any) => button.label === "閃避");
     await controller.handle(interaction("dodge", "5", { custom_id: dodge.custom_id }, 3));
@@ -438,6 +437,69 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
     assert.match(getPanel().content, /戰鬥已結束/u);
     assert.deepEqual(getPanel().components, []);
   } finally { globalThis.fetch = original; }
+});
+
+test("攻擊快捷按鈕只問必要欄位，單次調整保留已登記武器資料", async () => {
+  const { trpg, scenes } = await setup();
+  await prepared(scenes, trpg);
+  await trpg.mutateSession("1", "2", (session) => {
+    const actor = session.combat!.actors![0]!;
+    actor.weapons[0]!.damage = "1D3+DB";
+    actor.weapons.push({ id: "shotgun", name: "霰彈槍", skillName: "射擊", skillValue: 55,
+      type: "firearm", damage: "4D6/2D6/1D6", fault: 100, prepared: false, shots: 0 });
+    actor.slots[1] = "shotgun";
+  });
+  await scenes.selectCombatTarget("1", "2", "4", "5");
+  const session = (await trpg.getSession("1", "2"))!;
+  const controller = new SceneInteractions("fake", "bot", trpg, help);
+  const panel = (controller as any).publicPanel((controller as any).base("1", "2", session, "combat"), session);
+  assert.equal(panel.components.length, 5);
+  const controls = panel.components.flatMap((row: any) => row.components);
+  const calls: any[] = [], original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    calls.push(JSON.parse(String(options?.body)));
+    return new Response("{}");
+  };
+  const handle = (type: number, data: any) => controller.handle({
+    id: "test", token: "test", guild_id: "1", channel_id: "2", type,
+    member: { user: { id: "4" } }, message: { id: "panel", content: "" }, data,
+  });
+  const modalFor = async (control: any, values?: string[]) => {
+    await handle(3, { custom_id: control.custom_id, values });
+    assert.equal(calls.at(-1).type, 9);
+    return calls.at(-1).data;
+  };
+  const fieldsOf = (modal: any) => modal.components.map((row: any) => row.component.custom_id);
+  try {
+    const melee = await modalFor(controls.find((button: any) => button.label === "1｜武器"));
+    assert.deepEqual(fieldsOf(melee), ["db"]);
+    const maneuver = await modalFor(controls.find((button: any) => button.label === "戰技（欄 1）"));
+    assert.deepEqual(fieldsOf(maneuver), ["build"]);
+    const ranged = await modalFor(controls.find((button: any) => button.label === "2｜霰彈槍"));
+    assert.deepEqual(fieldsOf(ranged), ["range"]);
+    assert.deepEqual(ranged.components[0].component.options.map((option: any) => option.label), ["第 1 段｜4D6", "第 2 段｜2D6", "第 3 段｜1D6"]);
+    const adjust = controls.find((item: any) => item.placeholder?.startsWith("調整本次攻擊"));
+    const selected = adjust.options.find((option: any) => option.label === "2｜霰彈槍").value;
+    const advanced = await modalFor(adjust, [selected]);
+    assert.deepEqual(fieldsOf(advanced), ["rules", "bonus", "shots", "damage", "db"]);
+    assert.equal(advanced.components[2].component.value, "1/100");
+    await handle(5, { custom_id: advanced.custom_id, components: [
+      { component: { custom_id: "rules", values: ["pulp"] } },
+      { component: { custom_id: "bonus", value: "-1" } },
+      { component: { custom_id: "shots", value: "2/98" } },
+      { component: { custom_id: "damage", value: "2D6" } },
+    ] });
+    const combat = (await trpg.getSession("1", "2"))!.combat!;
+    assert.deepEqual([combat.pending?.bonus, combat.pending?.shots, combat.pending?.fault, combat.pending?.damage, combat.pending?.rules], [-1, 2, 98, "2D6", "pulp"]);
+    assert.equal(combat.actors![0]!.weapons[1]!.damage, "4D6/2D6/1D6");
+    assert.equal(combat.actors![0]!.weapons[1]!.fault, 100);
+  } finally { globalThis.fetch = original; }
+
+  const other = await setup();
+  await prepared(other.scenes, other.trpg);
+  await other.trpg.mutateSession("1", "2", (current) => { current.combat!.actors![0]!.weapons[0]!.damage = "1D3+DB"; });
+  await other.scenes.launchAttack("1", "2", "4", "5", 0, { attackerDamageBonus: "+1D4" });
+  assert.equal((await other.trpg.getSession("1", "2"))!.players[0]!.damageBonus, "+1D4");
 });
 
 test("未開團也可建立面板、加入與結束獨立戰鬥", async () => {

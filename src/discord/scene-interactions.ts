@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CocScenes, actorLabel, isCombatActorReady, isRangedWeapon, type ChaseActor, type CombatActor, type CombatRules, type QuickWeapon, type SceneResult } from "../coc/scenes.ts";
+import { CocScenes, actorLabel, isCombatActorReady, isRangedWeapon, resourcePlayer, type ChaseActor, type CombatActor, type CombatRules, type QuickWeapon, type SceneResult } from "../coc/scenes.ts";
 import type { CocHelpIndex } from "../coc/help.ts";
 import { MonsterPresetIndex } from "../coc/monster-presets.ts";
 import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "../coc/weapon-presets.js";
@@ -18,8 +18,9 @@ class MissingCombatPanel extends Error {
     this.messageId = messageId;
   }
 }
+type AttackChoice = { slot: number; weapon: QuickWeapon; label: string; maneuver?: boolean; missingBuild: boolean; missingDb: boolean };
 type Action = { guild: string; scope: string; channel: string; session: string | undefined; revision: number; scene: Kind;
-  kind: string; owner?: string; target?: string; actorFingerprint?: string; hpForForm?: string; combatId?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; preset?: string; entities?: boolean; text?: string; expires: number };
+  kind: string; owner?: string; target?: string; attack?: AttackChoice; attackChoices?: AttackChoice[]; actorFingerprint?: string; hpForForm?: string; combatId?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; preset?: string; entities?: boolean; text?: string; expires: number };
 
 /** All player actions are re-authorized against live guild/session state, not the visible button. */
 export class SceneInteractions {
@@ -252,7 +253,22 @@ export class SceneInteractions {
     if (!action || action.expires < Date.now() || !actor || action.guild !== interaction.guild_id || action.channel !== interaction.channel_id || action.owner && action.owner !== actor) {
       await replyInteraction(this.applicationId, interaction, ["面板已過期、位置不符或不是你的操作；請重新開啟場景面板。"], true); return true;
     }
-    const modalKinds = ["config", "weapon", "attack", "defense", "locations", "obstacle", "chase-config", "chase-obstacle", "chase-other", "npc-edit", "round-monster", "monster-search"];
+    if (interaction.type === 3 && (action.kind === "attack" || action.kind === "attack-adjust")) {
+      const advanced = action.kind === "attack-adjust";
+      const selected = interaction.data?.values?.[0];
+      const attack = advanced ? action.attackChoices?.[Number(selected)] : action.attack;
+      if (!attack) {
+        await replyInteraction(this.applicationId, interaction, ["找不到這項攻擊，請使用最新戰鬥面板。"], true);
+        return true;
+      }
+      const fields = attackFields(attack, advanced);
+      if (fields.length) {
+        const title = advanced ? "調整本次攻擊" : attack.maneuver ? "補充戰技資料" : "補充本次攻擊資料";
+        await showInteractionModal(interaction, this.id({ ...action, attack, kind: "attack-submit" }), title, fields);
+        return true;
+      }
+    }
+    const modalKinds = ["config", "weapon", "defense", "locations", "obstacle", "chase-config", "chase-obstacle", "chase-other", "npc-edit", "round-monster", "monster-search"];
     if (interaction.type === 3 && modalKinds.includes(action.kind)) {
       const bound = { ...action, ...(action.kind === "npc-edit" ? { target: interaction.data?.values?.[0] ?? action.target } : {}), owner: actor, kind: `${action.kind}-submit` };
       if (action.kind === "weapon") {
@@ -273,7 +289,7 @@ export class SceneInteractions {
     }
     const editsCombat = action.scene === "combat" && [
       "page", "combat-join", "combat-leave", "attack-target", "clear-target", "start", "end", "done", "aim", "reload", "delay",
-      "attack-submit", "defense-submit",
+      "attack", "attack-submit", "defense-submit",
     ].includes(action.kind);
     const personalPreparation = ["weapon-menu", "weapon-back", "config-submit", "weapon-submit", "weapon-remove", "slot", "ready", "modify"].includes(action.kind);
     const editsPrivate = Boolean(interaction.message) && (personalPreparation || [
@@ -457,9 +473,24 @@ export class SceneInteractions {
           else result = { text: "場景已結束。" };
         }
         else if (action.kind === "done" || action.kind === "aim" || action.kind === "reload" || action.kind === "delay") result = await this.engine.combatAction(...args, action.kind, interaction.data?.values?.[0], action.slot);
-        else if (action.kind === "attack-submit") {
-          const shotParts = value(interaction, "shots").split("/");
-          result = await this.engine.launchAttack(...args, action.victim ?? value(interaction, "target"), action.slot!, { bonus: optionalInteger(interaction, "bonus"), shots: shotParts[0] ? strictInteger(shotParts[0]) : 1, fault: shotParts[1] ? strictInteger(shotParts[1]) : undefined, damage: value(interaction, "damage") || undefined, maneuver: action.verb === "maneuver", attackerBuild: optionalInteger(interaction, "build"), rules: (value(interaction, "rules") || undefined) as CombatRules | undefined });
+        else if (action.kind === "attack" || action.kind === "attack-submit") {
+          const attack = action.attack;
+          if (!attack || !action.victim) throw new Error("請先選擇目標和武器");
+          const [shots, fault, ...extra] = value(interaction, "shots").split(/[/／]/u).map((part) => part.trim());
+          if (extra.length) throw new Error("請填發數／故障值，例如 1/96");
+          const range = value(interaction, "range");
+          const band = range ? attack.weapon.damage.split("/")[Number(range)] : undefined;
+          if (range && !band) throw new Error("請選擇距離對應的傷害");
+          result = await this.engine.launchAttack(...args, action.victim, attack.slot, {
+            bonus: optionalInteger(interaction, "bonus"),
+            shots: shots ? strictInteger(shots) : undefined,
+            fault: fault ? strictInteger(fault) : optionalInteger(interaction, "fault"),
+            damage: band ?? (value(interaction, "damage") || undefined),
+            maneuver: attack.maneuver,
+            attackerBuild: optionalInteger(interaction, "build"),
+            attackerDamageBonus: value(interaction, "db") || undefined,
+            rules: (value(interaction, "rules") || undefined) as CombatRules | undefined,
+          });
         } else if (action.kind === "defense-submit") {
           if (action.verb === "none" && value(interaction, "confirm") !== "確認") throw new Error("請輸入 確認，尚未擲骰");
           result = await this.engine.defend(...args, action.verb as "fight" | "dodge" | "none", action.verb === "none" ? 0 : integer(interaction, "skill"), optionalInteger(interaction, "build"), value(interaction, "damage") || undefined);
@@ -558,10 +589,20 @@ export class SceneInteractions {
           if (selected) {
             lines.push(`**目標：** ${sceneActorLabel(session, selected)}`);
             const bound = { owner, target: current.id, victim: selected };
-            const choices = weapons.flatMap((weapon, slot) => weapon ? [this.button(action, "attack", `${slot + 1}｜${weapon.name}`.slice(0, 80), { ...bound, slot }, 1)] : []);
-            if (weapons[0] && !isRangedWeapon(weapons[0].type)) choices.push(this.button(action, "attack", "戰技（欄 1）", { ...bound, slot: 0, verb: "maneuver" }));
-            if (!choices.length) lines.push("這名角色尚未登記快捷武器。");
+            const stats = resourcePlayer(session, current.id);
+            const attacks = weapons.flatMap((weapon, slot): AttackChoice[] => weapon ? [{
+              slot, weapon, label: `${slot + 1}｜${weapon.name}`.slice(0, 80),
+              missingBuild: false, missingDb: stats.damageBonus === undefined,
+            }] : []);
+            if (weapons[0] && !isRangedWeapon(weapons[0].type)) attacks.push({
+              slot: 0, weapon: weapons[0], label: "戰技（欄 1）", maneuver: true,
+              missingBuild: stats.buildValue === undefined, missingDb: false,
+            });
+            if (!attacks.length) lines.push("這名角色尚未登記快捷武器。");
+            const choices = attacks.map((attack) => this.button(action, "attack", attack.label, { ...bound, attack }, attack.maneuver ? 2 : 1));
             rows.push(row(...choices, this.button(action, "clear-target", "取消目標", { owner })));
+            if (attacks.length) rows.push(select(this.id({ ...action, ...bound, kind: "attack-adjust", attackChoices: attacks }),
+              "調整本次攻擊（選武器或戰技）", attacks.map(({ label }, index) => ({ label, value: String(index) }))));
           }
           const reload = weapons[0]?.type === "firearm" ? [this.button(action, "reload", "換彈（欄 1）", { owner })] : [];
           rows.push(row(this.button(action, "done", "完成一次行動", { owner }), this.button(action, "aim", "瞄準", { owner }), ...reload));
@@ -658,13 +699,6 @@ export class SceneInteractions {
           modalSelect("type", "武器類型", Object.entries(WEAPON_TYPES), preset?.type ?? "melee"),
           modalField("gun", "槍已準備／容量／故障值", false, gun, "如 否/6/100。無欄位可留空。")];
       }
-      case "attack": return [
-        modalSelect("rules", "本次攻防的傷勢規則", [["", "沿用戰鬥設定"], ["coc", "CoC 7 版"], ["pulp", "Pulp Cthulhu"]], ""),
-        modalField("bonus", "獎懲骰 -2 至 2（0 = 無）", false, "0"),
-        modalField("shots", "發數／本次故障值，例如 1/96", false, undefined, "省略時用 1 發和武器的故障值。"),
-        modalField("damage", "本次傷害骰式（可含 DB、半DB）", false, undefined, "多段傷害請填本次距離適用的單一骰式。"),
-        modalField("build", "戰技首次需自己的 Build", false),
-      ];
       case "defense": return action.verb === "none" ? [field("confirm", "填 確認 接受不躲避", true)] : [field("skill", "本次反擊／閃避技能值"), field("build", "戰技首次需自己的 Build", false), field("damage", "反擊傷害骰式（可含 DB）", false)];
       case "chase-config": return [field("role", "分類 pursuer／escape／observer"), field("mov", "MOV"), field("dex", "DEX"), field("skill", "步行 CON／車輛駕駛技能值"), field("vehicle", "是否車輛？填 是／否", false)];
       case "locations": return [field("names", "地點，每行一個（至少三個）", true, undefined, 2), field("gap", "初始間距 1 或 2", true, "2")];
@@ -727,6 +761,38 @@ function field(custom_id: string, label: string, required = true, preset?: strin
 function modalField(custom_id: string, label: string, required: boolean, preset?: string, description?: string): unknown {
   return { type: 18, label, description, component: { type: 4, custom_id, style: 1, required, max_length: 200, value: preset || undefined } };
 }
+function attackFields(attack: AttackChoice, advanced: boolean): unknown[] {
+  const { weapon, maneuver, missingBuild, missingDb } = attack;
+  const fields: unknown[] = [];
+  if (advanced) fields.push(
+    modalSelect("rules", "本次傷勢規則", [["", "沿用戰鬥設定"], ["coc", "CoC 7 版"], ["pulp", "Pulp Cthulhu"]], ""),
+    modalField("bonus", "獎懲骰 -2 至 2（0 = 無）", false, "0"),
+  );
+  if (maneuver) {
+    if (missingBuild) fields.push(modalField("build", "你的體格（Build）", true, undefined, "請填角卡上的體格，例如 0。"));
+    return fields;
+  }
+  if (weapon.type === "firearm") {
+    if (advanced) fields.push(modalField("shots", "發數／故障值", weapon.fault === undefined,
+      weapon.fault === undefined ? undefined : `1/${weapon.fault}`, "例如 1/96。平常沿用武器的故障值。"));
+    else if (weapon.fault === undefined) fields.push(modalField("fault", "武器故障值", true, undefined, "自訂槍械尚未設定故障值。"));
+  }
+  const bands = weapon.damage.split("/").map((damage) => damage.trim());
+  if (advanced) {
+    const presets = bands.length === 1 ? "可直接沿用武器的傷害。" : `武器的各段傷害為 ${weapon.damage}，請依距離填其中一組。`;
+    fields.push(modalField("damage", "本次傷害骰式", bands.length > 1, bands.length === 1 ? bands[0] : undefined, presets.slice(0, 100)));
+  } else if (bands.length > 25) {
+    fields.push(modalField("damage", "距離對應的傷害骰式", true, undefined, "請從武器登記的各段傷害選一組。"));
+  } else if (bands.length > 1) {
+    const options = bands.map((damage, index): [string, string] => [String(index), `第 ${index + 1} 段｜${damage}`.slice(0, 100)]);
+    fields.push(modalSelect("range", "選擇距離對應的傷害", options, ""));
+  }
+  if (missingDb && (advanced || bands.some((damage) => /DB/iu.test(damage)))) {
+    fields.push(modalField("db", "你的傷害加值（DB）", !advanced && bands.every((damage) => /DB/iu.test(damage)),
+      undefined, "所選傷害含 DB 時請填角卡上的傷害加值，例如 0 或 +1D4。"));
+  }
+  return fields;
+}
 function modalSelect(custom_id: string, label: string, choices: [string, string][], selected: string): unknown {
   return { type: 18, label, component: {
     type: 3, custom_id, min_values: 1, max_values: 1, required: true,
@@ -761,4 +827,4 @@ function missingDiscordMessage(error: unknown): boolean {
   return error instanceof Error && /^Discord API 404\b/u.test(error.message);
 }
 function safe(text: string): string { return text.replace(/([\\`*_{}\[\]()#+\-.!|>])/gu, "\\$1").replace(/@/gu, "＠"); }
-function modalTitle(kind: string): string { return ({ config: "戰鬥準備資料", weapon: "快捷武器資料", attack: "宣告攻擊／戰技", defense: "回應攻防", locations: "追逐地點", obstacle: "追逐障礙", "chase-config": "本次追逐速度資料", "chase-obstacle": "處理障礙", "chase-other": "其他追逐行動", "monster-search": "搜尋怪物範本" } as Record<string, string>)[kind] ?? "場景操作"; }
+function modalTitle(kind: string): string { return ({ config: "戰鬥準備資料", weapon: "快捷武器資料", defense: "回應攻防", locations: "追逐地點", obstacle: "追逐障礙", "chase-config": "本次追逐速度資料", "chase-obstacle": "處理障礙", "chase-other": "其他追逐行動", "monster-search": "搜尋怪物範本" } as Record<string, string>)[kind] ?? "場景操作"; }

@@ -222,7 +222,7 @@ export const COC_GUIDE_SECTIONS = [
       <li><strong>用 <code>/cc combat</code> 開面板。</strong> 已開團時由團務 KP 操作。未開團時，發出指令的人是本場 KP，玩家直接按「加入戰鬥」。整場預設要用 Pulp 時用 <code>/cc combat rules:pulp</code>。開戰前按「KP 準備怪物」，可搜尋中英文範本並修改預填值，也可手動新增。誤加時在同一面板選「從本場移除怪物／NPC」。</li>
       <li><strong>玩家在開戰前新增武器。</strong> 按「設定自己的準備」→「武器管理」→選範本。骰塔會預填名稱、基礎技能值、傷害、類型及可用的容量與故障值。請按角卡修改技能值，其餘欄位也可編輯。送出後在「武器欄 1」選放入的武器。誤加武器可在「武器管理」選「移除已登記的武器」，對應快捷欄會清空。準備期間若已鎖定，先按「修改」。</li>
       <li><strong>這場要出手的人按「加入戰鬥」。</strong> 在個人面板按「填寫 HP／DEX」，例如 HP 填 10/12，再按「準備完成」。已有團務 HP 時先核對預填值。相同 DEX 的角色需要填相關戰鬥技能值才能排序。公開面板顯示準備進度，等已入列的角色都完成後才會開放「開始戰鬥」。開打前可按「退出戰鬥」。</li>
-      <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。按武器後送出攻擊表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械可填本次發數與故障值，例如 <code>1/96</code>。</li>
+      <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。直接按武器即可沿用登記的技能值、傷害和故障值，槍械預設 1 發。霰彈槍等多段傷害會請你選距離；第一次用到角卡的傷害加值（DB）才會請你補填。需要改獎懲骰、發數或其他參數時，使用「調整本次攻擊」下拉選單。</li>
       <li><strong>等目標在同一面板回應。</strong> 近戰目標選「反擊」或「閃避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。攻防骰值、傷害與 HP 會更新到面板。一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
       <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。按「下一回合」或用 <code>/cc combat action:next</code> 後，KP 可以直接開始，也可先搜尋範本或手動登記增援。如果只有其中一隻加錯，先用「移除待加入的怪物」。確認後，其餘增援依 DEX 加入下一輪。打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>
     </ol>
@@ -230,11 +230,11 @@ export const COC_GUIDE_SECTIONS = [
       <h3>練習一輪時，各欄可這樣填</h3>
       <ul>
         <li><strong>KP 建守衛：</strong> <code>/cc npc name:守衛</code>，表單的 HP 欄填 <code>8/8</code>，DEX／MOV／Build 欄填 <code>50/8/0</code>。</li>
-        <li><strong>玩家準備。</strong> DEX 填 <code>70</code>，選「空手／拳頭」範本，技能按角卡改成 <code>格鬥（鬥毆）:60</code>，傷害沿用 <code>1D3+DB</code>。先用狀態面板補 DB，再把拳頭放進武器欄 1。練習中 DB 為 0。</li>
-        <li><strong>玩家攻擊。</strong> 在同一面板選「守衛」→「1｜拳頭」。獎懲骰欄填 <code>0</code>，傷害沿用武器值。KP 在同一面板替守衛按「閃避」，技能值填 <code>40</code>。結算後看面板的「最近結果」和下一位行動者。</li>
+        <li><strong>玩家準備。</strong> DEX 填 <code>70</code>，選「空手／拳頭」範本，技能按角卡改成 <code>格鬥（鬥毆）:60</code>，傷害沿用 <code>1D3+DB</code>。把拳頭放進武器欄 1。第一次攻擊需用到 DB 時，請填角卡上的傷害加值。練習中 DB 為 0。</li>
+        <li><strong>玩家攻擊。</strong> 在同一面板選「守衛」→「1｜拳頭」。直接按武器，沿用原本的傷害和擲骰設定。KP 在同一面板替守衛按「閃避」，技能值填 <code>40</code>。結算後看面板的「最近結果」和下一位行動者。</li>
       </ul>
     </div>
     <p class="guide-note">手動跑戰鬥時，可用 <code>/cc check target:60 note:格鬥</code> 擲攻擊，再用 <code>/r expression:1d3</code> 擲傷害。若命中的是團務玩家，由本人或 KP 用 <code>/cc hp action:damage amount:2</code> 登記這次的傷害（以擲出 2 為例）。</p>
-    <p class="guide-note"><strong>單次攻防可另選傷勢規則。</strong> 在攻擊表單選「沿用戰鬥設定」「CoC 7 版」或「Pulp Cthulhu」。指定規則只影響本次攻防與反擊的傷勢。整場預設由 KP 開場時選。英雄依 Pulp 判定死亡時，KP 可用 <code>/cc luck action:avoid-death player:@玩家</code> 處理。其他特殊幸運用途與天賦由 KP 裁定。 <a href="/rules?system=pulp">查 Pulp 規則</a></p>`,
+    <p class="guide-note"><strong>單次攻防可另選傷勢規則。</strong> 從「調整本次攻擊」選武器或戰技，再選「沿用戰鬥設定」「CoC 7 版」或「Pulp Cthulhu」。指定規則只影響本次攻防與反擊的傷勢。整場預設由 KP 開場時選。英雄依 Pulp 判定死亡時，KP 可用 <code>/cc luck action:avoid-death player:@玩家</code> 處理。其他特殊幸運用途與天賦由 KP 裁定。 <a href="/rules?system=pulp">查 Pulp 規則</a></p>`,
   },
 ] as const;

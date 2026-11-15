@@ -229,7 +229,7 @@ export class CocScenes {
     });
   }
 
-  async launchAttack(guild: string, scope: string, actor: string, target: string, slot: number, options: { bonus?: number; shots?: number; fault?: number; damage?: string; maneuver?: boolean; attackerBuild?: number; rules?: CombatRules } = {}): Promise<SceneResult> {
+  async launchAttack(guild: string, scope: string, actor: string, target: string, slot: number, options: { bonus?: number; shots?: number; fault?: number; damage?: string; maneuver?: boolean; attackerBuild?: number; attackerDamageBonus?: string; rules?: CombatRules } = {}): Promise<SceneResult> {
     return this.trpg.mutateSession(guild, scope, (session) => {
       const combat = requireCombat(session, "running"); const attacker = currentCombat(combat); ownActor(session, actor, attacker.id);
       if (combat.pending) throw new Error("已有待處理攻防");
@@ -249,11 +249,18 @@ export class CocScenes {
       if (fault !== undefined && (!Number.isInteger(fault) || fault < 1 || fault > 100)) throw new Error("故障值須為 1–100");
       if (weapon.type === "firearm" && fault === undefined) throw new Error("請提供武器故障值");
       if (weapon.type !== "firearm" && shots !== 1) throw new Error("只有槍械可在此欄選多發");
-      if (options.attackerBuild !== undefined) resourcePlayer(session, attacker.id).buildValue = number(options.attackerBuild, "Build", -100);
-      if (options.maneuver && resourcePlayer(session, attacker.id).buildValue === undefined) throw new Error("首次戰技需要先提供自己的 Build");
-      if (/DB/iu.test(damage) && resourcePlayer(session, attacker.id).damageBonus === undefined) throw new Error("首次傷害需要 DB，請先補充輕量資料");
-      if (!options.maneuver && (resourcePlayer(session, target).hpCurrent === undefined || resourcePlayer(session, target).hpMax === undefined)) throw new Error("目標 HP 未知，請先提供 HP；尚未擲出攻擊骰");
-      if (resourcePlayer(session, attacker.id).hpDead || resourcePlayer(session, target).hpDead) throw new Error("已死亡角色不可參與本次攻防");
+      const attackerState = resourcePlayer(session, attacker.id);
+      const targetState = resourcePlayer(session, target);
+      if (options.attackerBuild !== undefined) attackerState.buildValue = number(options.attackerBuild, "Build", -100);
+      if (options.maneuver && attackerState.buildValue === undefined) throw new Error("首次戰技需要先提供自己的體格（Build）");
+      if (!options.maneuver && /DB/iu.test(damage) && attackerState.damageBonus === undefined) {
+        const db = options.attackerDamageBonus?.replace(/\s+/gu, "");
+        if (!db) throw new Error("首次傷害需要 DB，請先補充傷害加值");
+        if (!/^[+-]?(?:\d+|\d*d\d+)$/iu.test(db)) throw new Error("傷害加值請填 0、-1 或 +1D4 等數值");
+        attackerState.damageBonus = db;
+      }
+      if (!options.maneuver && (targetState.hpCurrent === undefined || targetState.hpMax === undefined)) throw new Error("目標 HP 未知，請先提供 HP；尚未擲出攻擊骰");
+      if (attackerState.hpDead || targetState.hpDead) throw new Error("已死亡角色不可參與本次攻防");
       combat.pending = { attackerId: attacker.id, targetId: target, weapon, maneuver: Boolean(options.maneuver), bonus, shots, fault, damage, rules: options.rules };
       combat.selectedTarget = undefined;
       combat.revision = (combat.revision ?? 0) + 1;

@@ -207,6 +207,15 @@ function check(value) {
   return classifyCocCheck(value, die(100));
 }
 
+function declarePracticeAttack(rules, damage) {
+  state.attackRules = rules || "coc";
+  state.counterRules = rules || state.combatRules;
+  state.damage = damage || state.weaponSlot.damage[0];
+  refreshCombat(1, "待回應：小雨 → " + state.guard.name + "｜" + state.weaponSlot.name + "｜" + state.damage +
+    (rules ? "｜本次 " + (rules === "pulp" ? "Pulp Cthulhu" : "CoC 7 版") : ""));
+  return "defend";
+}
+
 function doAttack(mode, raw) {
   const weapon = state.weaponSlot;
   const defense = mode === "none" ? undefined : check(integer(raw));
@@ -502,11 +511,21 @@ const steps = {
   },
   weapon: {
     actor: "小雨", inline: true,
-    get prompt() { return "選擇武器。武器欄 1 已放「" + state.weaponSlot.name + "」。"; },
-    get buttons() { return [["1｜" + state.weaponSlot.name, () => "attack-form"]]; },
+    get prompt() { return "直接按武器會用已登記的技能和傷害。只有這次要改參數，才選調整。"; },
+    get buttons() {
+      return [["1｜" + state.weaponSlot.name, () => state.weaponSlot.damage.length > 1 ? "attack-range" : declarePracticeAttack()],
+        ["調整本次攻擊", () => "attack-form"]];
+    },
+  },
+  "attack-range": {
+    actor: "小雨", inline: true, prompt: "這件武器有不同距離的傷害，選這次適用的一段。",
+    submit: "宣告攻擊",
+    get fields() { return [["本次傷害", "", state.weaponSlot.damage.map((band, index) => [band, "第 " + (index + 1) + " 段｜" + band])]]; },
+    get demo() { return { "本次傷害": state.weaponSlot.damage[0] }; },
+    run(data) { return declarePracticeAttack(undefined, data["本次傷害"]); },
   },
   "attack-form": {
-    actor: "小雨", inline: true, prompt: "確認本次攻擊；練習使用武器欄內的傷害和技能值。",
+    actor: "小雨", inline: true, prompt: "這裡可以只替這次攻擊變更傷勢規則和傷害。",
     submit: "送出攻擊",
     get fields() {
       const bands = state.weaponSlot.damage;
@@ -516,12 +535,7 @@ const steps = {
     demo: {},
     run(data) {
       const rules = data["本次傷勢規則"] === "default" ? undefined : data["本次傷勢規則"];
-      state.attackRules = rules || "coc";
-      state.counterRules = rules || state.combatRules;
-      state.damage = data["本次傷害"] || state.weaponSlot.damage[0];
-      refreshCombat(1, "待回應：小雨 → " + state.guard.name +
-        (rules ? "｜本次 " + (rules === "pulp" ? "Pulp Cthulhu" : "CoC 7 版") : "｜沿用戰鬥設定"));
-      return "defend";
+      return declarePracticeAttack(rules, data["本次傷害"]);
     },
   },
   defend: {
