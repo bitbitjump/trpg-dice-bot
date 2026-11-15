@@ -44,6 +44,7 @@ const guildData = new DiscordGuildDataStore(config.token, config.applicationId);
 const trpg = new TrpgService(guildData);
 const help = await CocHelpIndex.load();
 const pulpHelp = await CocHelpIndex.load(new URL("../data/PULP_規則詞條.csv", import.meta.url));
+const dx3Help = await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url));
 const traits = await GaslightTraitIndex.load();
 const features = new FeatureInteractions(config.token, config.applicationId, trpg, help, traits);
 const sheetClient = new CocSheetClient(config.externalHttpTimeoutMs, config.externalHttpMaxRetries);
@@ -51,6 +52,7 @@ const sheetBindings = new CocSheetBindingStore(config.token, config.applicationI
 const heavyTasks = new BoundedTaskQueue(config.heavyTaskConcurrency, config.heavyTaskQueueLimit);
 const renderActivity = new RenderActivityTouch(config.publicUrl);
 console.log(`CoC Help 已載入 ${help.count()} 個詞條`);
+console.log(`DX3 Help 已載入 ${dx3Help.count()} 個詞條`);
 console.log(`煤氣燈特徵已載入 ${traits.count()} 格`);
 const handlers = new DiscordHandlers(
   config.token,
@@ -66,6 +68,7 @@ const handlers = new DiscordHandlers(
   heavyTasks,
   textRollScopes(process.env.CLOUD_TEXT_ROLL_CHANNELS),
   (guildId) => cloudTextRoll?.handlesGuild(guildId) ?? false,
+  dx3Help,
 );
 let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {
@@ -92,6 +95,7 @@ const webServer = startWebServer({
     { id: "coc", label: "CoC 7 版", index: help, example: "年齡調整、卡特、食屍鬼" },
     { id: "pulp", label: "Pulp Cthulhu", index: pulpHelp, example: "英雄原型、幸運、避免死亡",
       description: "CoC 7 版的擴充規則。共用規則可切回 CoC 7 版查詢。" },
+    { id: "dx3", label: "Double Cross 3rd", index: dx3Help, example: "判定、Critical、侵蝕率" },
   ],
   handleHttpInteraction: config.discordPublicKey ? createHttpInteractionHandler({
     publicKey: config.discordPublicKey,

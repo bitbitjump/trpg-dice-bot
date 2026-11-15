@@ -126,6 +126,27 @@ export const COMMANDS = [
     ],
   },
   {
+    name: "dx3",
+    description: "Double Cross 3rd 判定與規則查詢",
+    options: [
+      {
+        type: SUBCOMMAND, name: "check", description: "開啟可調整並重複擲骰的 DX3 判定面板", options: [
+          { type: STRING, name: "expression", description: "選填骰式，例如 10DX+5@8>=20", required: false, max_length: 100 },
+          { type: INTEGER, name: "dice", description: "骰數；可覆蓋 expression", required: false, min_value: 1, max_value: 10_000 },
+          { type: INTEGER, name: "critical", description: "Critical 值；預設 10", required: false, min_value: 2, max_value: 10 },
+          { type: INTEGER, name: "modifier", description: "達成值修正；預設 0", required: false },
+          { type: INTEGER, name: "target", description: "目標值；省略時只計算達成值", required: false },
+          { type: STRING, name: "note", description: "判定備註", required: false, max_length: 100 },
+        ],
+      },
+      {
+        type: SUBCOMMAND, name: "help", description: "查詢 DX3 規則或指令說明", options: [
+          { type: STRING, name: "term", description: "規則詞條、別名、分類；輸入 robot 查看指令", required: false, max_length: 100 },
+        ],
+      },
+    ],
+  },
+  {
     name: "trpg", description: "跨系統團務工具", options: [
       {
         type: SUBCOMMAND_GROUP, name: "session", description: "團務設定", options: [

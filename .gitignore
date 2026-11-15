@@ -2,6 +2,7 @@
 data/*
 !data/COC_規則詞條.csv
 !data/PULP_規則詞條.csv
+!data/DX3_規則詞條.csv
 !data/coc_gaslight_traits.json
 !data/coc_insanity_tables.json
 *.log

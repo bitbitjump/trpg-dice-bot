@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { COMMANDS } from "../src/discord/commands.ts";
-import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT } from "../src/discord/help-pages.ts";
+import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT, DX3_HELP_ROBOT } from "../src/discord/help-pages.ts";
 import { registeredCommandsMatch } from "../src/discord/rest.ts";
 
 test("新版 Slash Commands 結構符合 Discord 的選項數與 required 排序", () => {
-  assert.deepEqual(COMMANDS.map((command) => command.name), ["wake", "r", "sr", "cc", "help", "trpg", "save", "thread", "table", "privacy"]);
+  assert.deepEqual(COMMANDS.map((command) => command.name), ["wake", "r", "sr", "cc", "help", "dx3", "trpg", "save", "thread", "table", "privacy"]);
   for (const command of COMMANDS) validateOptions(command.name, command.options ?? []);
 });
 
@@ -56,9 +56,17 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   assert.equal(ccGrowth.options[0].choices[0].value, "marked");
   assert.ok(cc.options.length <= 25);
 
+  const dx3 = COMMANDS.find((command) => command.name === "dx3")! as any;
+  assert.deepEqual(dx3.options.map((item: any) => item.name), ["check", "help"]);
+  assert.deepEqual(dx3.options[0].options.map((item: any) => item.name), ["expression", "dice", "critical", "modifier", "target", "note"]);
+  assert.equal(dx3.options[1].options[0].required, false);
+
   assert.match(BOT_HELP_HOME, /目前收錄的 TRPG 系統/u);
+  assert.match(BOT_HELP_HOME, /Double Cross 3rd[\s\S]*\/dx3/u);
   assert.match(BOT_HELP_ROBOT, /全域指令/u);
+  assert.match(BOT_HELP_ROBOT, /\/dx3/u);
   assert.match(COC_HELP_ROBOT, /\/cc help/u);
+  assert.match(DX3_HELP_ROBOT, /\/dx3 check/u);
 });
 
 function validateOptions(path: string, options: any[]): void {

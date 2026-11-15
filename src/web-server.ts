@@ -352,6 +352,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       ['/cc opposed','進行 CoC 一般對抗檢定。'],
       ['/cc combat','開啟或操作 CoC 戰鬥面板。'],
       ['/cc chase','建立或查看 CoC 追逐面板。'],
+      ['/dx3 check','開啟 Double Cross 3rd 判定面板。'],
       ['/privacy','查看骰塔的資料保存與隱私說明。']
     ];
     let previous = Number(sessionStorage.getItem('dice-tower-command-tip'));
@@ -548,6 +549,12 @@ function renderCommandsPage(displayName: string): string {
       ["/cc opposed", "一般對抗檢定"],
       ["/cc combat・chase・npc", "戰鬥、追逐與臨時 NPC 面板"],
     ]],
+    ["Double Cross 3rd", [
+      ["/dx3 check", "開啟可重複調整、原地更新的 DX3 判定面板"],
+      ["/dx3 check expression:10DX+5@8>=20", "以常用骰式帶入骰數、修正、Critical 與目標值"],
+      ["/dx3 help", "瀏覽 DX3 規則分類"],
+      ["/dx3 help term:Critical", "查詢 DX3 規則詞條、別名或分類"],
+    ]],
   ] as const;
   const content = groups.map(([title, commands], index) => accordionSection(
     `command-panel-${index}`, title,
@@ -555,6 +562,7 @@ function renderCommandsPage(displayName: string): string {
   )).join("");
   return page(displayName, `<h1>骰塔指令說明</h1>
     <a class="invite secondary" href="${COC_GUIDE_PATH}">CoC 7 版帶團指南</a>
+    <a class="invite secondary" href="${RULES_PATH}?system=dx3">DX3 規則詞條</a>
     <p class="help">點選分類即可展開或收合指令。</p>${content}${accordionScript()}`);
 }
 

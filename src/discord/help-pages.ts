@@ -4,6 +4,7 @@ export const BOT_HELP_HOME = [
   "",
   "**目前收錄的 TRPG 系統**",
   "- Call of Cthulhu 7版（CoC 7版）：所有專用功能使用 `/cc`。",
+  "- Double Cross 3rd（DX3）：判定與規則查詢使用 `/dx3`。",
   "",
   "使用 `/help robot` 查看全域指令。",
   "使用 `/cc help robot` 查看 CoC 指令。",
@@ -26,6 +27,16 @@ export const BOT_HELP_ROBOT = [
   "**系統入口**",
   "- CoC 7版：`/cc`。",
   "- 使用 `/cc help robot` 查看 CoC 專用指令。",
+  "- DX3：`/dx3`。使用 `/dx3 help term:robot` 查看 DX3 專用指令。",
+].join("\n");
+
+export const DX3_HELP_ROBOT = [
+  "**【Double Cross 3rd｜可用指令】**",
+  "- `/dx3 check`：開啟判定面板；可先填骰式或個別數值。",
+  "- `/dx3 check expression:10DX+5@8>=20`：10 顆 d10、修正 +5、Critical 值 8、目標值 20。",
+  "- 面板會保留目前數值；按「調整數值」可修改，按「擲骰」會直接更新同一面板。",
+  "- `/dx3 help term:<詞條>`：查詢規則、別名或分類；省略詞條會列出分類。",
+  "- 支援 `10DX+5@8>=20` 與 `10DX8+5>=20`；Critical 省略時為 10。",
 ].join("\n");
 
 export const COC_HELP_ROBOT = [

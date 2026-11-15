@@ -23,7 +23,7 @@ import {
 import type { ApprovalManager } from "../approval-manager.ts";
 import type { UsageMonitor } from "../usage-monitor.ts";
 import { FeatureInteractions, type FeatureInteraction } from "./feature-interactions.ts";
-import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT } from "./help-pages.ts";
+import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT, DX3_HELP_ROBOT } from "./help-pages.ts";
 import type { CocSheetBinding, CocSheetClient } from "../coc/sheet-client.ts";
 import { CocSheetError, resolveCocSheetValue } from "../coc/sheet-client.ts";
 import type { CocSheetBindingStore } from "../coc/sheet-binding-store.ts";
@@ -37,6 +37,8 @@ import { sendInteractionFollowup, updateDeferredComponentMessage } from "./rest.
 import type { BoundedTaskQueue } from "../concurrency/bounded-task-queue.ts";
 import { deferInteractionResponse, editDeferredInteraction } from "./rest.ts";
 import { usesPulpCombat } from "../coc/resources.ts";
+import { dx3Request, parseDx3Expression } from "../dx3/checks.ts";
+import { Dx3Interactions } from "../dx3/interactions.ts";
 
 type CommandOption = { name: string; type: number; value?: string | number | boolean; options?: CommandOption[] };
 type Interaction = FeatureInteraction & {
@@ -81,6 +83,8 @@ export class DiscordHandlers {
   private readonly checks: CheckInteractions;
   private readonly buffs: BuffInteractions;
   private readonly opposed: OpposedInteractions;
+  private readonly dx3: Dx3Interactions;
+  private readonly dx3Help?: CocHelpIndex;
 
   constructor(
     token: string,
@@ -96,6 +100,7 @@ export class DiscordHandlers {
     heavyTasks?: BoundedTaskQueue,
     cloudTextRollScopes: ReadonlySet<string> = new Set(),
     cloudHandlesGuild: (guildId: string) => boolean = () => false,
+    dx3Help?: CocHelpIndex,
   ) {
     this.token = token;
     this.applicationId = applicationId;
@@ -111,11 +116,13 @@ export class DiscordHandlers {
     this.heavyTasks = heavyTasks;
     this.cloudTextRollScopes = cloudTextRollScopes;
     this.cloudHandlesGuild = cloudHandlesGuild;
+    this.dx3Help = dx3Help;
     this.resources = new ResourceInteractions(token, applicationId, trpg);
     this.scenes = new SceneInteractions(token, applicationId, trpg, help);
     this.checks = new CheckInteractions(token, applicationId, trpg);
     this.buffs = new BuffInteractions(applicationId, trpg);
     this.opposed = new OpposedInteractions(applicationId);
+    this.dx3 = new Dx3Interactions(token, applicationId, dx3Help);
   }
 
   async dispatch(eventName: string, data: unknown, onMessageActivity?: () => void): Promise<void> {
@@ -165,6 +172,7 @@ export class DiscordHandlers {
       if (await this.scenes.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.resources.refresh(interaction.guild_id, interaction.channel_id); return; }
       if (await this.checks.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (await this.buffs.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
+      if (await this.dx3.handle(interaction)) return;
       if (this.approvals && await this.approvals.handleComponent(interaction)) return;
       if (await this.features.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (interaction.type !== 2 || !interaction.data?.name) return;
@@ -184,6 +192,7 @@ export class DiscordHandlers {
         case "sr": await this.handleRoll(interaction, true); return;
         case "table": await this.handleTable(interaction); return;
         case "cc": await this.handleCc(interaction); return;
+        case "dx3": await this.handleDx3(interaction); return;
         case "help": await this.handleHelp(interaction); return;
         case "trpg": await this.handleTrpg(interaction); return;
         case "save": await this.handleSave(interaction); return;
@@ -485,6 +494,61 @@ export class DiscordHandlers {
       case "npc": await this.scenes.npc(interaction, requiredNested<string>(sub, "name")); return;
       default: throw new Error(`不支援 /cc ${sub.name}`);
     }
+  }
+
+  private async handleDx3(interaction: Interaction): Promise<void> {
+    const sub = interaction.data?.options?.[0];
+    if (!sub) throw new Error("缺少 dx3 子指令");
+    if (sub.name === "help") {
+      await this.handleDx3Help(interaction, nestedOption<string>(sub, "term"));
+      return;
+    }
+    if (sub.name !== "check") throw new Error(`不支援 /dx3 ${sub.name}`);
+    const expression = nestedOption<string>(sub, "expression")?.trim();
+    const baseline = expression ? parseDx3Expression(expression) : dx3Request();
+    const target = nestedOption<number>(sub, "target");
+    const request = dx3Request({
+      dice: nestedOption<number>(sub, "dice") ?? baseline.dice,
+      critical: nestedOption<number>(sub, "critical") ?? baseline.critical,
+      modifier: nestedOption<number>(sub, "modifier") ?? baseline.modifier,
+      ...(target !== undefined ? { target } : baseline.target === undefined ? {} : { target: baseline.target }),
+    });
+    await this.dx3.open(interaction, request, nestedOption<string>(sub, "note"));
+  }
+
+  private async handleDx3Help(interaction: Interaction, term?: string): Promise<void> {
+    if (term?.trim().toLocaleLowerCase() === "robot") {
+      await this.reply(interaction, DX3_HELP_ROBOT, true);
+      return;
+    }
+    if (!this.dx3Help) throw new Error("DX3 規則詞條尚未載入");
+    const result = this.dx3Help.search(term);
+    if (result.type === "home") {
+      await this.reply(interaction, `**DX3 規則查詢**\n主要分類：${result.categories.join("、")}\n請使用 \`/dx3 help term:<詞條或分類>\` 繼續縮小範圍。`, true);
+      return;
+    }
+    if (result.type === "category") {
+      const lines = [`**DX3｜${escapeMarkdown(result.label)}**`];
+      if (result.categories.length) lines.push(`子分類：${result.categories.join("、")}`);
+      if (result.entries.length) lines.push(`可查詞條：${result.entries.join("、")}`);
+      lines.push("請直接搜尋更具體的詞條；一次只展開一條規則，避免刷頻。");
+      await this.reply(interaction, lines.join("\n"), true);
+      return;
+    }
+    if (result.type === "candidates") {
+      await this.reply(interaction, `沒有完全相同的詞條。你是不是想查：${result.candidates.join("、")}`, true);
+      return;
+    }
+    if (result.type === "missing") {
+      await this.reply(interaction, "找不到這個 DX3 詞條；骰塔不會自行生成不存在的規則。", true);
+      return;
+    }
+    const userId = actorId(interaction);
+    await replyInteractionData(interaction, {
+      content: formatHelpEntry(result.entry, false).slice(0, 1_950),
+      flags: 64,
+      components: interaction.channel_id ? this.dx3.helpComponents(result.entry, userId) : [],
+    });
   }
 
   private async handleSc(interaction: Interaction, subcommand: CommandOption): Promise<void> {

@@ -17,7 +17,8 @@
 - `/table roll`、`list`、`show`、`delete`
 - `/privacy` 直接查看資料保存方式
 - CoC 7版 `/cc check`、`/cc sc`、單項／批次技能成長、本場成功技能清單、一般對抗與車卡擲骰面板
-- `/help`、`/help robot`、`/cc help robot` 與 `/cc help <詞條>` 分層說明；CoC 規則詞條支援分類、別名、近似搜尋、KP 資料隔離與公開按鈕
+- Double Cross 3rd `/dx3 check` 判定面板：支援 `10DX+5@8>=20`、預填後手動調整、逐顆骰值、Critical 鏈與完整加減算式
+- `/help`、`/help robot`、`/cc help` 與 `/dx3 help` 分層說明；CoC／DX3 規則詞條支援分類、別名、近似搜尋與公開按鈕
 - `/trpg session`、CoC 狀態／資源、持有物、recap 白板、分流 Thread 與 `/save` JSON 備份
 - guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫
 - Discord Gateway 斷線重連、session resume 及 rate-limit 基本處理
@@ -48,9 +49,12 @@ src/
   evaluator.ts             骰式求值、完整 trace、資源限制
   engine.ts                批次執行及 Discord 文字格式
   discord/                 Gateway、REST、Slash Command 與事件處理
+  dx3/                     DX3 判定規則與互動面板
   tables/                  骰表解析、匯入 session、持久化
 test/                      Node 內建測試
 data/COC_規則詞條.csv       CoC Help 的 13 欄詞條資料
+data/DX3_規則詞條.csv       DX3 Help 與網站共用詞條
+docs/03_DX3.md             DX3 指令、規則與驗收規格
 ```
 
 ## Discord 準備
@@ -88,7 +92,7 @@ data/COC_規則詞條.csv       CoC Help 的 13 欄詞條資料
 
 ## 免費部署：GitHub + Render
 
-完整步驟與驗收見 [部署規格](docs/00_DEPLOYMENT.md)。CoC 詞條隨 `main` 一起部署，Render 啟動時從 [`data/COC_規則詞條.csv`](data/COC_規則詞條.csv) 載入。可在 Discord 用 `/cc help term:年齡調整`、`/cc help term:卡特` 或 `/cc help term:重要人物` 驗證；內容與權限見 [CoC 規格](docs/02_COC.md)。
+完整步驟與驗收見 [部署規格](docs/00_DEPLOYMENT.md)。CoC 與 DX3 詞條隨 `main` 一起部署，Render 啟動時分別從 [`data/COC_規則詞條.csv`](data/COC_規則詞條.csv) 與 [`data/DX3_規則詞條.csv`](data/DX3_規則詞條.csv) 載入。可用 `/cc help term:年齡調整`、`/dx3 help term:Critical` 與 `/dx3 check expression:10DX+5@8>=20` 驗證；DX3 詳細內容見 [DX3 規格](docs/03_DX3.md)。
 
 1. 把本專案提交到一個 GitHub Repo。GitHub 只保存程式碼，不保存任何伺服器或使用者資料。
 2. 在 Render 選擇 **New → Blueprint**，連接該 Repo。Render 會讀取根目錄的 `render.yaml`。
@@ -99,7 +103,7 @@ data/COC_規則詞條.csv       CoC Help 的 13 欄詞條資料
    - `DISCORD_OWNER_USER_ID`
    - `RENDER_API_KEY`（選填；若要啟用 80%／95% 額度保護才需要）
    - `RENDER_SERVICE_ID`（選填；同上）
-4. 套用 Blueprint。Slash Commands 只需在指令結構有變更時明確執行一次 `npm run register`；冷啟動不會重複註冊，以免 Render 共用出口被 Discord 限制時搶先觸發封鎖。
+4. 套用 Blueprint。Bot 連上 Discord 後會先比對既有 Slash Commands；只有結構有變更時才背景同步，因此合併含 `/dx3` 的版本後會沿用原 Application 註冊新指令，也可用 `npm run register` 手動同步。
 5. Render 會自動提供 `RENDER_EXTERNAL_URL`，不必手動填 `PUBLIC_URL`。部署完成後，開啟 Render 提供的 `.onrender.com` 網址；頁面會顯示主機啟動中或 Discord Bot 已上線，並提供邀請與管理按鈕。
 
 在 Discord Developer Portal 的 OAuth2 Redirects 加入 `PUBLIC_URL/oauth/callback`。申請人會先以 Discord 登入；網頁只列出其擁有管理權限的伺服器。機器人擁有者本人可完成首次安裝，其他人則必須等待擁有者在 Discord 私訊中按「同意」。
