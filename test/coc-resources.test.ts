@@ -4,6 +4,26 @@ import { applyHpDamage, applyMpSpend } from "../src/coc/resources.ts";
 import { MemoryGuildDataStore } from "../src/trpg/guild-data-store.ts";
 import { TrpgService } from "../src/trpg/service.ts";
 import { SequenceRandomSource } from "../src/rng.ts";
+import { ResourceInteractions } from "../src/discord/resource-interactions.ts";
+
+test("治療表單只問缺少的數值", async () => {
+  const trpg = new TrpgService(new MemoryGuildDataStore());
+  const session = await trpg.startSession("1", "2", "3", ["4"]);
+  const resources = new ResourceInteractions("fake", "bot", trpg);
+  const slash = { id: "heal", token: "heal", type: 2, guild_id: "1", channel_id: "2", member: { user: { id: "4" } } };
+  const requests: any[] = [], original = globalThis.fetch;
+  globalThis.fetch = async (_input, options) => { requests.push(JSON.parse(String(options?.body))); return new Response("{}"); };
+  try {
+    const fields = async (form: Parameters<typeof resources.askHealing>[4]) => {
+      await resources.askHealing(slash, "4", "firstaid", session, form);
+      const custom_id = requests.at(-1).components[0].components[0].custom_id;
+      await resources.handle({ ...slash, id: "button", type: 3, data: { custom_id } });
+      return requests.at(-1).data.components.map((row: any) => row.components[0].custom_id);
+    };
+    assert.deepEqual(await fields({ needsSkill: true, needsHp: false, current: 8, max: 10 }), ["value"]);
+    assert.deepEqual(await fields({ skill: 55, needsSkill: true, needsHp: true, current: 8 }), ["max"]);
+  } finally { globalThis.fetch = original; }
+});
 
 test("共用傷害處理 HP 重傷、瀕死、直接死亡與 MP 超支", () => {
   const player = { userId: "4", hpCurrent: 12, hpMax: 12, mpCurrent: 2, mpMax: 10 };

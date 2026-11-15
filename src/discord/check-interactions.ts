@@ -3,7 +3,7 @@ import { runCocCheck } from "../coc/checks.ts";
 import { canMarkGrowth } from "../coc/check-rules.js";
 import type { TrpgService } from "../trpg/service.ts";
 import type { FeatureInteraction } from "./feature-interactions.ts";
-import { deferInteractionResponse, discordRequest, editDiscordMessage, replyInteraction, sendInteractionFollowup, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
+import { deferInteractionResponse, discordRequest, editDiscordMessage, replyInteraction, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
 
 type Action = { kind: "luck" | "choose" | "confirm" | "growth" | "growth-submit"; guild: string; scope: string; channel: string; owner: string; session?: string; event: string; content: string; message: string; difficulty?: "regular" | "hard" | "extreme"; expires: number };
 export class CheckInteractions {
@@ -22,7 +22,7 @@ export class CheckInteractions {
     const eligible = canMarkGrowth({ level: result.level, attributeName, skillName: skill });
     const recorded = await this.trpg.recordCocCheck(interaction.guild_id, interaction.channel_id, { userId: actor, targetValue: target, roll: result.roll, level: result.level, source: sourceName ? "sheet" : "manual", skillName: skill, attributeName, note, growthEligible: Boolean(skill) && eligible }, event);
     const label = sourceName ?? skill;
-    const content = [`**${safe(label ?? note ?? "檢定")} ${target}**`, ...(label && note ? [`備註：${safe(note)}`] : []), `1D100 = ${String(result.roll).padStart(2, "0")}`, `**${result.level}**`, `一般：${result.regular}｜困難：${result.hard}｜極難：${result.extreme}`, ...(!recorded ? ["目前未開團，本次檢定不計入場次紀錄。"] : [])].join("\n");
+    const content = [`**${safe(label ?? note ?? "檢定")} ${target}**`, ...(label && note ? [`備註：${safe(note)}`] : []), `1D100 = ${String(result.roll).padStart(2, "0")}`, `**${result.level}**`, `一般：${result.regular}｜困難（÷2）：${result.hard}｜極難（÷5）：${result.extreme}`, ...(!recorded ? ["目前未開團，本次檢定不計入場次紀錄。"] : [])].join("\n");
     await updateDeferredComponentMessage(this.applicationId, interaction, content, []);
     if (!recorded) return;
     const session = await this.trpg.getSession(interaction.guild_id, interaction.channel_id);
@@ -63,7 +63,7 @@ export class CheckInteractions {
       } else if (action.kind === "choose") {
         const difficulty = interaction.data?.values?.[0]; if (!["regular", "hard", "extreme"].includes(difficulty ?? "")) throw new Error("成功門檻不合法");
         const threshold = difficulty === "regular" ? event.targetValue : Math.floor(event.targetValue / (difficulty === "hard" ? 2 : 5));
-        await updateDeferredComponentMessage(this.applicationId, interaction, `確定花費 ${event.roll - threshold} Luck，將原骰 ${event.roll} 調整為 ${threshold}？`, [{ type: 1, components: [{ type: 2, style: 3, label: "確定花費 Luck", custom_id: this.id({ ...action, kind: "confirm", difficulty: difficulty as Action["difficulty"] }) }] }]);
+        await updateDeferredComponentMessage(this.applicationId, interaction, `花費 Luck：原骰 ${event.roll} − 成功門檻 ${threshold} = ${event.roll - threshold}。確定套用？`, [{ type: 1, components: [{ type: 2, style: 3, label: "確定花費 Luck", custom_id: this.id({ ...action, kind: "confirm", difficulty: difficulty as Action["difficulty"] }) }] }]);
       } else {
         const text = action.kind === "confirm" ? await this.trpg.spendCheckLuck(action.guild, action.scope, actor!, action.event, action.difficulty!, action.session)
           : await this.markGrowth(interaction, action, event.skillName, event.targetValue);
@@ -71,7 +71,6 @@ export class CheckInteractions {
         await updateDeferredComponentMessage(this.applicationId, interaction, text, []);
         if (action.kind === "confirm") {
           await editDiscordMessage(this.token, action.channel, action.message, { content: `${action.content}\n\n${text}`, components: [], allowed_mentions: { parse: [] } });
-          await sendInteractionFollowup(this.applicationId, interaction.token, `<@${actor}>\n${text}`, false);
         }
       }
     } catch (error) { await updateDeferredComponentMessage(this.applicationId, interaction, error instanceof Error ? error.message : "操作失敗", []); }

@@ -268,7 +268,7 @@ export class DiscordHandlers {
           ? await this.trpg.damageHp(context.guildId, context.channelId, context.userId, target, amount, baseline)
           : await this.trpg.healHp(context.guildId, context.channelId, context.userId, target, amount, baseline);
         const session = await this.trpg.getSession(context.guildId, context.channelId);
-        const components = session ? this.resources.conComponents(context.guildId, context.channelId, context.channelId, session, target) : [];
+        const components = session ? this.resources.conComponents(context.guildId, context.channelId, session, target) : [];
         if (components.length) await this.replyWithComponents(interaction, text, components);
         else await this.reply(interaction, text, false);
         return;
@@ -371,13 +371,18 @@ export class DiscordHandlers {
         const session = await this.trpg.getSession(context.guildId, context.channelId);
         const player = session?.players.find((item) => item.userId === target);
         const pulp = player?.hpInjuryRules === undefined ? session && usesPulpCombat(session, target) : player.hpInjuryRules === "pulp";
-        if ((player?.hpCurrent === undefined || player?.hpMax === undefined) && (current === undefined || max === undefined) || value === undefined && (healing.name !== "recovery" || !pulp && player?.hpMajorWound && player.conValue === undefined)) {
-          await this.resources.askHealing(interaction, target, healing.name as "firstaid" | "medicine" | "recovery", value, nestedOption<boolean>(healing, "late")); return;
+        const hpCurrent = player?.hpCurrent ?? current, hpMax = player?.hpMax ?? max;
+        const needsHp = hpCurrent === undefined || hpMax === undefined;
+        const needsSkill = healing.name !== "recovery" || Boolean(!pulp && player?.hpMajorWound);
+        const skill = value ?? (healing.name === "recovery" ? player?.conValue : undefined);
+        if (needsHp || needsSkill && skill === undefined) {
+          await this.resources.askHealing(interaction, target, healing.name as "firstaid" | "medicine" | "recovery", session,
+            { skill, needsSkill, needsHp, current: hpCurrent, max: hpMax, late: nestedOption<boolean>(healing, "late") }); return;
         }
         await this.runDeferred(interaction, false, false, () => this.trpg.treatHp(
           context.guildId, context.channelId, context.userId, nestedOption<string>(healing, "player") ?? context.userId,
           healing.name as "firstaid" | "medicine" | "recovery", value,
-          { late: nestedOption<boolean>(healing, "late"), baseline: current === undefined || max === undefined ? undefined : { current, max } },
+          { late: nestedOption<boolean>(healing, "late"), baseline: hpCurrent === undefined || hpMax === undefined ? undefined : { current: hpCurrent, max: hpMax } },
         ));
         return;
       }

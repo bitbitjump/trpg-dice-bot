@@ -40,7 +40,7 @@ export type CombatState = {
 };
 export type ChaseActor = { id: string; role: "pursuer" | "escape" | "observer"; mov: number; dex: number; checkValue: number; vehicle: boolean; speedRoll: number; adjustedMov: number; position: number; ap: number; apMax: number; done: boolean };
 export type ChaseObstacle = { from: number; name: string; skill: string; difficulty: "regular" | "hard" | "extreme"; damage?: string };
-export type ChaseState = { active: boolean; round: number; locations: string[]; phase?: "preparing" | "running"; revision?: number; actors?: ChaseActor[]; obstacles?: ChaseObstacle[]; order?: string[]; gap?: number; panel?: { channelId: string; messageId: string } };
+export type ChaseState = { id?: string; active: boolean; round: number; locations: string[]; phase?: "preparing" | "running"; revision?: number; actors?: ChaseActor[]; obstacles?: ChaseObstacle[]; order?: string[]; gap?: number; lastResult?: string; panel?: { channelId: string; messageId: string; page?: number } };
 export type SceneResult = { text: string; privateText?: string };
 
 export class CocScenes {
@@ -60,7 +60,7 @@ export class CocScenes {
         session.combat = { id: randomUUID(), active: true, round: 1, rules: rules ?? "coc", phase: "preparing", revision: 0, actors: [], order: [] };
         for (const npc of session.npcs ?? []) { npc.id ??= `npc-${randomUUID()}`; session.combat.actors!.push(combatActor(npc.id, npc.dex, npc.attacks)); }
       }
-      if (kind === "chase" && !session.chase?.phase) session.chase = { active: true, round: 1, phase: "preparing", revision: 0, locations: [], actors: [], obstacles: [], order: [], gap: 2 };
+      if (kind === "chase" && (!session.chase?.phase || !session.chase.active)) session.chase = { id: randomUUID(), active: true, round: 1, phase: "preparing", revision: 0, locations: [], actors: [], obstacles: [], order: [], gap: 2 };
     }, kind === "combat" ? actor : undefined);
   }
 
@@ -284,19 +284,24 @@ export class CocScenes {
         if (/DB/iu.test(counterDamage) && target.damageBonus === undefined) throw new Error("反擊傷害需要防禦者 DB，尚未擲骰");
       }
       if (targetBuild !== undefined) target.buildValue = number(targetBuild, "Build", -100);
+      const lines: string[] = [];
       if (pending.maneuver) {
         if (target.buildValue === undefined) throw new Error("戰技首次需要目標 Build");
         const difference = target.buildValue - aState.buildValue!;
+        lines.push(`體格差：守方 ${target.buildValue} − 攻方 ${aState.buildValue} = ${difference}`);
         if (difference >= 3) {
           combat.pending = undefined;
           spendAttack(attacker);
           combat.revision = (combat.revision ?? 0) + 1;
-          combat.lastResult = "攻擊者 Build 小 3 或以上，戰技無法成功，沒有擲骰。";
+          combat.lastResult = [...lines, "攻方體格小 3 或以上，戰技無法成功，沒有擲骰。"].join("\n");
           return { text: combat.lastResult };
         }
-        bonus = Math.max(-2, bonus - Math.max(0, difference));
+        if (difference > 0) {
+          const subtotal = bonus - difference;
+          bonus = Math.max(-2, subtotal);
+          lines.push(`戰技獎懲骰：手動 ${pending.bonus} − 體格差 ${difference} = ${subtotal}${subtotal !== bonus ? ` → 套用 ${bonus}` : ""}`);
+        }
       }
-      const lines: string[] = [];
       if (pending.rules) lines.push(`本次傷勢規則：${pending.rules === "pulp" ? "Pulp Cthulhu" : "CoC 7 版"}`);
       const pulp = (id: string) => pending.rules === undefined ? usesPulpCombat(session, id) : pending.rules === "pulp";
       if (attacker.surprise || findCombat(combat, pending.targetId).surprise) lines.push("本次存在突襲／措手不及標記，請 KP 確認攻防資格與情境修正。");
@@ -305,8 +310,18 @@ export class CocScenes {
         const weapon = attacker.weapons.find((item) => item.id === pending.weapon.id) ?? pending.weapon;
         let cover = false;
         if (mode === "dodge") { const check = percentile(value, 0, this.random); lines.push(`俯衝躲避：${check.text} → ${check.result.level}`); cover = successful(check.result); }
+        const terms = [
+          ...(attacker.aimed ? [{ label: "瞄準", amount: 1 }] : []),
+          ...(cover ? [{ label: "俯衝躲避", amount: -1 }] : []),
+          ...(pending.shots > 1 ? [{ label: "連射", amount: -1 }] : []),
+        ];
+        const subtotal = terms.reduce((total, { amount }) => total + amount, bonus);
+        const modifiers = Math.max(-2, Math.min(2, subtotal));
+        if (bonus || terms.length) {
+          const detail = terms.map(({ label, amount }) => ` ${amount > 0 ? "+" : "−"} ${label} ${Math.abs(amount)}`).join("");
+          lines.push(`射擊獎懲骰：手動 ${bonus}${detail} = ${subtotal}${subtotal !== modifiers ? ` → 套用 ${modifiers}` : ""}`);
+        }
         for (let index = 0; index < pending.shots; index++) {
-          const modifiers = Math.max(-2, Math.min(2, bonus + (attacker.aimed ? 1 : 0) - (cover ? 1 : 0) - (pending.shots > 1 ? 1 : 0)));
           const attack = percentile(pending.weapon.skillValue, modifiers, this.random);
           weapon.shots++; lines.push(`${index + 1}# 射擊：${attack.text} / ${pending.weapon.skillValue} → ${attack.result.level}`);
           if (attack.result.roll >= pending.fault!) { lines.push(`達武器故障值 ${pending.fault}，槍械故障；停止後續射擊。`); break; }
@@ -354,7 +369,8 @@ export class CocScenes {
       const adjustment = speed ? speed.level === "大成功" || speed.level === "極難成功" ? 1 : successful(speed) ? 0 : -1 : 0;
       chase.actors!.push({ ...input, id: target, speedRoll: speed?.roll ?? 0, adjustedMov: Math.max(0, input.mov + adjustment), position: 0, ap: 0, apMax: 0, done: false });
       chase.revision = (chase.revision ?? 0) + 1;
-      return { text: speed ? `${actorLabel(session, target)} ${input.vehicle ? "駕駛" : "CON"} 速度檢定：1D100 = ${speed.roll} / ${input.checkValue} → ${speed.level}\n本次 MOV ${input.mov} → ${Math.max(0, input.mov + adjustment)}` : "已登記為本次追逐旁觀者。" };
+      chase.lastResult = speed ? `${actorLabel(session, target)} ${input.vehicle ? "駕駛" : "CON"} 速度檢定：1D100 = ${speed.roll} / ${input.checkValue} → ${speed.level}\n本次 MOV：基礎 ${input.mov} ${adjustment < 0 ? "−" : "+"} 檢定修正 ${Math.abs(adjustment)} = ${Math.max(0, input.mov + adjustment)}` : "已登記為本次追逐旁觀者。";
+      return { text: chase.lastResult };
     });
   }
 
@@ -384,7 +400,11 @@ export class CocScenes {
       const actors = chase.actors!.filter((item) => item.role !== "observer");
       if (chase.locations.length < 3 || !actors.some((item) => item.role === "pursuer") || !actors.some((item) => item.role === "escape")) throw new Error("請先設定地點、至少一名追逐者與一名逃離者");
       const pursued = actors.filter((item) => item.role === "escape"), pursuers = actors.filter((item) => item.role === "pursuer");
-      if (pursued.every((escape) => pursuers.every((pursuer) => escape.adjustedMov > pursuer.adjustedMov))) { chase.active = false; return { text: "逃離者調整後 MOV 高於全部追逐者，追逐直接結束。" }; }
+      if (pursued.every((escape) => pursuers.every((pursuer) => escape.adjustedMov > pursuer.adjustedMov))) {
+        chase.active = false;
+        chase.lastResult = "逃離者調整後 MOV 高於全部追逐者，追逐直接結束。";
+        return { text: chase.lastResult };
+      }
       chase.phase = "running"; chase.order = actors.sort((a, b) => b.dex - a.dex).map((item) => item.id);
       const lines: string[] = [];
       for (let i = 0; i < actors.length - 1; i++) {
@@ -397,7 +417,8 @@ export class CocScenes {
       const minMov = Math.min(...actors.map((item) => item.adjustedMov));
       for (const item of actors) { item.apMax = 1 + item.adjustedMov - minMov; item.ap = item.apMax; item.position = item.role === "escape" ? chase.gap ?? 2 : 0; }
       chase.revision = (chase.revision ?? 0) + 1;
-      return { text: ["追逐開始；普通地點移動消耗 1 AP。", ...lines].join("\n") };
+      chase.lastResult = ["追逐開始，普通地點移動消耗 1 AP。", `每輪 AP = 1 + 調整後 MOV − 場上最低 MOV（${minMov}）`, ...lines].join("\n");
+      return { text: chase.lastResult };
     });
   }
 
@@ -408,7 +429,12 @@ export class CocScenes {
       if (!participant || participant.done) throw new Error("這位角色本輪已完成或不在追逐中");
       const current = chase.order!.find((id) => !chase.actors!.find((item) => item.id === id)!.done);
       if (current !== target) throw new Error("尚未輪到這位角色");
-      if (kind === "done") { participant.done = true; chase.revision = (chase.revision ?? 0) + 1; return { text: "本輪行動已完成。" }; }
+      if (kind === "done") {
+        participant.done = true;
+        chase.revision = (chase.revision ?? 0) + 1;
+        chase.lastResult = `${actorLabel(session, target)}｜本輪行動已完成。`;
+        return { text: chase.lastResult };
+      }
       const obstacle = chase.obstacles!.find((item) => item.from === participant.position);
       const extra = kind === "obstacle" ? options.bonusAp ?? 0 : 0;
       if (!Number.isInteger(extra) || extra < 0 || extra > 2) throw new Error("獎勵骰只能花 0、1 或 2 AP");
@@ -428,14 +454,17 @@ export class CocScenes {
           if (obstacle.damage) lines.push(damageResult(resourcePlayer(session, target), obstacle.damage, undefined, this.random, usesPulpCombat(session, target)));
           const loss = rollExpression({ expression: "1d3" }, this.random).results[0]!;
           participant.ap = Math.max(0, participant.ap - cost - (loss.value as number));
-          lines.push(`行動點損失：1D3 = ${loss.compact}`);
+          lines.push(`額外行動點損失：1D3 → ${loss.compact}`);
         } else participant.ap -= cost;
       } else participant.ap -= cost;
+      const apDetail = extra ? `1（處理障礙） + ${extra}（獎勵骰） = ${cost}` : String(cost);
+      lines.push(`本次行動花費 AP：${apDetail}`);
       if (kind !== "other") participant.position++;
       if (participant.ap === 0) participant.done = true;
       chase.revision = (chase.revision ?? 0) + 1;
       lines.push(`${actorLabel(session, target)}：${chase.locations[participant.position]}｜AP ${participant.ap}/${participant.apMax}${options.note ? `｜${options.note.slice(0, 200)}` : ""}`);
-      return { text: lines.join("\n") };
+      chase.lastResult = lines.join("\n");
+      return { text: chase.lastResult };
     });
   }
 
@@ -534,7 +563,9 @@ export class CocScenes {
       }
       if (publicLines.length && session.combat?.phase === "running") session.combat.lastResult = publicLines.join("\n");
       publicLines.push(`第 ${round} 輪開始。`, "【全員狀態】", ...session.players.map((player) => `<@${player.userId}> HP ${player.hpCurrent ?? "—"}/${player.hpMax ?? "—"}｜MP ${player.mpCurrent ?? "—"}/${player.mpMax ?? "—"}｜SAN ${player.sanCurrent ?? "—"}｜Luck ${player.luckCurrent ?? "—"}${player.hpDying ? "【瀕死：需 CON】" : ""}`));
-      return { text: publicLines.join("\n"), privateText: privateLines.length ? privateLines.join("\n") : undefined };
+      const text = publicLines.join("\n");
+      if (session.chase?.phase === "running" && kind === "chase") session.chase.lastResult = text;
+      return { text, privateText: privateLines.length ? privateLines.join("\n") : undefined };
     });
   }
 
@@ -660,12 +691,14 @@ function validateDamage(expression: string): void {
   parseDiceExpression(substituted);
 }
 function damageResult(target: CocPlayerState, expression: string, db: string | undefined, random: RandomSource, pulp: boolean): string {
-  if (/DB/iu.test(expression) && db === undefined) throw new Error("DB 未知，尚未套用傷害");
+  const usesDb = /DB/iu.test(expression);
+  if (usesDb && db === undefined) throw new Error("DB 未知，尚未套用傷害");
   const halfDb = /半\s*DB/iu.test(expression) ? rollExpression({ expression: db!, display: "verbose" }, random).results[0] : undefined;
   const half = halfDb ? Math.trunc(Number(halfDb.value) / 2) : 0;
   const resolved = expression.replace(/(?:半\s*)?DB/giu, (token) => `(${token.startsWith("半") ? half : db ?? "0"})`);
   const rolled = rollExpression({ expression: resolved, display: "verbose" }, random).results[0]!;
   if (typeof rolled.value !== "number" || !Number.isSafeInteger(rolled.value)) throw new Error("傷害必須產生整數");
   const breakdown = halfDb ? `半 DB：${halfDb.compact} ÷ 2 → ${half}\n` : "";
-  return `${breakdown}傷害：\`${resolved}\` = ${rolled.compact}\n${rolled.value > 0 ? applyHpDamage(target, rolled.value, pulp) : "傷害不大於 0，不變更 HP。"}`;
+  const origin = usesDb ? `傷害來源：\`${expression}\`｜角色傷害加值（DB） \`${db}\`\n` : "";
+  return `${origin}${breakdown}傷害：\`${resolved}\` → ${rolled.compact}\n${rolled.value > 0 ? applyHpDamage(target, rolled.value, pulp) : "傷害不大於 0，不變更 HP。"}`;
 }

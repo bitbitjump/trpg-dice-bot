@@ -238,6 +238,7 @@ function doAttack(mode, raw) {
   } else {
     const target = winner === "attack" ? state.guard : state.player;
     const expression = winner === "attack" ? state.damage : "1D3";
+    if (/DB/iu.test(expression)) lines.push("傷害來源：" + expression + "｜練習角色傷害加值（DB）0。");
     const rolls = expression.match(/[+-]?(?:\d*D\d+|半DB|DB|\d+)/giu).map((term) => {
       const dice = /^([+-]?)(\d*)D(\d+)$/iu.exec(term);
       if (!dice) return /DB/iu.test(term) ? term.replace(/半?DB/iu, "0") : term;
@@ -435,7 +436,11 @@ const steps = {
   },
   "combat-setup": {
     actor: "小雨", inline: true, prompt: "輸入角色目前／最大 HP 和角卡上的 DEX。",
-    fields: [["目前 HP／最大 HP", "例如 10/12"], ["DEX", "例如 70"], ["DEX 同值技能", "例如 60", undefined, true]],
+    get fields() {
+      return [["目前 HP／最大 HP", "例如 10/12", undefined, false, state.player.max === undefined ? "" : state.player.hp + "/" + state.player.max],
+        ["DEX", "例如 70", undefined, false, state.dex?.toString()],
+        ["DEX 同值技能", "例如 60", undefined, true, state.tie?.toString()]];
+    },
     demo: { "目前 HP／最大 HP": "10/12", DEX: "70", "DEX 同值技能": "60" },
     run(data) {
       const hp = hitPoints(data["目前 HP／最大 HP"]);
@@ -520,22 +525,22 @@ const steps = {
   "attack-range": {
     actor: "小雨", inline: true, prompt: "這件武器有不同距離的傷害，選這次適用的一段。",
     submit: "宣告攻擊",
-    get fields() { return [["本次傷害", "", state.weaponSlot.damage.map((band, index) => [band, "第 " + (index + 1) + " 段｜" + band])]]; },
+    get fields() { return [["本次傷害", "", state.weaponSlot.damage.map((band, index) => [band, "第 " + (index + 1) + " 段｜" + band]), false, state.weaponSlot.damage[0]]]; },
     get demo() { return { "本次傷害": state.weaponSlot.damage[0] }; },
     run(data) { return declarePracticeAttack(undefined, data["本次傷害"]); },
   },
   "attack-form": {
-    actor: "小雨", inline: true, prompt: "這裡可以只替這次攻擊變更傷勢規則和傷害。",
+    actor: "小雨", inline: true, prompt: "傷害會帶入武器骰式，多段武器預填第一段。DB 是用 STR＋SIZ 查表的角色傷害加值，這位練習角色的 DB 為 0。",
     submit: "送出攻擊",
     get fields() {
       const bands = state.weaponSlot.damage;
       return [["本次傷勢規則", "", [["default", "沿用戰鬥設定"], ["coc", "CoC 7 版"], ["pulp", "Pulp Cthulhu"]], true, "default"],
-        ...(bands.length > 1 ? [["本次傷害", "", bands.map((band) => [band, band])]] : [])];
+        ["本次傷害", "例如 1D3+DB", undefined, false, bands[0]]];
     },
     demo: {},
     run(data) {
       const rules = data["本次傷勢規則"] === "default" ? undefined : data["本次傷勢規則"];
-      return declarePracticeAttack(rules, data["本次傷害"]);
+      return declarePracticeAttack(rules, practiceDamage(data["本次傷害"]));
     },
   },
   defend: {
@@ -545,19 +550,19 @@ const steps = {
       const type = state.weaponSlot.type;
       return [[type === "firearm" ? "俯衝躲避" : "閃避", () => "dodge"],
         ...(["firearm", "missile", "thrown"].includes(type)
-          ? [["不躲避", () => { doAttack("none"); return state.guardFirst ? "next" : "done"; }]]
+          ? [["不躲避，直接結算", () => { doAttack("none"); return state.guardFirst ? "next" : "done"; }]]
           : [["反擊", () => "fight"]])];
     },
   },
   dodge: {
-    actor: "KP", inline: true, prompt: "填 NPC 的閃避技能值，送出後會擲雙方的骰。",
-    fields: [["閃避技能值", "例如 40"]],
+    actor: "KP", inline: true, prompt: "閃避預填 NPC 的 DEX ÷ 2 並捨去小數。可以改成 NPC 已登記的閃避值，送出後會擲雙方的骰。",
+    get fields() { return [["閃避技能值", "例如 40", undefined, false, String(Math.floor(state.guard.dex / 2))]]; },
     demo: { "閃避技能值": "40" },
     run(data) { doAttack("dodge", data["閃避技能值"]); return state.guardFirst ? "next" : "done"; },
   },
   fight: {
-    actor: "KP", inline: true, prompt: "填 NPC 的反擊技能值。反擊傷害在這個範例用 1D3。",
-    fields: [["反擊技能值", "例如 50"]],
+    actor: "KP", inline: true, prompt: "反擊技能預填 NPC 的近戰技能，可按這次的技能調整。範例反擊傷害為 1D3。",
+    get fields() { return [["反擊技能值", "例如 50", undefined, false, String(state.guard.skill ?? 25)]]; },
     demo: { "反擊技能值": "50" },
     run(data) { doAttack("fight", data["反擊技能值"]); return state.guardFirst ? "next" : "done"; },
   },

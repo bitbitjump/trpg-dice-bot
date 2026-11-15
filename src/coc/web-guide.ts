@@ -179,7 +179,7 @@ export const COC_GUIDE_SECTIONS = [
       <h3>恢復與急救怎麼選</h3>
       <ul>
         <li><strong>KP 已判定恢復 2 點：</strong> <code>/cc hp action:heal amount:2</code>，在 <code>action</code> 選「恢復」。HP 7/12 會變成 9/12。</li>
-        <li><strong>需要擲急救：</strong> <code>/cc heal firstaid value:50</code>，<code>value</code> 填急救技能值。KP 替團務玩家執行時，可用 <code>player</code> 選對象。</li>
+        <li><strong>需要擲急救：</strong> <code>/cc heal firstaid value:50</code>，<code>value</code> 填施治者的急救技能值。HP 已登記時直接沿用，缺資料時只補需要的欄位。KP 替團務玩家執行時，可用 <code>player</code> 選對象。</li>
       </ul>
     </div>
     ${COC_HP_PRACTICE}
@@ -198,7 +198,7 @@ export const COC_GUIDE_SECTIONS = [
     content: `<p>在 Discord 選 <code>/cc check</code>，在 <code>target</code> 填技能名稱或數字。<code>note</code> 可填這次在做什麼。</p>
     <ul>
       <li><strong>已綁角卡：</strong> <code>/cc check target:偵查 note:翻書桌</code>。技能名稱要對應自己的角卡；忘記名稱可以先用 <code>/cc sheet</code> 查。</li>
-      <li><strong>手動輸入：</strong> <code>/cc check target:60 skill:偵查 note:翻書桌</code>。骰塔會擲 1D100，列出成功等級和門檻。技能 60 的一般／困難／極難門檻是 60／30／12。KP 說這次要困難成功時，就用 30 判斷。</li>
+      <li><strong>手動輸入：</strong> <code>/cc check target:60 skill:偵查 note:翻書桌</code>。骰塔會擲 1D100，列出成功等級和門檻。技能 60 的一般／困難／極難門檻是 60／30／12，困難用技能 ÷ 2，極難用技能 ÷ 5，都捨去小數。KP 說這次要困難成功時，就用 30 判斷。</li>
       <li><strong>SAN 檢定：</strong> <code>/cc sc san:55 loss:0/1d6</code>。填目前 SAN，以及成功、失敗各會損失多少。骰塔會擲並顯示剩餘 SAN。</li>
       <li><strong>只要骰點數：</strong> 聊天室直接打 <code>2d6</code>，或用 <code>/r expression:1d100</code>。這兩種只回骰值；要留下 CoC 技能檢定紀錄，請用 <code>/cc check</code>。</li>
     </ul>`,
@@ -216,14 +216,23 @@ export const COC_GUIDE_SECTIONS = [
     <p><strong>收團順序：</strong> 如果這次要結算成長，先讓玩家做完，再由 KP 確認 <code>/trpg session end</code>。結束團務會清除這場的檢定紀錄與成長標記。</p>`,
   },
   {
+    id: "chase",
+    title: "追逐｜速度、障礙和行動點",
+    content: `<ol>
+      <li>開團後用 <code>/cc chase</code>。KP 按「設定地點」，每行輸入一個地點，再選雙方起始間距。玩家按「設定自己的準備」，選追逐者或逃離者。團務已登記的 MOV、DEX 和 CON 會先帶入。若是開車，選駕駛並填載具 MOV 和駕駛技能值。</li>
+      <li>速度檢定送出後擲一次，結果列出基礎 MOV ＋ 檢定修正。開始追逐後，每輪 AP 是 <code>1 + 自己的調整後 MOV − 場上最低 MOV</code>。例如自己的 MOV 是 9，最低是 7，每輪有 3 AP。</li>
+      <li>輪到自己就在同一面板按「移動」或「處理障礙」。普通移動花 1 AP，處理障礙花 1 AP，可再花 0～2 AP 換獎勵骰。骰值、AP 和位置會更新在同一則追逐面板。</li>
+    </ol>`,
+  },
+  {
     id: "combat",
     title: "戰鬥輪｜準備、攻防、下一輪",
     content: `<ol>
       <li><strong>用 <code>/cc combat</code> 開面板。</strong> 已開團時由團務 KP 操作。未開團時，發出指令的人是本場 KP，玩家直接按「加入戰鬥」。整場預設要用 Pulp 時用 <code>/cc combat rules:pulp</code>。開戰前按「KP 準備怪物」，可搜尋中英文範本並修改預填值，也可手動新增。誤加時在同一面板選「從本場移除怪物／NPC」。</li>
       <li><strong>玩家在開戰前新增武器。</strong> 按「設定自己的準備」→「武器管理」→選範本。骰塔會預填名稱、基礎技能值、傷害、類型及可用的容量與故障值。請按角卡修改技能值，其餘欄位也可編輯。送出後在「武器欄 1」選放入的武器。誤加武器可在「武器管理」選「移除已登記的武器」，對應快捷欄會清空。準備期間若已鎖定，先按「修改」。</li>
-      <li><strong>這場要出手的人按「加入戰鬥」。</strong> 在個人面板按「填寫 HP／DEX」，例如 HP 填 10/12，再按「準備完成」。已有團務 HP 時先核對預填值。相同 DEX 的角色需要填相關戰鬥技能值才能排序。公開面板顯示準備進度，等已入列的角色都完成後才會開放「開始戰鬥」。開打前可按「退出戰鬥」。</li>
-      <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。直接按武器即可沿用登記的技能值、傷害和故障值，槍械預設 1 發。霰彈槍等多段傷害會請你選距離；第一次用到角卡的傷害加值（DB）才會請你補填。需要改獎懲骰、發數或其他參數時，使用「調整本次攻擊」下拉選單。</li>
-      <li><strong>等目標在同一面板回應。</strong> 近戰目標選「反擊」或「閃避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。攻防骰值、傷害與 HP 會更新到面板。一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
+      <li><strong>這場要出手的人按「加入戰鬥」。</strong> 在個人面板按「填寫 HP／DEX」，例如 HP 填 10/12，再按「準備完成」。已有團務 HP、準備 DEX 或同值技能時，先核對預填值。相同 DEX 的角色需要填相關戰鬥技能值才能排序。公開面板顯示準備進度，等已入列的角色都完成後才會開放「開始戰鬥」。開打前可按「退出戰鬥」。</li>
+      <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。直接按武器即可沿用登記的技能值、傷害和故障值，槍械預設 1 發。霰彈槍等多段傷害會請你選距離；第一次用到角卡的傷害加值（DB）才會請你補填。需要改獎懲骰、發數或其他參數時，使用「調整本次攻擊」。表單預填手動獎懲骰 0、武器傷害，以及槍械的 1 發／故障值，皆可改。多段傷害預填第一段，請按距離選擇。</li>
+      <li><strong>等目標在同一面板回應。</strong> 近戰目標選「反擊」或「閃避」。反擊帶入近戰快捷武器技能，閃避預填基礎 DEX ÷ 2（捨去小數），都能改。遠程目標可選躲避，或按「不躲避，直接結算」。玩家操作自己的角色，NPC 由 KP 操作。攻防骰值、傷害與 HP 會更新到面板。一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。例如 <code>1D3+DB</code> 是武器骰加上角色傷害加值。DB 和體格（Build）都用力量 STR ＋ 體型 SIZ 查表。結算會顯示骰值和各項修正。</li>
       <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。按「下一回合」或用 <code>/cc combat action:next</code> 後，KP 可以直接開始，也可先搜尋範本或手動登記增援。如果只有其中一隻加錯，先用「移除待加入的怪物」。確認後，其餘增援依 DEX 加入下一輪。打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>
     </ol>
     <div class="guide-example">

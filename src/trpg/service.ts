@@ -545,7 +545,8 @@ export class TrpgService {
         if (!days) throw new Error("尚未經過可恢復的完整遊戲日，請由 KP 使用 /cc time 推進遊戲時間");
         player.pendingRecoveryDays = 0;
         player.lastRecoveryMinutes = session.gameElapsedMinutes;
-        return `已確認套用 ${days} 個遊戲日的自然恢復。\n${applyHpHealing(player, days * (pulp ? 2 : 1))}`;
+        const hpPerDay = pulp ? 2 : 1;
+        return `自然恢復：${days} 個遊戲日 × 每日 ${hpPerDay} HP = ${days * hpPerDay} HP\n${applyHpHealing(player, days * hpPerDay)}`;
       }
       if (kind === "recovery" && !(player.pendingRecoveryWeeks ?? 0)) throw new Error("尚未到重傷每週恢復檢定時間");
       const checkValue = value ?? (kind === "recovery" ? player.conValue : undefined);
@@ -554,7 +555,8 @@ export class TrpgService {
       if (kind === "recovery") { player.pendingRecoveryWeeks = (player.pendingRecoveryWeeks ?? 1) - 1; player.conValue = checkValue; }
       const threshold = options.late && kind === "medicine" ? check.hard : check.regular;
       const success = check.roll <= threshold && check.level !== "大失敗";
-      const lines = [`${label}檢定：1D100 = ${check.roll} / ${checkValue}｜門檻 ${threshold} → ${success ? check.level : "失敗"}`];
+      const thresholdDetail = options.late && kind === "medicine" ? `困難 ${checkValue} ÷ 2（捨去小數）= ${threshold}` : `一般 ${threshold}`;
+      const lines = [`${label}檢定：1D100 = ${check.roll}｜門檻 ${thresholdDetail} → ${success ? check.level : "失敗"}`];
       if (!success) return [...lines, "HP 未恢復。"].join("\n");
       if (kind === "firstaid") {
         player.firstAidRevision = injury;

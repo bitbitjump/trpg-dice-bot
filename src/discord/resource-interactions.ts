@@ -7,12 +7,15 @@ import { deferComponentUpdate, deferInteractionResponse, discordRequest, editDis
 
 const PAGE_SIZE = 4;
 
+type HealingForm = { skill?: number; needsSkill: boolean; needsHp: boolean; current?: number; max?: number; late?: boolean };
+
 type ResourceAction = {
   guildId: string; scopeId: string; channelId: string; sessionId?: string;
   kind: "self" | "light" | "init" | "con" | "recovery" | "treatment" | "page";
   healKind?: "firstaid" | "medicine" | "recovery";
-  skill?: number;
-  late?: boolean;
+  healing?: HealingForm;
+  con?: number;
+  kpId?: string;
   targetId?: string; ownerId?: string; page?: number; expiresAt: number;
 };
 
@@ -67,19 +70,19 @@ export class ResourceInteractions {
     this.lastPublished.set(`${guildId}:${scopeId}`, signature);
   }
 
-  conComponents(guildId: string, scopeId: string, channelId: string, session: TrpgSession, targetId: string): unknown[] {
+  conComponents(guildId: string, channelId: string, session: TrpgSession, targetId: string): unknown[] {
     const player = session.players.find((item) => item.userId === targetId);
     if (!player || player.hpDead || !player.hpConPending && !player.hpDying) return [];
-    const context = { guildId, scopeId, channelId, sessionId: session.sessionId };
+    const context = { guildId, scopeId: session.scopeId, channelId, sessionId: session.sessionId, kpId: session.kpUserId, con: player.conValue };
     return [{ type: 1, components: [{ type: 2, style: 4, label: player.hpDying ? "瀕死 CON 檢定" : "CON 檢定", custom_id: this.id({ ...context, kind: "con", targetId }) }] }];
   }
 
-  async askHealing(interaction: FeatureInteraction, target: string, kind: "firstaid" | "medicine" | "recovery", skill?: number, late?: boolean): Promise<void> {
+  async askHealing(interaction: FeatureInteraction, target: string, kind: "firstaid" | "medicine" | "recovery", session: TrpgSession | undefined, healing: HealingForm): Promise<void> {
     const actor = interaction.member?.user?.id ?? interaction.user?.id;
-    const session = interaction.guild_id && interaction.channel_id ? await this.trpg.getSession(interaction.guild_id, interaction.channel_id) : undefined;
     if (!session || !actor || !interaction.guild_id || !interaction.channel_id || !session.playerUserIds.includes(target) || actor !== target && actor !== session.kpUserId) throw new Error("請在自己的團務操作，或由 KP 指定玩家");
-    const id = this.id({ guildId: interaction.guild_id, scopeId: session.scopeId, channelId: interaction.channel_id, sessionId: session.sessionId, kind: "treatment", healKind: kind, targetId: target, ownerId: actor, skill, late });
-    await updateDeferredComponentMessage(this.applicationId, interaction, "請確認本次技能／CON；HP 未知時一併輸入目前與最大值，已知時留空。不會自行讀取角卡。", [{ type: 1, components: [{ type: 2, style: 2, label: "輸入本次治療數值", custom_id: id }] }]);
+    const id = this.id({ guildId: interaction.guild_id, scopeId: session.scopeId, channelId: interaction.channel_id, sessionId: session.sessionId,
+      kind: "treatment", healKind: kind, targetId: target, ownerId: actor, healing });
+    await updateDeferredComponentMessage(this.applicationId, interaction, "請補齊本次治療所需的數值。已登記的 HP 會直接沿用。", [{ type: 1, components: [{ type: 2, style: 2, label: "補齊治療資料", custom_id: id }] }]);
   }
 
   recoveryComponents(guildId: string, scopeId: string, channelId: string, session: TrpgSession): unknown[] {
@@ -94,19 +97,23 @@ export class ResourceInteractions {
     const action = this.actions.get(id);
     const actor = interaction.member?.user?.id ?? interaction.user?.id;
     if (!action || action.expiresAt < Date.now() || !actor || action.guildId !== interaction.guild_id
-      || action.channelId !== interaction.channel_id || action.ownerId && action.ownerId !== actor) {
+      || action.channelId !== interaction.channel_id || action.ownerId && action.ownerId !== actor
+      || action.kind === "con" && actor !== action.targetId && actor !== action.kpId) {
       await replyInteraction(this.applicationId, interaction, ["這個操作已失效或不是你的面板，請重新執行指令。"], true);
       return true;
     }
     if (interaction.type === 3 && (action.kind === "light" || action.kind === "init" || action.kind === "con" || action.kind === "treatment")) {
+      const healing = action.healing;
       // Modal 必須直接回覆此 interaction，不能先 defer 再開。
       await showInteractionModal(interaction, customId, action.kind === "light" ? "補充團務輕量資料" : action.kind === "init" ? "初始化未知資源（已知項目留空）" : action.kind === "treatment" ? "確認治療數值" : "CON 檢定", action.kind === "treatment" ? [
-        field("value", action.healKind === "recovery" ? "角色 CON" : "本次急救／醫學技能值", true, action.skill), field("current", "HP 未知才填：目前 HP"), field("max", "HP 未知才填：最大 HP"),
+        ...(healing?.needsSkill && healing.skill === undefined ? [field("value", action.healKind === "recovery" ? "角色體質（CON）" : "施治者的急救／醫學技能值", true)] : []),
+        ...(healing?.needsHp && healing.current === undefined ? [field("current", "目前 HP", true)] : []),
+        ...(healing?.needsHp && healing.max === undefined ? [field("max", "最大 HP（角卡）", true)] : []),
       ] : action.kind === "init" ? [
         field("hp", "HP 目前/最大（例如 10/12）"), field("mp", "MP 目前/最大（例如 8/10）"), field("san", "目前 SAN"), field("luck", "目前 Luck"), field("day", "今日開始時 SAN（知道才填）"),
       ] : action.kind === "light" ? [
-        field("dex", "DEX（可留空）"), field("mov", "MOV（可留空）"), field("build", "Build（可留空）"), field("db", "DB，例如 0、-1、+1d4（可留空）"), field("pow", "POW（可留空）"),
-      ] : [field("con", "角色 CON", true)]);
+        field("dex", "DEX（可留空）"), field("mov", "MOV（可留空）"), field("build", "體格（STR＋SIZ 查表）"), field("db", "傷害加值（STR＋SIZ 查表）"), field("pow", "POW（可留空）"),
+      ] : [field("con", "角色體質（CON）", true, action.con)]);
       return true;
     }
     const privateReply = action.kind !== "page";
@@ -159,9 +166,12 @@ export class ResourceInteractions {
           const raw = modalValue(interaction, name)?.trim(); if (!raw && !required) return undefined;
           if (!raw || !/^\d+$/u.test(raw)) throw new Error("數值欄位需填非負整數"); return Number(raw);
         };
-        const current = input("current"), max = input("max");
-        if ((current === undefined) !== (max === undefined)) throw new Error("HP 初始化需同時填目前與最大值");
-        content = await this.trpg.treatHp(action.guildId, action.scopeId, actor, target, action.healKind!, input("value", true), { late: action.late, baseline: current === undefined ? undefined : { current, max: max! } });
+        const healing = action.healing!;
+        const current = healing.current ?? input("current"), max = healing.max ?? input("max");
+        if (healing.needsHp && (current === undefined || max === undefined)) throw new Error("HP 初始化需同時填目前與最大值");
+        const skill = healing.skill ?? (healing.needsSkill ? input("value", true) : undefined);
+        content = await this.trpg.treatHp(action.guildId, action.scopeId, actor, target, action.healKind!, skill,
+          { late: healing.late, baseline: current === undefined || max === undefined ? undefined : { current, max } });
         this.actions.delete(id); await this.refresh(action.guildId, action.scopeId);
       } else if (action.kind === "con") {
         const raw = modalValue(interaction, "con")?.trim();
@@ -195,7 +205,7 @@ export class ResourceInteractions {
 
   private personalComponents(context: Omit<ResourceAction, "kind" | "expiresAt">, userId: string, session: TrpgSession): unknown[] {
     return [{ type: 1, components: [{ type: 2, style: 2, label: "初始化未知資源", custom_id: this.id({ ...context, kind: "init", ownerId: userId, targetId: userId }) }, { type: 2, style: 2, label: "補充 DEX／MOV／Build／DB／POW", custom_id: this.id({ ...context, kind: "light", ownerId: userId, targetId: userId }) }] },
-      ...this.conComponents(context.guildId, context.scopeId, context.channelId, session, userId),
+      ...this.conComponents(context.guildId, context.channelId, session, userId),
       ...this.recoveryComponents(context.guildId, context.scopeId, context.channelId, session),
     ];
   }
