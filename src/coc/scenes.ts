@@ -20,6 +20,7 @@ export type CombatActor = {
   slots: [string | null, string | null, string | null]; weapons: QuickWeapon[];
   attacks: number; remaining: number; aimed?: boolean; surprise?: boolean; boosted?: boolean;
   enrollmentId?: string;
+  hpConfirmed?: boolean;
 };
 export type CombatRules = "coc" | "pulp";
 type Reinforcement = {
@@ -90,15 +91,32 @@ export class CocScenes {
     });
   }
 
-  async configureCombat(guild: string, scope: string, actor: string, target: string, dex: number, tieSkill?: number, boosted = false): Promise<void> {
+  async configureCombat(guild: string, scope: string, actor: string, target: string, dex: number, tieSkill?: number, boosted = false, hp?: { current: number; max: number }): Promise<void> {
     await this.trpg.mutateSession(guild, scope, (session) => {
       ownActor(session, actor, target);
       const combat = requireCombat(session, "preparing");
       const participant = findCombat(combat, target);
       if (participant.ready) throw new Error("請先按修改解除準備鎖定");
-      participant.dex = number(dex, "DEX"); participant.tieSkill = tieSkill === undefined ? undefined : number(tieSkill, "同 DEX 的戰鬥技能"); participant.boosted = boosted;
+      const dexValue = number(dex, "DEX");
+      const tieValue = tieSkill === undefined ? undefined : number(tieSkill, "同 DEX 的戰鬥技能");
       const player = session.players.find((item) => item.userId === target);
-      if (player) player.dexValue = dex;
+      if (player) {
+        if (!hp) throw new Error("請填目前／最大 HP，例如 10/12");
+        if (!Number.isSafeInteger(hp.current) || hp.current < 0 || !Number.isSafeInteger(hp.max) || hp.max < 1) {
+          throw new Error("目前 HP 需為非負整數，最大 HP 需為正整數");
+        }
+        if ((player.hpCurrent !== undefined && player.hpCurrent !== hp.current)
+          || (player.hpMax !== undefined && player.hpMax !== hp.max)) {
+          throw new Error(`HP 已登記為 ${player.hpCurrent ?? "—"}/${player.hpMax ?? "—"}。請依團務目前數值確認，傷害或恢復請用 /cc hp`);
+        }
+        player.hpCurrent = hp.current;
+        player.hpMax = hp.max;
+        player.dexValue = dexValue;
+        participant.hpConfirmed = true;
+      }
+      participant.dex = dexValue;
+      participant.tieSkill = tieValue;
+      participant.boosted = boosted;
       combat.revision = (combat.revision ?? 0) + 1;
     });
   }
@@ -132,7 +150,8 @@ export class CocScenes {
   async ready(guild: string, scope: string, actor: string, target: string, ready: boolean): Promise<void> {
     await this.trpg.mutateSession(guild, scope, (session) => {
       ownActor(session, actor, target); const combat = requireCombat(session, "preparing"); const participant = findCombat(combat, target);
-      if (ready && participant.dex === undefined) throw new Error("第一次需要 DEX，請先設定 DEX");
+      if (ready && participant.dex === undefined) throw new Error("請先在準備資料填寫 DEX");
+      if (ready && session.playerUserIds.includes(target) && !participant.hpConfirmed) throw new Error("請先在準備資料確認自己的目前／最大 HP");
       participant.ready = ready; combat.revision = (combat.revision ?? 0) + 1;
     });
   }
@@ -141,7 +160,7 @@ export class CocScenes {
     return this.trpg.mutateSession(guild, scope, (session) => {
       kp(session, actor); const combat = requireCombat(session, "preparing");
       if (!combat.actors?.length) throw new Error("請先讓這場要出手的玩家加入戰鬥，或設定參戰 NPC");
-      if (combat.actors.some((item) => !item.ready)) throw new Error("所有已入列的角色準備完成後才能開始戰鬥");
+      if (combat.actors.some((item) => !isCombatActorReady(session, item))) throw new Error("所有已入列的角色準備完成後才能開始戰鬥。玩家請先確認自己的 HP");
       for (const item of combat.actors) {
         if (combat.actors.some((other) => other.id !== item.id && effectiveDex(other) === effectiveDex(item)) && item.tieSkill === undefined) throw new Error("相同 DEX 的角色需要補充相關戰鬥技能後才能排序");
       }
@@ -563,6 +582,10 @@ function addCombatMonster(session: TrpgSession, combat: CombatState, { weapon, .
     participant.slots[0] = weaponId;
   }
   combat.actors!.push(participant);
+}
+
+export function isCombatActorReady(session: TrpgSession, participant: CombatActor): boolean {
+  return participant.ready && (!session.playerUserIds.includes(participant.id) || participant.hpConfirmed === true);
 }
 
 function combatActor(id: string, dex?: number, attacks = 1): CombatActor { return { id, dex, ready: false, done: false, slots: [null, null, null], weapons: [], attacks: Math.max(1, attacks), remaining: Math.max(1, attacks) }; }

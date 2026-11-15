@@ -59,13 +59,18 @@ function refreshSignup() {
 function refreshCombat(round, detail) {
   const actors = [state.guard, ...state.reinforcements].filter(({ name }) => name)
     .map(({ name, dex, hp, max }) => name + "｜DEX " + dex + "｜HP " + hp + "/" + max);
-  if (state.combatJoined) actors.unshift("小雨｜DEX " + (state.dex ?? "待補") + "｜HP " + state.player.hp + "/" + state.player.max + (state.playerReady && !round ? "｜準備完成" : ""));
+  if (state.combatJoined) {
+    const hp = state.combatHpConfirmed ? state.player.hp + "/" + state.player.max : "待確認";
+    const ready = round ? "" : state.playerReady ? "｜準備完成" : "｜尚未準備";
+    actors.unshift("小雨｜DEX " + (state.dex ?? "待補") + "｜HP " + hp + ready);
+  }
   const title = round ? "第 " + round + " 輪" : "準備";
   editPanel(state.combat, ["【戰鬥｜" + title + "】", "規則：" + (state.combatRules === "pulp" ? "Pulp Cthulhu" : "CoC 7 版"), ...actors, detail].filter(Boolean).join("\n"));
 }
 
 function editPersonal(notice = "") {
-  const content = "【個人準備】｜DEX " + (state.dex ?? "未填") + "｜武器欄 1：" + (state.weaponSlot?.name ?? "無") + (notice ? "\n" + notice : "");
+  const hp = state.combatHpConfirmed ? state.player.hp + "/" + state.player.max : "未填";
+  const content = "【個人準備】｜DEX " + (state.dex ?? "未填") + "｜HP " + hp + "｜武器欄 1：" + (state.weaponSlot?.name ?? "無") + (notice ? "\n" + notice : "");
   if (state.personal) editPanel(state.personal, content);
   else state.personal = say("骰塔（僅小雨可見）", content);
 }
@@ -193,7 +198,7 @@ function integer(raw, min = 0, max = 999) {
 }
 
 function hitPoints(raw) {
-  const parts = raw.split("/").map((part) => part.trim());
+  const parts = raw.split(/[/／]/u).map((part) => part.trim());
   if (parts.length !== 2) throw new Error("HP 請填目前／最大，例如 10/12。");
   return { hp: integer(parts[0], 0, Number.MAX_SAFE_INTEGER), max: integer(parts[1], 1, Number.MAX_SAFE_INTEGER) };
 }
@@ -389,20 +394,20 @@ const steps = {
     actor: "小雨", inline: true, prompt: "小雨可加入或退出。要參戰時，再按「設定自己的準備」。",
     get buttons() {
       return [["加入戰鬥", () => { state.combatJoined = true; refreshCombat(); return "join-combat"; }],
-        ["退出戰鬥", () => { state.combatJoined = false; refreshCombat(); return "join-combat"; }],
+        ["退出戰鬥", () => { state.combatJoined = false; state.combatHpConfirmed = false; state.playerReady = false; refreshCombat(); return "join-combat"; }],
         ...(state.combatJoined ? [["設定自己的準備", () => { editPersonal(); return "prepare"; }]] : [])];
     },
     demoButton() { return this.buttons[state.combatJoined ? 2 : 0]; },
   },
   prepare: {
     actor: "小雨", inline: true,
-    get prompt() { return "個人準備｜DEX " + (state.dex ?? "未填") + "｜武器欄 1：" + (state.weaponSlot?.name ?? "無"); },
+    prompt: "先確認自己的目前／最大 HP 和 DEX，再完成準備。",
     get buttons() {
-      return [["DEX／同值技能", () => "dex-form"], ["新增武器資料", () => "weapon-preset"],
+      return [["填寫 HP／DEX", () => "combat-setup"], ["新增武器資料", () => "weapon-preset"],
         ...(state.weapon ? [["武器欄 1", () => "weapon-slot"]] : []),
         ["準備完成", () => {
-          if (state.dex === undefined || !state.weaponSlot) {
-            status.textContent = "這次練習請先填 DEX 並將武器放進欄 1。";
+          if (state.dex === undefined || !state.combatHpConfirmed || !state.weaponSlot) {
+            status.textContent = "這次練習請先填目前／最大 HP 和 DEX，再把武器放進欄 1。";
             return;
           }
           state.playerReady = true;
@@ -411,18 +416,21 @@ const steps = {
           return "battle-start";
         }]];
     },
-    demoButton() { return this.buttons[state.dex === undefined ? 0 : !state.weapon ? 1 : !state.weaponSlot ? 2 : 3]; },
+    demoButton() { return this.buttons[!state.combatHpConfirmed ? 0 : !state.weapon ? 1 : !state.weaponSlot ? 2 : 3]; },
   },
-  "dex-form": {
-    actor: "小雨", inline: true, prompt: "輸入角色卡的 DEX。",
-    fields: [["DEX", "例如 70"], ["DEX 同值技能", "例如 60", undefined, true]],
-    demo: { DEX: "70", "DEX 同值技能": "60" },
+  "combat-setup": {
+    actor: "小雨", inline: true, prompt: "輸入角色目前／最大 HP 和角卡上的 DEX。",
+    fields: [["目前 HP／最大 HP", "例如 10/12"], ["DEX", "例如 70"], ["DEX 同值技能", "例如 60", undefined, true]],
+    demo: { "目前 HP／最大 HP": "10/12", DEX: "70", "DEX 同值技能": "60" },
     run(data) {
+      const hp = hitPoints(data["目前 HP／最大 HP"]);
       const dex = integer(data.DEX.trim());
       const tie = data["DEX 同值技能"].trim();
       if (dex === state.guard.dex && !tie) throw new Error("和 NPC 的 DEX 相同時，請填同值技能。");
       state.tie = tie ? integer(tie) : 0;
       state.dex = dex;
+      state.player = hp;
+      state.combatHpConfirmed = true;
       editPersonal();
       refreshCombat();
       return "prepare";

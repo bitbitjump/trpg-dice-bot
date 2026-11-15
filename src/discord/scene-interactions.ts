@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CocScenes, actorLabel, isRangedWeapon, type ChaseActor, type CombatActor, type CombatRules, type QuickWeapon, type SceneResult } from "../coc/scenes.ts";
+import { CocScenes, actorLabel, isCombatActorReady, isRangedWeapon, type ChaseActor, type CombatActor, type CombatRules, type QuickWeapon, type SceneResult } from "../coc/scenes.ts";
 import type { CocHelpIndex } from "../coc/help.ts";
 import { MonsterPresetIndex } from "../coc/monster-presets.ts";
 import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "../coc/weapon-presets.js";
@@ -19,7 +19,7 @@ class MissingCombatPanel extends Error {
   }
 }
 type Action = { guild: string; scope: string; channel: string; session: string | undefined; revision: number; scene: Kind;
-  kind: string; owner?: string; target?: string; actorFingerprint?: string; combatId?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; preset?: string; entities?: boolean; text?: string; expires: number };
+  kind: string; owner?: string; target?: string; actorFingerprint?: string; hpForForm?: string; combatId?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; preset?: string; entities?: boolean; text?: string; expires: number };
 
 /** All player actions are re-authorized against live guild/session state, not the visible button. */
 export class SceneInteractions {
@@ -398,7 +398,8 @@ export class SceneInteractions {
           return;
         }
         if (action.kind === "config-submit") {
-          await this.engine.configureCombat(...args, target, integer(interaction, "dex"), optionalInteger(interaction, "tie"), value(interaction, "boost") === "是");
+          const hp = session.playerUserIds.includes(target) ? parseCombatHp(value(interaction, "hp")) : undefined;
+          await this.engine.configureCombat(...args, target, integer(interaction, "dex"), optionalInteger(interaction, "tie"), value(interaction, "boost") === "是", hp);
         } else if (action.kind === "weapon-submit") {
           const skill = value(interaction, "skill").replaceAll("：", ":"); const split = skill.lastIndexOf(":");
           if (split < 1) throw new Error("技能請輸入 名稱:數值，例如 格鬥(鬥毆):60");
@@ -489,17 +490,21 @@ export class SceneInteractions {
     const actors = actorsInOrder<CombatActor | ChaseActor>(scene);
     const count = Math.max(1, Math.ceil(actors.length / 8)); page = Math.min(Math.max(page, 0), count - 1);
     const displayed = actors.slice(page * 8, (page + 1) * 8);
+    let combatStartDisabled = false;
     if (action.scene === "combat") {
       const combat = session.combat!;
       lines.push(combat.rules === "pulp" ? "規則：Pulp Cthulhu（玩家英雄傷勢）" : "規則：CoC 7 版");
       if (session.combatOnly) lines.push(`獨立戰鬥｜KP <@${session.kpUserId}>`);
       if (combat.phase === "preparing") {
-        lines.push("要出手的玩家先按「加入戰鬥」，再設定自己的準備。");
+        const participants = combat.actors ?? [];
+        const readyCount = participants.filter((item) => isCombatActorReady(session, item)).length;
+        combatStartDisabled = readyCount === 0 || readyCount !== participants.length;
+        lines.push(`準備完成 ${readyCount}/${participants.length}｜入列玩家請填目前／最大 HP 和 DEX，再按「準備完成」。`);
         if (!combat.actors?.length) lines.push("目前還沒有角色入列。");
       }
       for (const actor of displayed as NonNullable<typeof combat.actors>) {
         const state = session.players.find((item) => item.userId === actor.id) ?? session.npcs?.find((item) => item.id === actor.id);
-        lines.push(`${sceneActorLabel(session, actor.id)}｜DEX ${actor.dex ?? "待補"}｜${combat.phase === "preparing" ? actor.ready ? "✅ 準備完成" : "尚未準備" : actor.done ? "已完成" : `剩 ${actor.remaining} 次攻擊`}｜HP ${state?.hpCurrent ?? "—"}/${state?.hpMax ?? "—"}${state?.hpDead ? "【死亡】" : state?.hpDying ? "【瀕死】" : state?.hpUnconscious ? "【昏迷】" : ""}${actor.surprise ? "【突襲／措手不及】" : ""}`);
+        lines.push(`${sceneActorLabel(session, actor.id)}｜DEX ${actor.dex ?? "待補"}｜${combat.phase === "preparing" ? isCombatActorReady(session, actor) ? "✅ 準備完成" : "尚未準備" : actor.done ? "已完成" : `剩 ${actor.remaining} 次攻擊`}｜HP ${state?.hpCurrent ?? "—"}/${state?.hpMax ?? "—"}${state?.hpDead ? "【死亡】" : state?.hpDying ? "【瀕死】" : state?.hpUnconscious ? "【昏迷】" : ""}${actor.surprise ? "【突襲／措手不及】" : ""}`);
       }
       if (combat.phase === "running") {
         const current = combat.order?.map((id) => combat.actors?.find((actor) => actor.id === id)).find((actor) => actor && !actor.done);
@@ -545,7 +550,7 @@ export class SceneInteractions {
     if (scene.phase === "preparing") {
       rows.unshift(row(
         this.button(action, "self", "設定自己的準備"),
-        this.button(action, "start", action.scene === "combat" ? "開始戰鬥" : "全員準備後開始", { owner: session.kpUserId }),
+        this.button(action, "start", action.scene === "combat" ? "開始戰鬥" : "全員準備後開始", { owner: session.kpUserId }, 2, combatStartDisabled),
       ));
       if (action.scene === "combat") rows.unshift(row(this.button(action, "combat-join", "加入戰鬥", {}, 1), this.button(action, "combat-leave", "退出戰鬥")));
       const npcs = (session.npcs ?? []).filter((npc) => npc.id).slice(0, 25);
@@ -587,10 +592,13 @@ export class SceneInteractions {
     if (session.combat?.phase !== "preparing") throw new Error("目前不是戰鬥準備階段");
     if (!participant) throw new Error("請先在公開面板按「加入戰鬥」");
     action = { ...action, actorFingerprint: JSON.stringify(participant) };
+    const player = session.players.find((item) => item.userId === participant.id);
+    const hp = player?.hpCurrent !== undefined && player.hpMax !== undefined ? `${player.hpCurrent}/${player.hpMax}` : "";
     const lines = [`**【個人準備】**｜DEX ${participant.dex ?? "未填"}｜${participant.ready ? "已鎖定，先按修改才能變更" : "尚未鎖定"}`];
+    if (player) lines.push(`**HP（目前／最大）** ${hp || "未填"}${participant.hpConfirmed ? "" : "｜本場待確認"}`);
     const rows: unknown[] = [];
     if (!participant.ready) {
-      rows.push(row(this.button(action, "config", "DEX／同值技能"), this.button(action, "weapon-menu", "新增武器資料")));
+      rows.push(row(this.button(action, "config", player ? "填寫 HP／DEX" : "DEX／同值技能", { hpForForm: player ? hp : undefined }), this.button(action, "weapon-menu", "新增武器資料")));
       for (let slot = 0; slot < 3; slot++) {
         const selected = participant.weapons.find((weapon) => weapon.id === participant.slots[slot]); lines.push(`欄 ${slot + 1}：${safe(selected?.name ?? "無")}`);
         rows.push(select(this.id({ ...action, kind: "slot", slot }), `武器欄 ${slot + 1}`, [{ label: "無", value: "none", default: !selected }, ...participant.weapons.map((weapon) => ({ label: weapon.name.slice(0, 100), description: `${weapon.skillName} ${weapon.skillValue}｜${weapon.damage}`.slice(0, 100), value: weapon.id, default: weapon.id === selected?.id }))]));
@@ -602,7 +610,10 @@ export class SceneInteractions {
 
   private modalFields(action: Action): unknown[] {
     switch (action.kind) {
-      case "config": return [field("dex", "DEX"), field("tie", "DEX 同值時的相關战鬥技能值", false), field("boost", "此情境先手 +50 DEX？填 是／否", false)];
+      case "config": return [
+        ...(action.hpForForm === undefined ? [] : [field("hp", "目前 HP／最大 HP，例如 10/12", true, action.hpForForm)]),
+        field("dex", "DEX"), field("tie", "DEX 同值時的相關戰鬥技能值", false), field("boost", "此情境先手 +50 DEX？填 是／否", false),
+      ];
       case "weapon": {
         const preset = findWeaponPreset(action.preset);
         const gun = preset && (preset.capacity !== undefined || preset.fault !== undefined) ? `否/${preset.capacity ?? ""}/${preset.fault ?? ""}` : undefined;
@@ -666,7 +677,7 @@ export class SceneInteractions {
   }
   private async requireSession(guild: string, scope: string): Promise<TrpgSession> { const session = await this.trpg.getSession(guild, scope); if (!session) throw new Error("目前沒有進行中的團務"); return session; }
   private base(guild: string, channel: string, session: TrpgSession, scene: Kind): Omit<Action, "kind" | "expires"> { return { guild, scope: session.scopeId, channel, session: session.sessionId, revision: session[scene]?.revision ?? 0, scene, combatId: scene === "combat" ? session.combat?.id : undefined }; }
-  private button(action: Omit<Action, "kind" | "expires">, kind: string, label: string, extra: Partial<Action> = {}, style = 2): unknown { return { type: 2, style, label, custom_id: this.id({ ...action, ...extra, kind }) }; }
+  private button(action: Omit<Action, "kind" | "expires">, kind: string, label: string, extra: Partial<Action> = {}, style = 2, disabled = false): unknown { return { type: 2, style, label, custom_id: this.id({ ...action, ...extra, kind }), ...(disabled ? { disabled } : {}) }; }
   private id(action: Omit<Action, "expires">): string { for (const [id, item] of this.actions) if (item.expires < Date.now()) this.actions.delete(id); const id = randomUUID(); this.actions.set(id, { ...action, expires: Date.now() + 20 * 60_000 }); return `cocscene:${id}`; }
   private async result(interaction: FeatureInteraction, result: SceneResult): Promise<void> { for (const chunk of splitDiscordMessage(result.text)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk, false); for (const chunk of result.privateText ? splitDiscordMessage(result.privateText) : []) await sendInteractionFollowup(this.applicationId, interaction.token, chunk, true); }
   private async privateResult(interaction: FeatureInteraction, text: string): Promise<void> {
@@ -694,6 +705,11 @@ function value(interaction: FeatureInteraction, id: string): string {
     }
   }
   return "";
+}
+function parseCombatHp(raw: string): { current: number; max: number } {
+  const pair = /^(\d+)\s*[/／]\s*(\d+)$/u.exec(raw);
+  if (!pair) throw new Error("請填目前／最大 HP，例如 10/12");
+  return { current: strictInteger(pair[1]!), max: strictInteger(pair[2]!) };
 }
 function strictInteger(raw: string): number { if (!/^-?\d+$/u.test(raw.trim()) || !Number.isSafeInteger(Number(raw))) throw new Error("數值欄位必須填安全整數"); return Number(raw); }
 function integer(interaction: FeatureInteraction, id: string): number { return strictInteger(value(interaction, id)); }

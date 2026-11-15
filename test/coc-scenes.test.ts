@@ -19,8 +19,8 @@ async function prepared(scenes: CocScenes, trpg: TrpgService, type: "melee" | "f
   await scenes.open("1", "2", "3", "combat");
   await scenes.setCombatParticipation("1", "2", "4", true);
   await scenes.setCombatParticipation("1", "2", "5", true);
-  await scenes.configureCombat("1", "2", "4", "4", 80);
-  await scenes.configureCombat("1", "2", "5", "5", 60);
+  await scenes.configureCombat("1", "2", "4", "4", 80, undefined, false, { current: 12, max: 12 });
+  await scenes.configureCombat("1", "2", "5", "5", 60, undefined, false, { current: 12, max: 12 });
   await scenes.addWeapon("1", "2", "4", "4", { name: "武器", skillName: "格鬥", skillValue: 60, damage: "1d4", type, prepared: false });
   const id = (await trpg.getSession("1", "2"))!.combat!.actors![0]!.weapons[0]!.id;
   await scenes.setWeaponSlot("1", "2", "4", "4", 0, id);
@@ -70,10 +70,15 @@ test("開團可自行報名，戰鬥只等待選擇參戰的玩家", async () =>
     assert.match(response.content, /先按「加入團務」/u);
     await click("fight4", "4", join.custom_id);
     await click("fight5", "5", join.custom_id);
-    await click("leave5", "5", leave.custom_id);
-    await scenes.configureCombat("1", "2", "4", "4", 80);
+    await assert.rejects(scenes.configureCombat("1", "2", "4", "4", 80), /目前／最大 HP/u);
+    await assert.rejects(scenes.configureCombat("1", "2", "4", "4", 80, undefined, false, { current: 10, max: 0 }), /最大 HP/u);
+    assert.equal((await trpg.getSession("1", "2"))!.players[0]!.hpCurrent, undefined);
+    await scenes.configureCombat("1", "2", "4", "4", 80, undefined, false, { current: 15, max: 10 });
     await scenes.ready("1", "2", "4", "4", true);
+    await assert.rejects(scenes.startCombat("1", "2", "3"), /所有已入列/u);
+    await click("leave5", "5", leave.custom_id);
     await scenes.startCombat("1", "2", "3");
+    assert.deepEqual((await trpg.getSession("1", "2"))!.players.map((player) => player.hpCurrent), [15, 9]);
     const started = (await trpg.getSession("1", "2"))!;
     assert.deepEqual(started.playerUserIds, ["4", "5"]);
     assert.deepEqual(started.combat!.order, ["4"]);
@@ -151,8 +156,8 @@ test("弓箭快捷攻擊公開半 DB，只在本次攻防套用手選傷勢規�
   await scenes.open("1", "2", "3", "combat");
   await scenes.setCombatParticipation("1", "2", "4", true);
   await scenes.setCombatParticipation("1", "2", "5", true);
-  await scenes.configureCombat("1", "2", "4", "4", 80);
-  await scenes.configureCombat("1", "2", "5", "5", 60);
+  await scenes.configureCombat("1", "2", "4", "4", 80, undefined, false, { current: 12, max: 12 });
+  await scenes.configureCombat("1", "2", "5", "5", 60, undefined, false, { current: 12, max: 12 });
   await scenes.addWeapon("1", "2", "4", "4", { name: "弓箭", skillName: "射擊（弓）", skillValue: 60, damage: "1d6+半DB", type: "missile", prepared: false, fault: 97 });
   const combat = (await trpg.getSession("1", "2"))!.combat!;
   await trpg.mutateSession("1", "2", (session) => {
@@ -230,7 +235,8 @@ test("他人準備不使自己的武器欄失效，同一準備按鈕不能重�
   const base = (controller as any).base("1", "2", session, "combat");
   const panel = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, session);
   const slot = panel.components[1].components[0].custom_id;
-  await scenes.configureCombat("1", "2", "5", "5", 60); await scenes.ready("1", "2", "5", "5", true);
+  await scenes.configureCombat("1", "2", "5", "5", 60, undefined, false, { current: 12, max: 12 });
+  await scenes.ready("1", "2", "5", "5", true);
   const calls: any[] = [], original = globalThis.fetch;
   globalThis.fetch = async (_url, options) => { calls.push(JSON.parse(String(options?.body))); return new Response("{}", { status: 200 }); };
   const click = { id: "s", token: "t", type: 3, guild_id: "1", channel_id: "2", member: { user: { id: "4" } }, data: { custom_id: slot, values: ["none"] } };
@@ -421,10 +427,34 @@ test("未開團也可建立面板、加入與結束獨立戰鬥", async () => {
     const active = (await trpg.getSession("1", "2"))!;
     assert.equal(active.combatOnly, true);
     assert.deepEqual(active.playerUserIds, ["4"]);
-    await trpg.initializeResources("1", "2", "4", "4", { hpCurrent: 10, hpMax: 10 });
-    await scenes.configureCombat("1", "2", "4", "4", 80);
-    await scenes.ready("1", "2", "4", "4", true);
-    await scenes.startCombat("1", "2", "3");
+    const buttonIn = (view: any, label: string) => view.components.flatMap((row: any) => row.components).find((button: any) => button.label === label);
+    const click = (id: string, owner: string, custom_id: string) => controller.handle({
+      ...slash, id, token: id, type: 3, member: { user: { id: owner } }, data: { custom_id }, message: { id: "42", content: "" },
+    });
+    const publicPanel = () => calls.findLast((body) => body.content?.includes("獨立戰鬥"));
+    assert.equal(buttonIn(panel, "開始戰鬥").disabled, true);
+    assert.equal(buttonIn(publicPanel(), "開始戰鬥").disabled, true);
+    await click("self", "4", buttonIn(panel, "設定自己的準備").custom_id);
+    const self = calls.findLast((body) => body.content?.includes("個人準備"));
+    assert.match(self.content, /HP.*未填/u);
+    await click("config", "4", buttonIn(self, "填寫 HP／DEX").custom_id);
+    const modal = calls.findLast((body) => body.type === 9).data;
+    assert.equal(modal.components[0].components[0].custom_id, "hp");
+    assert.equal(modal.components[0].components[0].required, true);
+    await controller.handle({
+      ...slash, id: "set-hp", token: "set-hp", type: 5, member: { user: { id: "4" } }, message: { id: "42", content: "" },
+      data: { custom_id: modal.custom_id, components: [
+        { components: [{ custom_id: "hp", value: "10／12" }] }, { components: [{ custom_id: "dex", value: "80" }] },
+      ] },
+    });
+    assert.equal((await trpg.getSession("1", "2"))!.players[0]!.hpCurrent, 10);
+    assert.equal(buttonIn(publicPanel(), "開始戰鬥").disabled, true);
+    const updatedSelf = calls.findLast((body) => body.content?.includes("個人準備"));
+    await click("ready", "4", buttonIn(updatedSelf, "準備完成").custom_id);
+    assert.match(publicPanel().content, /準備完成 1\/1/u);
+    assert.equal(buttonIn(publicPanel(), "開始戰鬥").disabled, undefined);
+    await click("start", "3", buttonIn(publicPanel(), "開始戰鬥").custom_id);
+    assert.equal((await trpg.getSession("1", "2"))!.combat!.phase, "running");
     const npc = await scenes.nextRound("1", "2", "3", "combat");
     assert.match(npc.text, /第 2 輪/u);
     await controller.open({ ...slash, id: "end" }, "combat", "end");
