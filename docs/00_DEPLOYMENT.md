@@ -135,7 +135,9 @@ identify guilds
 
 ### 4.2 擁有者私訊
 
-朋友提出申請時，Bot 私訊擁有者：
+Discord Developer Portal 的「安裝連結」使用自訂 URL，指向正式站的 `/oauth/start?mode=install`。使用者從 Discord 的「新增應用程式」進入時，會走同一個網站申請流程。
+
+朋友在網站送出申請時，Bot 私訊擁有者：
 
 - 申請人 Discord 顯示名稱
 - Discord username
@@ -160,7 +162,7 @@ identify guilds
 - 將申請標記為 denied。
 - 不提供最終安裝按鈕。
 
-若 Bot 透過其他連結進入未核准 guild，Bot 必須鎖定功能並自動退出。
+先前產生的直邀連結仍可能由 Discord 完成安裝。未核准 guild 的骰塔功能維持鎖定，Bot 在確認核准紀錄已載入後會退出，包含休眠期間加入而在重連時出現的 guild。
 
 ### 4.4 首次安裝例外
 
@@ -281,7 +283,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - 可恢復時 Resume，不可恢復時 Identify。
 - 重連採指數退避及 jitter。
 - 致命錯誤不得無限重連。
-- `GUILD_CREATE` 在冷啟動也可能針對既有 guild 觸發，不得重複申請或私訊。
+- `GUILD_CREATE` 在冷啟動也可能針對既有 guild 觸發。就緒後使用同一份核准紀錄檢查名單，已核准的 guild 直接保留，也不重送申請私訊。
 
 ### 7.4 Discord `/wake` 入口（原本同一隻骰塔）
 

@@ -411,8 +411,13 @@ export class ApprovalManager {
       console.warn(`核准紀錄尚未載入；為避免誤退，暫不處理伺服器 ${guildId}`);
       return false;
     }
-    await leaveGuild(this.token, guildId);
-    return true;
+    try {
+      await leaveGuild(this.token, guildId);
+      return true;
+    } catch (error) {
+      if (error instanceof Error && /^Discord API 404\b/u.test(error.message)) return false;
+      throw error;
+    }
   }
 
   private installUrl(guildId: string): string {

@@ -35,10 +35,6 @@ const cloudTextRoll = workerUrl
   ? new TextRollApprovalSync(workerUrl, config.token, () => approvals.persistedGuildSnapshot())
   : undefined;
 if (cloudTextRoll) approvals.onPersistedGuildsChanged = () => cloudTextRoll.refresh();
-// Refresh only from an already awake Render process. The Worker never polls Render.
-const approvalSyncTimer = cloudTextRoll && setInterval(() => {
-  if (gateway.status().gatewayReady) cloudTextRoll.refresh();
-}, 60_000).unref();
 const usage = new UsageMonitor(config.token, config.ownerUserId, config.renderApiKey, config.renderServiceId);
 const guildData = new DiscordGuildDataStore(config.token, config.applicationId);
 const trpg = new TrpgService(guildData);
@@ -74,7 +70,10 @@ let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {
   if (isDiscordUserActivity(eventName, data)) renderActivity.touch();
   await handlers.dispatch(eventName, data, () => renderActivity.touch());
-  if (eventName === "READY") cloudTextRoll?.refresh();
+  if (eventName === "READY") {
+    cloudTextRoll?.refresh();
+    void handlers.reconcileGuildApprovals();
+  }
   if (eventName === "READY" && !commandSyncStarted) {
     commandSyncStarted = true;
     void ensureCommandsRegistered(config.token, config.applicationId, COMMANDS, config.guildId)
@@ -82,6 +81,12 @@ const gateway = new DiscordGateway(config.token, async (eventName, data) => {
       .catch((error) => console.error("Slash Commands 背景同步失敗；Bot 其餘功能仍可使用", error));
   }
 });
+// Refresh only from an already awake Render process. The Worker never polls Render.
+const approvalSyncTimer = setInterval(() => {
+  if (!gateway.status().gatewayReady) return;
+  cloudTextRoll?.refresh();
+  void handlers.reconcileGuildApprovals();
+}, 60_000).unref();
 const webServer = startWebServer({
   port: config.port,
   applicationId: config.applicationId,
@@ -115,7 +120,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     console.log(`收到 ${signal}，正在關閉`);
     gateway.stop();
-    if (approvalSyncTimer) clearInterval(approvalSyncTimer);
+    clearInterval(approvalSyncTimer);
     usage.stop();
     webServer.close(() => { process.exitCode = 0; });
   });

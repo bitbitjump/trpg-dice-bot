@@ -3,13 +3,13 @@ import test from "node:test";
 import { DiscordHandlers } from "../src/discord/handlers.ts";
 import { UsageMonitor } from "../src/usage-monitor.ts";
 
-test("READY 後既有 guild 的 GUILD_CREATE 不會觸發核准 REST", async () => {
-  let approvalChecks = 0;
+test("Gateway 就緒後用完整核准紀錄補查休眠期間加入的 guild", async () => {
+  let snapshot: string[] | undefined;
+  let approvalLoads = 0;
+  const checked: string[] = [];
   const approvals = {
-    rejectUnauthorizedGuild: async () => {
-      approvalChecks += 1;
-      return false;
-    },
+    persistedGuildSnapshot: async () => { approvalLoads += 1; return snapshot; },
+    rejectUnauthorizedGuild: async (id: string) => { checked.push(id); return true; },
   };
   const handlers = new DiscordHandlers(
     "token",
@@ -21,12 +21,19 @@ test("READY 後既有 guild 的 GUILD_CREATE 不會觸發核准 REST", async () 
     approvals as never,
   );
 
-  await handlers.dispatch("READY", { guilds: [{ id: "existing" }] });
-  await handlers.dispatch("GUILD_CREATE", { id: "existing" });
-  assert.equal(approvalChecks, 0);
+  await handlers.dispatch("READY", { guilds: [{ id: "approved" }, { id: "added-while-asleep" }] });
+  await handlers.dispatch("GUILD_CREATE", { id: "approved" });
+  await handlers.dispatch("GUILD_CREATE", { id: "added-while-asleep" });
+  assert.equal(approvalLoads, 0);
+
+  await handlers.reconcileGuildApprovals();
+  assert.deepEqual(checked, []);
+  snapshot = ["approved"];
+  await handlers.reconcileGuildApprovals();
+  assert.deepEqual(checked, ["added-while-asleep"]);
 
   await handlers.dispatch("GUILD_CREATE", { id: "new" });
-  assert.equal(approvalChecks, 1);
+  assert.deepEqual(checked, ["added-while-asleep", "new"]);
 });
 
 test("額度低於 80% 的冷啟動只查 Render，不呼叫 Discord REST", async () => {

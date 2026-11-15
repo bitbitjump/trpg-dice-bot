@@ -63,6 +63,8 @@ const MANAGE_GUILD = 0x20n;
 export class DiscordHandlers {
   private readonly sessions = new ImportSessionStore();
   private readonly initialGuildIds = new Set<string>();
+  private readonly pendingGuildChecks = new Set<string>();
+  private checkingGuildApprovals = false;
   private readonly token: string;
   private readonly applicationId: string;
   private readonly tables: TableStore;
@@ -131,8 +133,20 @@ export class DiscordHandlers {
 
   async dispatch(eventName: string, data: unknown, onMessageActivity?: () => void): Promise<void> {
     if (eventName === "READY") {
+      this.initialGuildIds.clear();
+      this.pendingGuildChecks.clear();
       for (const guild of (data as { guilds?: Array<{ id?: string }> }).guilds ?? []) {
-        if (guild.id) this.initialGuildIds.add(guild.id);
+        if (!guild.id) continue;
+        this.initialGuildIds.add(guild.id);
+        this.pendingGuildChecks.add(guild.id);
+      }
+      return;
+    }
+    if (eventName === "GUILD_DELETE") {
+      const guild = data as { id?: string; unavailable?: boolean };
+      if (guild.id && !guild.unavailable) {
+        this.initialGuildIds.delete(guild.id);
+        this.pendingGuildChecks.delete(guild.id);
       }
       return;
     }
@@ -147,13 +161,33 @@ export class DiscordHandlers {
     if (eventName === "MESSAGE_CREATE") await this.handleMessage(data as Message, onMessageActivity);
     if (eventName === "GUILD_CREATE" && this.approvals) {
       const guildId = (data as { id?: string }).id;
-      // READY 後 Discord 會把本來就已加入的 guild 再送一次 GUILD_CREATE。
-      // 這不是新安裝，冷啟動時也不該因此讀私訊或呼叫任何 Discord REST。
-      if (guildId && this.initialGuildIds.delete(guildId)) {
-        console.log(`既有伺服器 ${guildId} 已從 Gateway 恢復；略過安裝核准 REST 檢查`);
-        return;
+      // READY 會重送既有伺服器。這批由背景檢查共用一次核准清單。
+      if (!guildId || this.initialGuildIds.delete(guildId)) return;
+      this.pendingGuildChecks.add(guildId);
+      await this.reconcileGuildApprovals();
+    }
+  }
+
+  async reconcileGuildApprovals(): Promise<void> {
+    if (!this.approvals || this.checkingGuildApprovals || !this.pendingGuildChecks.size) return;
+    this.checkingGuildApprovals = true;
+    try {
+      const persisted = await this.approvals.persistedGuildSnapshot();
+      if (!persisted) return;
+      for (const id of persisted) this.pendingGuildChecks.delete(id);
+      for (const guildId of [...this.pendingGuildChecks].slice(0, 10)) {
+        if (!this.pendingGuildChecks.delete(guildId)) continue;
+        try {
+          if (await this.approvals.rejectUnauthorizedGuild(guildId)) console.warn(`已退出未核准伺服器 ${guildId}`);
+        } catch (error) {
+          this.pendingGuildChecks.add(guildId);
+          throw error;
+        }
       }
-      if (guildId && await this.approvals.rejectUnauthorizedGuild(guildId)) console.warn(`已退出未核准伺服器 ${guildId}`);
+    } catch (error) {
+      console.warn("加入的伺服器核准檢查未完成；稍後再查", error instanceof Error ? error.name : "UnknownError");
+    } finally {
+      this.checkingGuildApprovals = false;
     }
   }
 
