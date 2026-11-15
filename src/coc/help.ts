@@ -98,6 +98,10 @@ export class CocHelpIndex {
     return this.byKey.get(normalizeHelpTerm(key));
   }
 
+  entriesUnder(path: string): CocHelpEntry[] {
+    return this.entries.filter(({ category }) => category === path || category.startsWith(`${path}/`));
+  }
+
   browse(path = ""): { categories: string[]; entries: string[] } {
     const prefix = path ? `${path}/` : "";
     const categories = new Set<string>();
@@ -109,7 +113,8 @@ export class CocHelpIndex {
         categories.add(prefix + entry.category.slice(prefix.length).split("/")[0]);
       }
     }
-    return { categories: [...categories].sort((a, b) => a.localeCompare(b, "zh-Hant")), entries };
+    const paths = [...categories].sort((a, b) => a.localeCompare(b, "zh-Hant"));
+    return { categories: paths, entries: this.withoutCategoryTopics(entries, paths) };
   }
 
   count(): number {
@@ -136,8 +141,13 @@ export class CocHelpIndex {
       type: "category",
       label,
       categories: [...categories].slice(0, limit),
-      entries: [...entries].slice(0, limit),
+      entries: this.withoutCategoryTopics(entries, categories).slice(0, limit),
     };
+  }
+
+  private withoutCategoryTopics(entries: Iterable<string>, categories: Iterable<string>): string[] {
+    const labels = new Set(Array.from(categories, (category) => normalizeHelpTerm(category.split("/").at(-1)!)));
+    return [...entries].filter((entry) => !labels.has(normalizeHelpTerm(entry)) || this.get(entry)?.kind !== "topic");
   }
 
   private validateAndIndex(): void {

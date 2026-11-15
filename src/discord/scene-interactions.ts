@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CocScenes, actorLabel, isRangedWeapon, type ChaseActor, type CombatActor, type CombatRules, type QuickWeapon, type SceneResult } from "../coc/scenes.ts";
-import { findMonsterPreset, searchMonsterPresets } from "../coc/monster-presets.ts";
+import type { CocHelpIndex } from "../coc/help.ts";
+import { MonsterPresetIndex } from "../coc/monster-presets.ts";
 import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "../coc/weapon-presets.js";
 import { splitDiscordMessage } from "../engine.ts";
 import type { TrpgService } from "../trpg/service.ts";
@@ -18,7 +19,7 @@ class MissingCombatPanel extends Error {
   }
 }
 type Action = { guild: string; scope: string; channel: string; session: string | undefined; revision: number; scene: Kind;
-  kind: string; owner?: string; target?: string; actorFingerprint?: string; combatId?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; preset?: string; text?: string; expires: number };
+  kind: string; owner?: string; target?: string; actorFingerprint?: string; combatId?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; preset?: string; entities?: boolean; text?: string; expires: number };
 
 /** All player actions are re-authorized against live guild/session state, not the visible button. */
 export class SceneInteractions {
@@ -26,13 +27,20 @@ export class SceneInteractions {
   private readonly applicationId: string;
   private readonly trpg: TrpgService;
   private readonly engine: CocScenes;
+  private readonly help: CocHelpIndex;
+  private monsterIndex?: MonsterPresetIndex;
   private readonly actions = new Map<string, Action>();
   private readonly queues = new Map<string, Promise<void>>();
   private readonly published = new Map<string, string>();
   private readonly refreshes = new Map<string, Promise<void>>();
 
-  constructor(token: string, applicationId: string, trpg: TrpgService) {
+  constructor(token: string, applicationId: string, trpg: TrpgService, help: CocHelpIndex) {
     this.token = token; this.applicationId = applicationId; this.trpg = trpg; this.engine = new CocScenes(trpg);
+    this.help = help;
+  }
+
+  private get monsters(): MonsterPresetIndex {
+    return this.monsterIndex ??= new MonsterPresetIndex(this.help);
   }
 
   sessionSignupPanel(session: TrpgSession): ScenePanel {
@@ -148,30 +156,34 @@ export class SceneInteractions {
     const round = mode === "round";
     if (!combat?.active || combat.phase !== (round ? "running" : "preparing")) throw new Error("目前的戰鬥階段已變更");
     if (combat.pending) throw new Error("請先完成待回應攻防");
-    const bound = { ...action, owner: actor, revision: combat.revision ?? 0, verb: mode, name: query };
     const queued = combat.reinforcements ?? [];
     const message = !round ? "選擇怪物範本或手動新增。確認資料後，怪物會加入戰鬥準備名單。"
       : queued.length
       ? `已有 ${queued.length} 隻怪物等待加入：${queued.slice(0, 6).map((item) => safe(item.name)).join("、")}${queued.length > 6 ? "、…" : ""}。可以繼續新增，再一起加入下一輪。`
       : "下一輪要新增怪物嗎？";
-    const matches = searchMonsterPresets(query);
+    const matches = this.monsters.search(query, action.entities);
     const pages = Math.max(1, Math.ceil(matches.length / 25));
     page = Math.min(Math.max(page, 0), pages - 1);
+    const bound = { ...action, owner: actor, revision: combat.revision ?? 0, verb: mode, name: query, page };
     const controls = [row(
       ...(round ? [this.button(bound, "round-advance", queued.length ? "帶入怪物並開始下一輪" : "不新增，開始下一輪", {}, 1)] : []),
       this.button(bound, "round-monster", queued.length ? "再新增怪物" : "新增怪物"),
       ...(round && queued.length ? [this.button(bound, "round-discard", "不帶入，開始下一輪")] : []),
     )];
     const shown = matches.slice(page * 25, (page + 1) * 25);
-    if (shown.length) controls.push(select(this.id({ ...bound, kind: "round-monster" }), "選擇怪物範本", shown.map((preset) => ({ label: preset.name, value: preset.id }))));
+    if (shown.length) controls.push(select(this.id({ ...bound, kind: "round-monster" }), "選擇怪物範本", shown.map((preset) => ({
+      label: preset.name, value: preset.id,
+      description: preset.hp === undefined || preset.dex === undefined ? `${preset.category}｜請確認 HP 和 DEX` : preset.category,
+    }))));
     controls.push(row(
       this.button(bound, "monster-search", "搜尋怪物範本"),
-      ...(query ? [this.button(bound, "monster-page", "清除搜尋", { page: 0, name: "" })] : []),
+      ...(query ? [this.button(bound, "monster-page", "清除搜尋", { page: 0, name: "" })]
+        : [this.button(bound, "monster-page", action.entities ? "瀏覽怪物" : "神祇與存在", { page: 0, entities: !action.entities })]),
       ...(page > 0 ? [this.button(bound, "monster-page", "上一頁", { page: page - 1 })] : []),
       ...(page + 1 < pages ? [this.button(bound, "monster-page", "下一頁", { page: page + 1 })] : []),
     ));
-    const searchStatus = query ? `\n搜尋「${safe(query.slice(0, 80))}」：${matches.length} 筆。` : "";
-    await updateDeferredComponentMessage(this.applicationId, interaction, message + searchStatus + (pages > 1 ? `\n範本第 ${page + 1}/${pages} 頁。` : ""), controls);
+    const searchStatus = query ? `搜尋「${safe(query.slice(0, 80))}」` : action.entities ? "神祇與存在" : "怪物";
+    await updateDeferredComponentMessage(this.applicationId, interaction, `${message}\n${searchStatus}｜${matches.length} 筆${pages > 1 ? `｜第 ${page + 1}/${pages} 頁` : ""}`, controls);
   }
 
   async npc(interaction: FeatureInteraction, name: string): Promise<void> {
@@ -241,7 +253,12 @@ export class SceneInteractions {
           await replyInteraction(this.applicationId, interaction, ["找不到武器範本，請重新開啟準備面板。"], true); return true;
         }
       }
-      if (action.kind === "round-monster") bound.preset = interaction.data?.values?.[0];
+      if (action.kind === "round-monster") {
+        bound.preset = interaction.data?.values?.[0];
+        if (bound.preset && !this.monsters.get(bound.preset)) {
+          await replyInteraction(this.applicationId, interaction, ["找不到怪物範本，請重新開啟準備面板。"], true); return true;
+        }
+      }
       const title = action.kind === "round-monster" ? action.verb === "round" ? "新增下一輪怪物" : "準備戰鬥怪物" : modalTitle(action.kind);
       await showInteractionModal(interaction, this.id(bound), title, this.modalFields({ ...action, preset: bound.preset }));
       return true;
@@ -285,7 +302,7 @@ export class SceneInteractions {
         }
         if (action.kind === "monster-menu" || action.kind === "monster-search-submit" || action.kind === "monster-page") {
           const query = action.kind === "monster-search-submit" ? value(interaction, "query") : action.name;
-          await this.showMonsterOptions(interaction, action, session, actor, action.verb ?? "prepare", query, action.page);
+          await this.showMonsterOptions(interaction, action, session, actor, action.verb ?? "prepare", query, action.kind === "monster-search-submit" ? 0 : action.page);
           return;
         }
         if (action.kind === "round-monster-submit") {
@@ -293,6 +310,9 @@ export class SceneInteractions {
           if (hp.length !== 2) throw new Error("HP 請填目前／最大，例如 8/8");
           const [build, attacks, ...extra] = value(interaction, "build").split(/[/／]/u).map((part) => part.trim());
           if (extra.length) throw new Error("體格與攻擊次數請填 Build／次數，例如 1/3");
+          if (action.preset && !attacks && this.monsters.get(action.preset)?.attacks === undefined) {
+            throw new Error("這個範本沒有固定攻擊次數。請填本場採用的次數，例如體格 6 填 6/2，體格未知可填 /2。");
+          }
           const attack = value(interaction, "monster_attack");
           const parts = attack.split(/[：:]/u).map((part) => part.trim());
           if (attack && parts.length !== 3) throw new Error("攻擊請填名稱:技能值:傷害，例如 爪擊:55:1D6");
@@ -305,7 +325,7 @@ export class SceneInteractions {
           }, nextRound);
           this.actions.delete(id);
           if (!nextRound) await this.refresh(action.guild, action.scope);
-          await this.showMonsterOptions(interaction, action, await this.requireSession(action.guild, action.scope), actor, action.verb ?? "prepare", action.name);
+          await this.showMonsterOptions(interaction, action, await this.requireSession(action.guild, action.scope), actor, action.verb ?? "prepare", action.name, action.page);
           return;
         }
         if (action.kind === "round-advance" || action.kind === "round-discard") {
@@ -606,13 +626,15 @@ export class SceneInteractions {
       case "chase-obstacle": return [field("skill", "障礙技能值"), field("bonus", "額外花費 AP 換獎勵骰 0／1／2", false, "0")];
       case "chase-other": return [field("cost", "花費 AP", true, "1"), field("note", "本次行動說明", false)];
       case "npc-edit": return [field("hp", "首次 HP 目前/最大（已知則留空）", false), field("stats", "DEX/MOV/Build（未知可留空）", false), field("attacks", "每輪攻擊次數（進行中不可重設）", false), field("db", "DB", false), field("note", "備註", false)];
-      case "monster-search": return [field("query", "怪物名稱或別名", true, action.name)];
+      case "monster-search": return [field("query", "名稱、別名或分類", true, action.name)];
       case "round-monster": {
-        const preset = findMonsterPreset(action.preset);
+        const preset = this.monsters.get(action.preset);
+        const buildAndAttacks = preset && (preset.build !== undefined || preset.attacks !== undefined) ? `${preset.build ?? ""}/${preset.attacks ?? ""}` : undefined;
+        const attacksLabel = preset && preset.attacks === undefined ? "Build／每輪攻擊次數（請確認次數）" : "體格 Build／每輪攻擊次數（選填）";
         return [
-          field("name", "怪物名稱", true, preset?.name), field("hp", "目前 HP／最大 HP，例如 8/8", true, preset && `${preset.hp}/${preset.hp}`),
-          field("dex", "DEX（決定行動順序）", true, preset && String(preset.dex)),
-          field("build", "體格 Build／每輪攻擊次數（選填）", false, preset && `${preset.build}/${preset.attacks}`),
+          field("name", "怪物名稱", true, preset?.name), field("hp", "目前 HP／最大 HP，例如 8/8", true, preset?.hp === undefined ? undefined : `${preset.hp}/${preset.hp}`),
+          field("dex", "DEX（決定行動順序）", true, preset?.dex?.toString()),
+          field("build", attacksLabel, Boolean(preset && preset.attacks === undefined), buildAndAttacks),
           field("monster_attack", "近戰攻擊 名稱:技能值:傷害（選填）", false, preset?.attack),
         ];
       }

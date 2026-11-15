@@ -610,8 +610,10 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
     const listing = index.browse(category);
     const parent = category.split("/").slice(0, -1).join("/");
     const parentLink = parent ? link("category", parent, "上一層分類") : `<a href="${escapeHtml(home)}">所有分類</a>`;
+    const categoryTopic = category ? index.get(category.split("/").at(-1)!) : undefined;
+    const intro = categoryTopic?.kind === "topic" && categoryTopic.category === parent ? `<p>${escapeHtml(categoryTopic.publicText)}</p>` : "";
     content = category
-      ? `<p class="rules-category">${parentLink}</p><h2>${escapeHtml(category.replaceAll("/", " › "))}</h2>`
+      ? `<p class="rules-category">${parentLink}</p><h2>${escapeHtml(category.replaceAll("/", " › "))}</h2>${intro}`
       : "<h2>依分類瀏覽</h2>";
     if (!listing.categories.length && !listing.entries.length) content += "<p>這個分類沒有詞條。</p>";
     if (listing.categories.length) content += links(listing.categories, "category", true);
@@ -629,7 +631,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
       <label for="rule-query">詞條名稱或別名</label>
       <div><input id="rule-query" name="q" type="search" value="${escapeHtml(query)}" maxlength="100" placeholder="${escapeHtml(selected.example)}"><button type="submit">搜尋</button></div>
     </form>
-    ${query || key || category ? `<p class="rules-category"><a href="${escapeHtml(home)}">瀏覽所有分類</a></p>` : ""}
+    ${query || key ? `<p class="rules-category"><a href="${escapeHtml(home)}">瀏覽所有分類</a></p>` : ""}
     ${content}`, COC_GUIDE_CSS + RULES_CSS, true);
 }
 

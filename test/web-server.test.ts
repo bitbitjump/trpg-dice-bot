@@ -168,6 +168,9 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位
   const cocHelp = CocHelpIndex.fromCsv([
     "key,aliases,category,kind,public_text,kp_quick_reference,related,source_basis,source_locator,notes",
     "食屍鬼,Ghoul,克蘇魯神話/怪物,detail,<script>公開文字</script>,SECRET_STATS,,internal source,internal locator,SECRET_NOTES",
+    "神祇與存在,神祇,克蘇魯神話,topic,神祇分類說明,SECRET_CATEGORY,,source,,",
+    "外神,Outer Gods,克蘇魯神話/神祇與存在,topic,外神分類說明,,,source,,",
+    "阿撒托斯,Azathoth,克蘇魯神話/神祇與存在/外神,detail,外神詞條,SECRET_STATS,,source,,",
   ].join("\n"));
   let wakes = 0;
   const server = startWebServer({
@@ -194,6 +197,14 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位
   assert.doesNotMatch(html, /SECRET_STATS|SECRET_NOTES|internal source|internal locator/u);
   const category = encodeURIComponent("克蘇魯神話/怪物");
   assert.match(await (await fetch(`${base}/rules?category=${category}`)).text(), />食屍鬼<\/a>/u);
+  const mythology = await (await fetch(`${base}/rules?category=${encodeURIComponent("克蘇魯神話")}`)).text();
+  assert.equal([...mythology.matchAll(/>神祇與存在<\/a>/gu)].length, 1);
+  const mythologySearch = await (await fetch(`${base}/rules?q=${encodeURIComponent("克蘇魯神話")}`)).text();
+  assert.equal([...mythologySearch.matchAll(/>神祇與存在<\/a>/gu)].length, 1);
+  const entities = await (await fetch(`${base}/rules?category=${encodeURIComponent("克蘇魯神話/神祇與存在")}`)).text();
+  assert.match(entities, /神祇分類說明/u);
+  assert.equal([...entities.matchAll(/>外神<\/a>/gu)].length, 1);
+  assert.doesNotMatch(entities, /SECRET_CATEGORY|SECRET_STATS/u);
   assert.match(await (await fetch(`${base}/rules?q=gho`)).text(), />食屍鬼<\/a>/u);
   assert.match(html, /href="\/rules\?system=pulp&amp;q=Ghoul">Pulp Cthulhu<\/a>/u);
   const pulp = await (await fetch(`${base}/rules?system=pulp&q=Avoid+Certain+Death`)).text();

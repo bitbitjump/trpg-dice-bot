@@ -112,7 +112,7 @@ export class DiscordHandlers {
     this.cloudTextRollScopes = cloudTextRollScopes;
     this.cloudHandlesGuild = cloudHandlesGuild;
     this.resources = new ResourceInteractions(token, applicationId, trpg);
-    this.scenes = new SceneInteractions(token, applicationId, trpg);
+    this.scenes = new SceneInteractions(token, applicationId, trpg, help);
     this.checks = new CheckInteractions(token, applicationId, trpg);
     this.buffs = new BuffInteractions(applicationId, trpg);
     this.opposed = new OpposedInteractions(applicationId);

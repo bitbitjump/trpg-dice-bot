@@ -5,6 +5,9 @@ import { TrpgService } from "../src/trpg/service.ts";
 import { MemoryGuildDataStore } from "../src/trpg/guild-data-store.ts";
 import { SequenceRandomSource } from "../src/rng.ts";
 import { SceneInteractions } from "../src/discord/scene-interactions.ts";
+import { CocHelpIndex } from "../src/coc/help.ts";
+
+const help = await CocHelpIndex.load();
 
 async function setup(sequence: number[] = []) {
   const trpg = new TrpgService(new MemoryGuildDataStore());
@@ -34,7 +37,7 @@ test("獎懲骰共用個位、00 為 100，公開全部候選", () => {
 test("開團可自行報名，戰鬥只等待選擇參戰的玩家", async () => {
   const trpg = new TrpgService(new MemoryGuildDataStore());
   const session = await trpg.startSession("1", "2", "3", []);
-  const controller = new SceneInteractions("fake", "bot", trpg);
+  const controller = new SceneInteractions("fake", "bot", trpg, help);
   const [signup, withdraw] = (controller.sessionSignupPanel(session).components as any[])[0].components;
   assert.equal(withdraw.label, "退出團務");
   const original = globalThis.fetch;
@@ -189,7 +192,7 @@ test("追逐速度只骰一次，實際 AP、障礙失敗骰與下一輪", async
 test("場景面板 modal 依 Discord 5 欄格式；他人、過期團務不能改資料", async () => {
   const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
   await scenes.setCombatParticipation("1", "2", "4", true);
-  const controller = new SceneInteractions("fake", "bot", trpg);
+  const controller = new SceneInteractions("fake", "bot", trpg, help);
   const session = (await trpg.getSession("1", "2"))!;
   const base = (controller as any).base("1", "2", session, "combat");
   const panel = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, session);
@@ -223,7 +226,7 @@ test("他人準備不使自己的武器欄失效，同一準備按鈕不能重�
   const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
   await scenes.setCombatParticipation("1", "2", "4", true);
   await scenes.setCombatParticipation("1", "2", "5", true);
-  const controller = new SceneInteractions("fake", "bot", trpg), session = (await trpg.getSession("1", "2"))!;
+  const controller = new SceneInteractions("fake", "bot", trpg, help), session = (await trpg.getSession("1", "2"))!;
   const base = (controller as any).base("1", "2", session, "combat");
   const panel = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, session);
   const slot = panel.components[1].components[0].custom_id;
@@ -242,7 +245,7 @@ test("他人準備不使自己的武器欄失效，同一準備按鈕不能重�
 test("武器範本顯示可編輯預填值，保存使用者改寫的武器欄位", async () => {
   const { trpg, scenes } = await setup(); await scenes.open("1", "2", "3", "combat");
   await scenes.setCombatParticipation("1", "2", "4", true);
-  const controller = new SceneInteractions("fake", "bot", trpg);
+  const controller = new SceneInteractions("fake", "bot", trpg, help);
   const session = (await trpg.getSession("1", "2"))!;
   const base = (controller as any).base("1", "2", session, "combat");
   const panel = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, session);
@@ -278,7 +281,7 @@ test("武器範本顯示可編輯預填值，保存使用者改寫的武器欄�
 test("KP 在開戰前搜尋怪物，以預填表單修改數值後原地加入", async () => {
   const { trpg, scenes } = await setup();
   await scenes.open("1", "2", "3", "combat");
-  const controller = new SceneInteractions("fake", "bot", trpg);
+  const controller = new SceneInteractions("fake", "bot", trpg, help);
   const current = (await trpg.getSession("1", "2"))!;
   const action = (controller as any).base("1", "2", current, "combat");
   const panel = (controller as any).publicPanel(action, current);
@@ -293,12 +296,19 @@ test("KP 在開戰前搜尋怪物，以預填表單修改數值後原地加入",
   });
   try {
     await handle(3, { custom_id: prepare.custom_id });
-    const search = calls.at(-1).components.flatMap((row: any) => row.components).find((button: any) => button.label === "搜尋怪物範本");
+    const controls = () => calls.at(-1).components.flatMap((row: any) => row.components);
+    const click = (label: string) => handle(3, { custom_id: controls().find((button: any) => button.label === label).custom_id });
+    assert.equal(controls().find((control: any) => control.type === 3).options.length, 25);
+    await click("下一頁");
+    assert.ok(controls().find((control: any) => control.type === 3).options.some(({ value }: any) => value === "喬喬人"));
+    await click("神祇與存在");
+    assert.ok(controls().find((control: any) => control.type === 3).options.some(({ value }: any) => value === "克蘇魯"));
+    const search = controls().find((button: any) => button.label === "搜尋怪物範本");
     await handle(3, { custom_id: search.custom_id });
     await handle(5, { custom_id: calls.at(-1).data.custom_id, components: fields({ query: "ghoul" }) });
     const select = calls.at(-1).components.flatMap((row: any) => row.components).find((control: any) => control.type === 3);
-    assert.deepEqual(select.options.map(({ value }: any) => value), ["ghoul"]);
-    await handle(3, { custom_id: select.custom_id, values: ["ghoul"] });
+    assert.deepEqual(select.options.map(({ value }: any) => value), ["食屍鬼"]);
+    await handle(3, { custom_id: select.custom_id, values: ["食屍鬼"] });
     const modal = calls.at(-1).data;
     assert.equal(modal.components[3].components[0].value, "1/3");
     await handle(5, { custom_id: modal.custom_id, components: fields({
@@ -309,14 +319,14 @@ test("KP 在開戰前搜尋怪物，以預填表單修改數值後原地加入",
     assert.equal(live.combat!.actors?.[0]?.attacks, 3);
     assert.equal(live.combat!.actors?.[0]?.weapons[0]?.name, "爪擊");
     assert.equal(live.combat!.actors?.[0]?.ready, true);
-    assert.deepEqual(calls.filter((body) => body.type && body.type !== 9).map((body) => body.type), [5, 6, 6]);
+    assert.deepEqual(calls.filter((body) => body.type && body.type !== 9).map((body) => body.type), [5, 6, 6, 6, 6]);
   } finally { globalThis.fetch = original; }
 });
 
 test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按鈕", async () => {
   const { trpg, scenes } = await setup([40, 90, 2]);
   await prepared(scenes, trpg);
-  const controller = new SceneInteractions("fake", "bot", trpg);
+  const controller = new SceneInteractions("fake", "bot", trpg, help);
   (controller as any).engine = scenes;
   const requests: { url: string; method: string; body: any }[] = [];
   const original = globalThis.fetch;
@@ -391,7 +401,7 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
 test("未開團也可建立面板、加入與結束獨立戰鬥", async () => {
   const trpg = new TrpgService(new MemoryGuildDataStore());
   const scenes = new CocScenes(trpg);
-  const controller = new SceneInteractions("fake", "bot", trpg);
+  const controller = new SceneInteractions("fake", "bot", trpg, help);
   const calls: any[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (_url, options) => {

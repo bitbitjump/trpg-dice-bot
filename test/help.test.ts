@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CocHelpIndex, formatPublicHelpEntry, isDelayedStatBlock } from "../src/coc/help.ts";
+import { MonsterPresetIndex } from "../src/coc/monster-presets.ts";
 
 test("載入完整 CoC CSV 並以 key、alias、分類及近似詞搜尋", async () => {
   const help = await CocHelpIndex.load();
@@ -45,4 +46,30 @@ test("年齡調整多行內容、神話人物別名與怪物的公開和 KP 欄�
   assert.ok(ghoul?.kpQuickReference && isDelayedStatBlock(ghoul));
   assert.match(formatPublicHelpEntry(ghoul), /皮克曼/u);
   assert.ok(!formatPublicHelpEntry(ghoul).includes(ghoul.kpQuickReference));
+});
+
+test("怪物範本讀取 CSV 的分類、順序、別名與可明確轉成表單的數值", async () => {
+  const help = await CocHelpIndex.load();
+  const presets = new MonsterPresetIndex(help);
+  assert.deepEqual(presets.search("").map(({ name }) => name), help.browse("克蘇魯神話/怪物").entries);
+  assert.ok(presets.search("", true).length > 25);
+  const ghoul = presets.search("Ghoul")[0]!;
+  assert.deepEqual([ghoul.hp, ghoul.dex, ghoul.build, ghoul.attacks, ghoul.attack], [13, 65, 1, 3, "格鬥:40:1D6+1D4"]);
+  assert.equal(presets.get("人面鼠")?.attack, "格鬥:35:1D4-2");
+  assert.equal(presets.get("星之彩")?.attack, undefined);
+  assert.equal(presets.get("鑽地魔蟲")?.attacks, undefined);
+  assert.equal(presets.get("奈亞拉托提普")?.hp, undefined);
+  assert.equal(presets.get("阿撒托斯")?.dex, undefined);
+  assert.equal(presets.get("克蘇魯")?.attack, "格鬥:100:1D6+21D6");
+  assert.equal(presets.get("神祇與存在"), undefined);
+  assert.equal(presets.get("外神"), undefined);
+});
+
+test("主持詞條由同一份 CSV 提供給 Discord 和網站", async () => {
+  const help = await CocHelpIndex.load();
+  assert.deepEqual(help.browse("主持").entries, ["時間流逝", "主持檢定", "主持戰鬥", "主持追逐", "主持理智檢定"]);
+  assert.equal(help.search("何時擲骰").type, "entry");
+  for (const entry of help.entriesUnder("主持")) {
+    for (const related of entry.related) assert.notEqual(help.search(related).type, "missing");
+  }
 });
