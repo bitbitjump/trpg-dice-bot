@@ -56,10 +56,15 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   assert.equal(ccGrowth.options[0].choices[0].value, "marked");
   assert.ok(cc.options.length <= 25);
 
+  const trpg = COMMANDS.find((command) => command.name === "trpg")! as any;
+  const sessionStart = trpg.options.find((item: any) => item.name === "session").options.find((item: any) => item.name === "start");
+  assert.deepEqual(sessionStart.options[0].choices.map((item: any) => item.value), ["coc", "dx3"]);
+
   const dx3 = COMMANDS.find((command) => command.name === "dx3")! as any;
-  assert.deepEqual(dx3.options.map((item: any) => item.name), ["check", "help"]);
+  assert.deepEqual(dx3.options.map((item: any) => item.name), ["check", "status", "combo", "lois", "backtrack", "damage", "help"]);
   assert.deepEqual(dx3.options[0].options.map((item: any) => item.name), ["expression", "dice", "critical", "modifier", "target", "note"]);
-  assert.equal(dx3.options[1].options[0].required, false);
+  assert.deepEqual(dx3.options.find((item: any) => item.name === "damage").options.map((item: any) => [item.name, item.required]), [["achieved", true], ["attack", false], ["note", false]]);
+  assert.equal(dx3.options.find((item: any) => item.name === "help").options[0].required, false);
 
   assert.match(BOT_HELP_HOME, /目前收錄的 TRPG 系統/u);
   assert.match(BOT_HELP_HOME, /Double Cross 3rd[\s\S]*\/dx3/u);

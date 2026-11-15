@@ -39,6 +39,8 @@ import { deferInteractionResponse, editDeferredInteraction } from "./rest.ts";
 import { usesPulpCombat } from "../coc/resources.ts";
 import { dx3Request, parseDx3Expression } from "../dx3/checks.ts";
 import { Dx3Interactions } from "../dx3/interactions.ts";
+import { Dx3SessionInteractions } from "../dx3/session-interactions.ts";
+import { rollDx3Damage } from "../dx3/session.ts";
 
 type CommandOption = { name: string; type: number; value?: string | number | boolean; options?: CommandOption[] };
 type Interaction = FeatureInteraction & {
@@ -84,6 +86,7 @@ export class DiscordHandlers {
   private readonly buffs: BuffInteractions;
   private readonly opposed: OpposedInteractions;
   private readonly dx3: Dx3Interactions;
+  private readonly dx3Session: Dx3SessionInteractions;
   private readonly dx3Help?: CocHelpIndex;
 
   constructor(
@@ -123,6 +126,7 @@ export class DiscordHandlers {
     this.buffs = new BuffInteractions(applicationId, trpg);
     this.opposed = new OpposedInteractions(applicationId);
     this.dx3 = new Dx3Interactions(token, applicationId, dx3Help);
+    this.dx3Session = new Dx3SessionInteractions(token, applicationId, trpg);
   }
 
   async dispatch(eventName: string, data: unknown, onMessageActivity?: () => void): Promise<void> {
@@ -169,10 +173,11 @@ export class DiscordHandlers {
       if (await this.sheetPanel?.handle(interaction)) return;
       if (await this.resources.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.scenes.refresh(interaction.guild_id, interaction.channel_id); return; }
       if (await this.opposed.handle(interaction)) return;
-      if (await this.scenes.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.resources.refresh(interaction.guild_id, interaction.channel_id); return; }
+      if (await this.scenes.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.dx3Session.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (await this.checks.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (await this.buffs.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (await this.dx3.handle(interaction)) return;
+      if (await this.dx3Session.handle(interaction)) return;
       if (this.approvals && await this.approvals.handleComponent(interaction)) return;
       if (await this.features.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (interaction.type !== 2 || !interaction.data?.name) return;
@@ -237,6 +242,10 @@ export class DiscordHandlers {
     const context = guildContext(interaction);
     const sub = interaction.data?.options?.[0];
     if (!sub) throw new Error("缺少 cc 子指令");
+    if (["check", "sc", "status", "hp", "mp", "luck", "item", "growth", "opposed", "buff", "hbuff", "time", "heal", "combat", "chase", "npc"].includes(sub.name)) {
+      const session = await this.trpg.getSession(context.guildId, context.channelId);
+      if (session?.system === "dx3") throw new Error("目前團務是 DX3；請使用 /dx3 指令");
+    }
     switch (sub.name) {
       case "check": {
         const target = requiredNested<string>(sub, "target").trim();
@@ -503,6 +512,26 @@ export class DiscordHandlers {
       await this.handleDx3Help(interaction, nestedOption<string>(sub, "term"));
       return;
     }
+    if (sub.name === "status") { await this.dx3Session.showStatus(interaction); return; }
+    if (sub.name === "combo" || sub.name === "lois" || sub.name === "backtrack") {
+      await this.dx3Session.openPersonal(interaction, sub.name);
+      return;
+    }
+    if (sub.name === "damage") {
+      const achieved = nestedOption<number>(sub, "achieved");
+      if (achieved === undefined) throw new Error("缺少命中達成值");
+      const attack = nestedOption<number>(sub, "attack") ?? 0;
+      const result = rollDx3Damage(achieved, attack);
+      const note = nestedOption<string>(sub, "note")?.trim();
+      await this.reply(interaction, [
+        `**【DX3 傷害${note ? `｜${escapeMarkdown(note).slice(0, 100)}` : ""}】**`,
+        `傷害骰：floor(${achieved} ÷ 10) + 1 = ${result.dice}D10`,
+        `骰值：${result.values.join("、")} → ${result.values.reduce((sum, value) => sum + value, 0)}`,
+        `攻擊力：${attack >= 0 ? "+" : ""}${attack}`,
+        `總傷害：${result.values.reduce((sum, value) => sum + value, 0)} ${attack >= 0 ? "+" : "−"} ${Math.abs(attack)} = **${result.total}**`,
+      ].join("\n"), false);
+      return;
+    }
     if (sub.name !== "check") throw new Error(`不支援 /dx3 ${sub.name}`);
     const expression = nestedOption<string>(sub, "expression")?.trim();
     const baseline = expression ? parseDx3Expression(expression) : dx3Request();
@@ -638,7 +667,8 @@ export class DiscordHandlers {
       const players = parseUserIds(nestedOption<string>(sub, "players") ?? "");
       await deferInteractionResponse(interaction, false);
       this.deferred.add(interaction);
-      const session = await this.trpg.startSession(context.guildId, context.channelId, context.userId, players);
+      const system = nestedOption<string>(sub, "system") === "dx3" ? "dx3" : "coc";
+      const session = await this.trpg.startSession(context.guildId, context.channelId, context.userId, players, system);
       const panel = this.scenes.sessionSignupPanel(session);
       await this.replyWithComponents(interaction, panel.content, panel.components);
       const message = await discordRequest<{ id: string }>(`/webhooks/${this.applicationId}/${interaction.token}/messages/@original`);
@@ -654,11 +684,14 @@ export class DiscordHandlers {
       if (session.combatOnly) throw new Error("目前只有獨立戰鬥，請用 /cc combat action:end 結束");
       if (session.kpUserId !== context.userId) throw new Error("只有目前團務 KP 可以結束團務");
       const pending = await this.trpg.sessionPendingSummary(context.guildId, context.channelId);
+      const deleting = session.system === "dx3"
+        ? "會刪除：DX3 角色狀態、侵蝕率、Combo、Lois／Titus、Backtrack 狀態與 active 分流資料。"
+        : "會刪除：session status、Combat／Chase、buff／hbuff、近期資源紀錄、本次成長標記與 active 分流狀態。";
       await replyInteractionData(interaction, {
         content: [
           "**【結束團務確認】**",
-          `本場檢定紀錄：${pending.checks} 筆｜尚未處理的成長標記：${pending.marks} 筆`,
-          "會刪除：session status、Combat／Chase、buff／hbuff、近期資源紀錄、本次成長標記與 active 分流狀態。",
+          ...(session.system === "coc" ? [`本場檢定紀錄：${pending.checks} 筆｜尚未處理的成長標記：${pending.marks} 筆`] : []),
+          deleting,
           "會保留：recap 白板、玩家持有物、已由 /save 產生的備份附件。",
           "若要保留目前狀態快照，請先取消並使用 /save。",
         ].join("\n"),

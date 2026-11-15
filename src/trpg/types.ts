@@ -80,7 +80,7 @@ export type CocCheckEvent = {
 export type TrpgSession = {
   scopeId: string;
   sessionId?: string;
-  system: "coc";
+  system: "coc" | "dx3";
   combatOnly?: boolean;
   kpUserId: string;
   playerUserIds: string[];
@@ -94,6 +94,7 @@ export type TrpgSession = {
   chase?: import("../coc/scenes.ts").ChaseState;
   npcs?: Array<{ id?: string; name: string; hpCurrent?: number; hpMax?: number; dex?: number; mov?: number; build?: number; buildValue?: number; damageBonus?: string; skillName?: string; skillValue?: number; damageExpression?: string; attacks?: number; note?: string; hpMajorWound?: boolean; hpDying?: boolean; hpUnconscious?: boolean; hpDead?: boolean }>;
   checkEvents?: CocCheckEvent[];
+  dx3?: import("../dx3/session.ts").Dx3SessionState;
 };
 
 export type TrpgNote = {

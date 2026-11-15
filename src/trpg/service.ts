@@ -25,11 +25,18 @@ export class TrpgService {
     this.store = store;
   }
 
-  async startSession(guildId: string, scopeId: string, kpUserId: string, playerUserIds: string[]): Promise<TrpgSession> {
+  async startSession(
+    guildId: string,
+    scopeId: string,
+    kpUserId: string,
+    playerUserIds: string[],
+    system: TrpgSession["system"] = "coc",
+  ): Promise<TrpgSession> {
     return this.store.update(guildId, (data) => {
       const existing = data.sessions.find((session) => session.scopeId === scopeId && session.active);
       if (existing) {
         if (!existing.combatOnly) throw new Error("目前此範圍已有進行中的團務");
+        if (system !== "coc") throw new Error("CoC 獨立戰鬥不能轉成 DX3 團務");
         if (existing.kpUserId !== kpUserId) throw new Error("請由目前獨立戰鬥的 KP 正式開團");
         delete existing.combatOnly;
         for (const userId of uniqueIds(playerUserIds)) {
@@ -39,7 +46,7 @@ export class TrpgService {
         }
         return structuredClone(existing);
       }
-      const session = newSession(scopeId, kpUserId, playerUserIds);
+      const session = newSession(scopeId, kpUserId, playerUserIds, system);
       data.sessions.push(session);
       return structuredClone(session);
     });
@@ -103,10 +110,10 @@ export class TrpgService {
   ): Promise<boolean> {
     const current = await this.store.read(guildId);
     const active = current.sessions.find((item) => item.scopeId === scopeId && item.active);
-    if (!active || active.combatOnly || !active.playerUserIds.includes(event.userId)) return false;
+    if (!active || active.system !== "coc" || active.combatOnly || !active.playerUserIds.includes(event.userId)) return false;
     return this.store.update(guildId, (data) => {
       const session = data.sessions.find((item) => item.scopeId === scopeId && item.active);
-      if (!session || session.combatOnly || !session.playerUserIds.includes(event.userId)) return false;
+      if (!session || session.system !== "coc" || session.combatOnly || !session.playerUserIds.includes(event.userId)) return false;
       session.checkEvents ??= [];
       if (!session.checkEvents.some((item) => item.id === eventId)) session.checkEvents.push({ ...event, id: eventId, occurredAt: new Date().toISOString(), growthMarked: false });
       return true;
@@ -232,6 +239,7 @@ export class TrpgService {
   async formatStatus(guildId: string, scopeId: string, requestedUserId?: string, requesterId?: string): Promise<string> {
     const data = await this.store.read(guildId);
     const session = requireSession(data, scopeId);
+    requireCocSystem(session);
     if (session.playerUserIds.length === 0) return "目前團務尚未登記玩家";
     if (!requestedUserId) {
       const lines = ["**【調查員狀態】**"];
@@ -725,7 +733,7 @@ export class TrpgService {
         } : null,
         notes: data.notes.filter((note) => note.scopeId === sourceScopeId),
         inventory: data.inventories.filter((inventory) => inventory.scopeId === sourceScopeId),
-        system_data: {},
+        system_data: session?.system === "dx3" ? { dx3: session.dx3 ?? { players: [] } } : {},
       },
     };
   }
@@ -755,6 +763,7 @@ export class TrpgService {
         active: true,
         gameElapsedMinutes: origin.gameElapsedMinutes,
         players: participants.map((id) => structuredClone(findPlayer(origin, id))),
+        ...(origin.system === "dx3" ? { dx3: { players: (origin.dx3?.players ?? []).filter((player) => participants.includes(player.userId)).map((player) => structuredClone(player)) } } : {}),
       });
       data.threads.push({ threadScopeId, originScopeId, participantUserIds: participants, createdByKpUserId: actorId, active: true });
       for (const userId of participants) {
@@ -791,6 +800,15 @@ export class TrpgService {
           if (destinationInventory) destinationInventory.items = structuredClone(sourceInventory.items);
           else data.inventories.push({ scopeId: destinationScopeId, userId, items: structuredClone(sourceInventory.items) });
         }
+        if (destination.system === "dx3") {
+          const sourceDx3 = source.dx3?.players.find((player) => player.userId === userId);
+          if (sourceDx3) {
+            const players = (destination.dx3 ??= { players: [] }).players;
+            const dx3Index = players.findIndex((player) => player.userId === userId);
+            if (dx3Index >= 0) players[dx3Index] = structuredClone(sourceDx3);
+            else players.push(structuredClone(sourceDx3));
+          }
+        }
       }
       return { updated, added };
     });
@@ -805,6 +823,7 @@ export class TrpgService {
   ): Promise<T> {
     return this.store.update(guildId, (data) => {
       const session = requireSession(data, scopeId);
+      requireCocSystem(session);
       if (!session.playerUserIds.includes(targetId)) throw new Error("指定玩家不在目前團務中");
       if (actorId !== targetId && actorId !== session.kpUserId) throw new Error("一般玩家只能修改自己的狀態");
       return operation(findPlayer(session, targetId), session);
@@ -812,12 +831,16 @@ export class TrpgService {
   }
 }
 
-function newSession(scopeId: string, kpUserId: string, playerUserIds: string[]): TrpgSession {
+function newSession(scopeId: string, kpUserId: string, playerUserIds: string[], system: TrpgSession["system"] = "coc"): TrpgSession {
   const players = uniqueIds(playerUserIds.filter((id) => id !== kpUserId));
   return {
-    sessionId: randomUUID(), scopeId, system: "coc", kpUserId, playerUserIds: players,
+    sessionId: randomUUID(), scopeId, system, kpUserId, playerUserIds: players,
     active: true, gameElapsedMinutes: 0, players: players.map((userId) => ({ userId })), checkEvents: [],
   };
+}
+
+function requireCocSystem(session: TrpgSession): void {
+  if (session.system !== "coc") throw new Error("目前團務是 DX3；請使用 /dx3 指令");
 }
 
 function requireSession(data: GuildTrpgData, scopeId: string): TrpgSession {

@@ -4,7 +4,7 @@ export const BOT_HELP_HOME = [
   "",
   "**目前收錄的 TRPG 系統**",
   "- Call of Cthulhu 7版（CoC 7版）：所有專用功能使用 `/cc`。",
-  "- Double Cross 3rd（DX3）：判定與規則查詢使用 `/dx3`。",
+  "- Double Cross 3rd（DX3）：判定、團務狀態、Combo、Lois 與 Backtrack 使用 `/dx3`。",
   "",
   "使用 `/help robot` 查看全域指令。",
   "使用 `/cc help robot` 查看 CoC 指令。",
@@ -32,9 +32,15 @@ export const BOT_HELP_ROBOT = [
 
 export const DX3_HELP_ROBOT = [
   "**【Double Cross 3rd｜可用指令】**",
+  "- `/trpg session start system:Double Cross 3rd`：建立 DX3 團務與加入面板。",
+  "- `/dx3 status`：顯示公開團務狀態；由「我的 DX3 面板」編輯 HP／侵蝕、登場及切換其他功能。",
   "- `/dx3 check`：開啟判定面板；可先填骰式或個別數值。",
   "- `/dx3 check expression:10DX+5@8>=20`：10 顆 d10、修正 +5、Critical 值 8、目標值 20。",
   "- 面板會保留目前數值；按「調整數值」可修改，按「擲骰」會直接更新同一面板。",
+  "- `/dx3 combo`：保存、選擇、編輯與使用自己的 Combo；使用時自動套用判定並增加侵蝕率。",
+  "- `/dx3 lois`：記錄最多 7 格 Lois／Titus，並追蹤泰特斯化與昇華。",
+  "- `/dx3 damage achieved:<命中達成值> attack:<攻擊力>`：擲 `floor(達成值/10)+1` 顆傷害骰。",
+  "- `/dx3 backtrack`：依有效 Lois 進行通常振、倍振或符合條件時的追加振。",
   "- `/dx3 help term:<詞條>`：查詢規則、別名或分類；省略詞條會列出分類。",
   "- 支援 `10DX+5@8>=20` 與 `10DX8+5>=20`；Critical 省略時為 10。",
 ].join("\n");

@@ -139,6 +139,17 @@ export const COMMANDS = [
           { type: STRING, name: "note", description: "判定備註", required: false, max_length: 100 },
         ],
       },
+      { type: SUBCOMMAND, name: "status", description: "顯示 DX3 團務狀態與個人操作面板" },
+      { type: SUBCOMMAND, name: "combo", description: "管理並使用自己的 DX3 Combo" },
+      { type: SUBCOMMAND, name: "lois", description: "管理自己的 Lois／Titus" },
+      { type: SUBCOMMAND, name: "backtrack", description: "開啟自己的 Backtrack 面板" },
+      {
+        type: SUBCOMMAND, name: "damage", description: "依命中達成值擲傷害骰", options: [
+          { type: INTEGER, name: "achieved", description: "命中達成值", required: true, min_value: 0, max_value: 99_999 },
+          { type: INTEGER, name: "attack", description: "攻擊力加值；預設 0", required: false, min_value: -9_999, max_value: 9_999 },
+          { type: STRING, name: "note", description: "攻擊名稱或備註", required: false, max_length: 100 },
+        ],
+      },
       {
         type: SUBCOMMAND, name: "help", description: "查詢 DX3 規則或指令說明", options: [
           { type: STRING, name: "term", description: "規則詞條、別名、分類；輸入 robot 查看指令", required: false, max_length: 100 },
@@ -150,7 +161,10 @@ export const COMMANDS = [
     name: "trpg", description: "跨系統團務工具", options: [
       {
         type: SUBCOMMAND_GROUP, name: "session", description: "團務設定", options: [
-          { type: SUBCOMMAND, name: "start", description: "開團並張貼加入按鈕", options: [{ type: STRING, name: "players", description: "預先登記玩家的 @提及或 ID，以空白分隔（選填）", required: false, max_length: 1_000 }] },
+          { type: SUBCOMMAND, name: "start", description: "開團並張貼加入按鈕", options: [
+            { type: STRING, name: "system", description: "本團使用的規則系統", required: false, choices: [{ name: "CoC 7 版", value: "coc" }, { name: "Double Cross 3rd", value: "dx3" }] },
+            { type: STRING, name: "players", description: "預先登記玩家的 @提及或 ID，以空白分隔（選填）", required: false, max_length: 1_000 },
+          ] },
           { type: SUBCOMMAND, name: "end", description: "顯示並確認結束目前團務" },
         ],
       },

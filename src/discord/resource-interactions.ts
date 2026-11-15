@@ -38,6 +38,7 @@ export class ResourceInteractions {
     try {
       const session = await this.trpg.getSession(interaction.guild_id, interaction.channel_id);
       if (!session) throw new Error("目前此範圍沒有進行中的團務");
+      if (session.system !== "coc") throw new Error("目前團務是 DX3；請使用 /dx3 status");
       const context = { guildId: interaction.guild_id, scopeId: session.scopeId, channelId: interaction.channel_id, sessionId: session.sessionId };
       const content = requestedUserId
         ? await this.trpg.formatStatus(context.guildId, context.scopeId, requestedUserId, actor)
@@ -59,7 +60,7 @@ export class ResourceInteractions {
 
   async refresh(guildId: string, scopeId: string): Promise<void> {
     const session = await this.trpg.getSession(guildId, scopeId);
-    if (!session?.statusPanel) return;
+    if (!session?.statusPanel || session.system !== "coc") return;
     const context = { guildId, scopeId, channelId: session.statusPanel.channelId, sessionId: session.sessionId };
     const content = await this.statusPage(guildId, session, 0);
     const signature = `${session.statusPanel.messageId}:${content}`;

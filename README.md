@@ -18,8 +18,9 @@
 - `/privacy` 直接查看資料保存方式
 - CoC 7版 `/cc check`、`/cc sc`、單項／批次技能成長、本場成功技能清單、一般對抗與車卡擲骰面板
 - Double Cross 3rd `/dx3 check` 判定面板：支援 `10DX+5@8>=20`、預填後手動調整、逐顆骰值、Critical 鏈與完整加減算式；[網頁操作講解與模擬練習](https://dice-tower-bitbitjump-oregon.onrender.com/commands/dx3)
+- DX3 團務閉環：公開／個人狀態、登場侵蝕、Combo 保存與使用、Lois／Titus、傷害骰及 Backtrack
 - `/help`、`/help robot`、`/cc help` 與 `/dx3 help` 分層說明；CoC／DX3 規則詞條支援分類、別名、近似搜尋與公開按鈕
-- `/trpg session`、CoC 狀態／資源、持有物、recap 白板、分流 Thread 與 `/save` JSON 備份
+- `/trpg session` 可選 CoC 7版或 DX3；另有持有物、recap 白板、分流 Thread 與 `/save` JSON 備份
 - guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫
 - Discord Gateway 斷線重連、session resume 及 rate-limit 基本處理
 - Render 免費主機喚醒頁與 `/healthz` 上線狀態
@@ -49,7 +50,7 @@ src/
   evaluator.ts             骰式求值、完整 trace、資源限制
   engine.ts                批次執行及 Discord 文字格式
   discord/                 Gateway、REST、Slash Command 與事件處理
-  dx3/                     DX3 判定規則與互動面板
+  dx3/                     DX3 判定、團務狀態與互動面板
   tables/                  骰表解析、匯入 session、持久化
 test/                      Node 內建測試
 data/COC_規則詞條.csv       CoC Help 的 13 欄詞條資料
@@ -92,7 +93,7 @@ docs/03_DX3.md             DX3 指令、規則與驗收規格
 
 ## 免費部署：GitHub + Render
 
-完整步驟與驗收見 [部署規格](docs/00_DEPLOYMENT.md)。CoC 與 DX3 詞條隨 `main` 一起部署，Render 啟動時分別從 [`data/COC_規則詞條.csv`](data/COC_規則詞條.csv) 與 [`data/DX3_規則詞條.csv`](data/DX3_規則詞條.csv) 載入。可用 `/cc help term:年齡調整`、`/dx3 help term:Critical` 與 `/dx3 check expression:10DX+5@8>=20` 驗證；DX3 詳細內容見 [DX3 規格](docs/03_DX3.md)。
+完整步驟與驗收見 [部署規格](docs/00_DEPLOYMENT.md)。CoC 與 DX3 詞條隨 `main` 一起部署，Render 啟動時分別從 [`data/COC_規則詞條.csv`](data/COC_規則詞條.csv) 與 [`data/DX3_規則詞條.csv`](data/DX3_規則詞條.csv) 載入。可用 `/cc help term:年齡調整`、`/dx3 help term:Critical`、`/dx3 check expression:10DX+5@8>=20` 驗證判定；開 DX3 團務則使用 `/trpg session start system:Double Cross 3rd` 後再開 `/dx3 status`。詳細內容見 [DX3 規格](docs/03_DX3.md)。
 
 1. 把本專案提交到一個 GitHub Repo。GitHub 只保存程式碼，不保存任何伺服器或使用者資料。
 2. 在 Render 選擇 **New → Blueprint**，連接該 Repo。Render 會讀取根目錄的 `render.yaml`。

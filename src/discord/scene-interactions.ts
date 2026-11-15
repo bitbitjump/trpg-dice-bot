@@ -49,7 +49,7 @@ export class SceneInteractions {
     const visible = session.playerUserIds.slice(0, 35);
     const players = visible.map((id) => `<@${id}>`).join("、") || "尚未有人加入";
     return {
-      content: `**【CoC 團務】**\nKP：<@${session.kpUserId}>\n玩家（${session.playerUserIds.length}）：${players}${visible.length < session.playerUserIds.length ? "、…" : ""}\n要參團的人請按「加入團務」。`,
+      content: `**【${session.system === "dx3" ? "DX3" : "CoC"} 團務】**\n${session.system === "dx3" ? "GM" : "KP"}：<@${session.kpUserId}>\n玩家（${session.playerUserIds.length}）：${players}${visible.length < session.playerUserIds.length ? "、…" : ""}\n要參團的人請按「加入團務」。`,
       components: [row(
         { type: 2, style: 1, label: "加入團務", custom_id: `trpgjoin:${session.sessionId}` },
         { type: 2, style: 2, label: "退出團務", custom_id: `trpgleave:${session.sessionId}` },
