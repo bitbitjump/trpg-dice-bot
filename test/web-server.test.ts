@@ -171,6 +171,8 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位
     "神祇與存在,神祇,克蘇魯神話,topic,神祇分類說明,SECRET_CATEGORY,,source,,",
     "外神,Outer Gods,克蘇魯神話/神祇與存在,topic,外神分類說明,,,source,,",
     "阿撒托斯,Azathoth,克蘇魯神話/神祇與存在/外神,detail,外神詞條,SECRET_STATS,,source,,",
+    '角色創建,車卡,角色創建,topic,"建角導讀\n\n1. 輸入 /cc create\n2. 分配候選骰值",SECRET_CREATION,年齡調整,source,,',
+    "年齡調整,年齡,角色創建/屬性與年齡,detail,創角時選一列,,角色創建,source,,",
   ].join("\n"));
   let wakes = 0;
   const server = startWebServer({
@@ -205,6 +207,11 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位
   assert.match(entities, /神祇分類說明/u);
   assert.equal([...entities.matchAll(/>外神<\/a>/gu)].length, 1);
   assert.doesNotMatch(entities, /SECRET_CATEGORY|SECRET_STATS/u);
+  const creation = await (await fetch(`${base}/rules?category=${encodeURIComponent("角色創建")}`)).text();
+  assert.match(creation, /<ol class="rule-steps"><li>輸入 \/cc create<\/li><li>分配候選骰值<\/li><\/ol>/u);
+  assert.match(creation, />屬性與年齡<\/a>/u);
+  assert.match(creation, />年齡調整<\/a>/u);
+  assert.doesNotMatch(creation, /SECRET_CREATION|>角色創建<\/a>/u);
   assert.match(await (await fetch(`${base}/rules?q=gho`)).text(), />食屍鬼<\/a>/u);
   assert.match(html, /href="\/rules\?system=pulp&amp;q=Ghoul">Pulp Cthulhu<\/a>/u);
   const pulp = await (await fetch(`${base}/rules?system=pulp&q=Avoid+Certain+Death`)).text();

@@ -2055,6 +2055,7 @@ CoC 的規則詞條、技能、屬性、職業與現代職業範本全部集中�
 - 人物放在 `克蘇魯神話/重要人物`。優先收錄能串聯重要作品或神話設定的人物，例如蘭道夫・卡特、皮克曼、阿米蒂奇，也可收錄跨作品的官方代表人物。公開短文寫身分、背景及神話關係，避開單一模組的解謎答案、祕密反派、一般 NPC 與劇情結局。
 - 規則和遊戲分類以 CoC 7 版為基準；敘事內容可參照文學原作。後來作品的設定以作者或遊戲版本標明脈絡。參考入口：[Chaosium 神話生物](https://cthulhuwiki.chaosium.com/bestiary/)、[洛夫克拉夫特文本檔案](https://www.hplovecraft.com/writings/texts/)、[克蘇魯公社神話生物目錄](https://www.cthulhuclub.com/monsters_and_abominations/)及[神祇目錄](https://www.cthulhuclub.com/old_ones_and_outer_gods/)。
 - `年齡調整` 收在 `角色創建/屬性與年齡`。列出 15–19、20–39 和 40–89 各十年區間，含 EDU 檢定、可分攤的屬性減值、APP、MOV、15–19 歲的幸運取高及 EDU 上限。創角只套用一列，遊戲中老化另依規則書。`/cc create` 的骰組由玩家分配，再依詞條套用年齡。
+- `角色創建` 分類頁直接以同一份 CSV 的導覽詞條顯示建角步驟，內容涵蓋 `/cc create` 的操作、候選值分配、年齡修正、衍生數值及職業技能。Discord 可用 `/cc help 角色創建` 查同一份教學。
 
 ## 12. 規則書與 KP 快速參考的邊界
 

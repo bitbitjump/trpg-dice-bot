@@ -576,11 +576,18 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
   const links = (items: string[], param: "q" | "entry" | "category", leafLabels = false) =>
     `<ul class="rules-links">${items.map((item) => `<li>${link(param, item, leafLabels ? item.split("/").at(-1)! : item)}</li>`).join("")}</ul>`;
 
+  function publicBody(text: string): string {
+    return text.split(/^\x60\x60\x60(?:text)?[ \t]*\r?$/mu).map((block, index) => {
+      if (index % 2) return `<pre>${escapeHtml(block.trim())}</pre>`;
+      return block.trim().split(/\r?\n(?:[ \t]*\r?\n)+/u).filter(Boolean).map((paragraph) => {
+        const lines = paragraph.split(/\r?\n/u);
+        if (!lines.every((line, lineIndex) => line.startsWith(`${lineIndex + 1}. `))) return `<p>${escapeHtml(paragraph)}</p>`;
+        return `<ol class="rule-steps">${lines.map((line) => `<li>${escapeHtml(line.slice(line.indexOf(". ") + 2))}</li>`).join("")}</ol>`;
+      }).join("");
+    }).join("");
+  }
+
   function entryBody(entry: CocHelpEntry): string {
-    const blocks = entry.publicText.split(/^\x60\x60\x60(?:text)?[ \t]*\r?$/mu);
-    const description = blocks.map((block, index) => index % 2
-      ? `<pre>${escapeHtml(block.trim())}</pre>`
-      : block.trim() ? `<p>${escapeHtml(block.trim())}</p>` : "").join("");
     const occupation = [
       ["職業技能點", entry.occupationPoints],
       ["本職技能", entry.occupationSkills],
@@ -589,7 +596,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
     return `<article class="rule-entry">
       <p class="rules-category">${link("category", entry.category, entry.category.replaceAll("/", " › "))}</p>
       <h2>${escapeHtml(entry.key)}</h2>
-      ${description}
+      ${publicBody(entry.publicText)}
       ${occupation ? `<dl>${occupation}</dl>` : ""}
       ${entry.related.length ? `<h3>相關詞條</h3>${links(entry.related, "q")}` : ""}
     </article>`;
@@ -610,14 +617,17 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
     const listing = index.browse(category);
     const parent = category.split("/").slice(0, -1).join("/");
     const parentLink = parent ? link("category", parent, "上一層分類") : `<a href="${escapeHtml(home)}">所有分類</a>`;
-    const categoryTopic = category ? index.get(category.split("/").at(-1)!) : undefined;
-    const intro = categoryTopic?.kind === "topic" && categoryTopic.category === parent ? `<p>${escapeHtml(categoryTopic.publicText)}</p>` : "";
+    const topic = category ? index.get(category.split("/").at(-1)!) : undefined;
+    const overview = topic?.kind === "topic" && (topic.category === parent || topic.category === category && listing.categories.length) ? topic : undefined;
+    const intro = overview ? `<div class="rule-intro">${publicBody(overview.publicText)}</div>` : "";
+    const entries = listing.entries.filter((entry) => entry !== overview?.key);
     content = category
       ? `<p class="rules-category">${parentLink}</p><h2>${escapeHtml(category.replaceAll("/", " › "))}</h2>${intro}`
       : "<h2>依分類瀏覽</h2>";
-    if (!listing.categories.length && !listing.entries.length) content += "<p>這個分類沒有詞條。</p>";
+    if (!overview && !listing.categories.length && !entries.length) content += "<p>這個分類沒有詞條。</p>";
     if (listing.categories.length) content += links(listing.categories, "category", true);
-    if (listing.entries.length) content += links(listing.entries, "entry");
+    if (entries.length) content += links(entries, "entry");
+    if (overview?.related.length && overview.category === category) content += `<h3>相關詞條</h3>${links(overview.related, "q")}`;
   }
 
   return page(`${displayName}｜${selected.label} 詞條查詢`, `<h1>詞條查詢</h1>
@@ -647,6 +657,9 @@ const RULES_CSS = `
   .rules-links a:hover,.rules-links a:focus-visible{background:#383d50}
   .rules-category a{color:#bbc5ff}
   .rules-category{margin:.5rem 0;font-size:.92rem;overflow-wrap:anywhere}
+  .rule-intro{line-height:1.6}
+  .rule-steps{padding-inline-start:1.5rem}
+  .rule-steps li + li{margin-block-start:.65rem}
   .rule-entry{padding:.85rem 1rem;border:1px solid #454a58;border-radius:.65rem;background:#2b2e35;overflow-wrap:anywhere}
   .rule-entry h2{font-size:1.35rem}
   .rule-entry h3{font-size:1rem;margin-bottom:.4rem}

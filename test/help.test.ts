@@ -73,3 +73,13 @@ test("主持詞條由同一份 CSV 提供給 Discord 和網站", async () => {
     for (const related of entry.related) assert.notEqual(help.search(related).type, "missing");
   }
 });
+
+test("創角導讀沿用 CSV，含實際車卡步驟與年齡規則連結", async () => {
+  const help = await CocHelpIndex.load();
+  const result = help.search("角色建立");
+  assert.equal(result.type, "entry");
+  if (result.type !== "entry") return;
+  assert.equal(result.entry.key, "角色創建");
+  assert.match(result.entry.publicText, /\/cc create[\s\S]+7 取 5[\s\S]+4 取 3[\s\S]+2 取 1/u);
+  assert.ok(result.entry.related.includes("年齡調整"));
+});
