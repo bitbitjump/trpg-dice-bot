@@ -19,6 +19,7 @@ import { isDiscordUserActivity, RenderActivityTouch } from "./render-activity.ts
 import { createHttpInteractionHandler } from "./discord/http-interactions.ts";
 import { textRollScopes } from "./discord/text-roll-scope.ts";
 import { TextRollApprovalSync } from "./discord/text-roll-approvals.ts";
+import { loadDndHelp } from "./dnd/help.ts";
 
 const config = loadConfig();
 const tables = new DiscordChannelTableStore(config.token, config.applicationId);
@@ -41,6 +42,7 @@ const trpg = new TrpgService(guildData);
 const help = await CocHelpIndex.load();
 const pulpHelp = await CocHelpIndex.load(new URL("../data/PULP_規則詞條.csv", import.meta.url));
 const dx3Help = await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url));
+const dndHelp = await loadDndHelp();
 const traits = await GaslightTraitIndex.load();
 const features = new FeatureInteractions(config.token, config.applicationId, trpg, help, traits);
 const sheetClient = new CocSheetClient(config.externalHttpTimeoutMs, config.externalHttpMaxRetries);
@@ -49,6 +51,7 @@ const heavyTasks = new BoundedTaskQueue(config.heavyTaskConcurrency, config.heav
 const renderActivity = new RenderActivityTouch(config.publicUrl);
 console.log(`CoC Help 已載入 ${help.count()} 個詞條`);
 console.log(`DX3 Help 已載入 ${dx3Help.count()} 個詞條`);
+console.log(`D&D Help 已載入 ${dndHelp.count()} 個詞條`);
 console.log(`煤氣燈特徵已載入 ${traits.count()} 格`);
 const handlers = new DiscordHandlers(
   config.token,
@@ -65,6 +68,7 @@ const handlers = new DiscordHandlers(
   textRollScopes(process.env.CLOUD_TEXT_ROLL_CHANNELS),
   (guildId) => cloudTextRoll?.handlesGuild(guildId) ?? false,
   dx3Help,
+  dndHelp,
 );
 let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {
@@ -101,6 +105,8 @@ const webServer = startWebServer({
     { id: "pulp", label: "Pulp Cthulhu", index: pulpHelp, example: "英雄原型、幸運、避免死亡",
       description: "CoC 7 版的擴充規則。共用規則可切回 CoC 7 版查詢。" },
     { id: "dx3", label: "Double Cross 3rd", index: dx3Help, example: "判定、Critical、侵蝕率" },
+    { id: "dnd", label: "D&D 5e（2024／2014）", index: dndHelp, example: "優勢、死亡豁免、戰士、長劍",
+      description: "預設以 2024 新版（SRD 5.2.1）解釋；2014 相容詞條會明確標示。" },
   ],
   handleHttpInteraction: config.discordPublicKey ? createHttpInteractionHandler({
     publicKey: config.discordPublicKey,

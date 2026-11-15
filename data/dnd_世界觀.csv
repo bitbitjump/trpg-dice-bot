@@ -1,0 +1,11 @@
+key,aliases,category,kind,public_text,kp_quick_reference,related,source_basis,source_locator,notes
+世界觀,Setting;Campaign Setting,世界觀,topic,世界觀詞條提供通用奇幻宇宙概念與舊版相容索引。具商標性的官方設定細節不會由骰塔自行補寫。,,位面;物質位面,專案政策,04_DND.md,
+位面,Planes of Existence;多元宇宙,世界觀/位面,topic,位面是不同現實層次的通稱。SRD 5.2.1 移除了舊版位面章節。本分類保留 SRD 5.1 的 2014 相容概要。,,物質位面;乙太位面;星界,SRD 5.1,Appendix PH-B,2014 相容
+物質位面,Material Plane;主物質界,世界觀/位面,setting,物質位面是多數凡俗世界與冒險發生的現實層次。本詞條為 2014 相容概要。,,位面;乙太位面;星界,SRD 5.1,Appendix PH-B,2014 相容
+乙太位面,Ethereal Plane;以太位面,世界觀/位面,setting,乙太位面與物質位面及內層位面重疊並可作為幽界般的過渡領域。本詞條為 2014 相容概要。,,位面;物質位面,SRD 5.1,Appendix PH-B,2014 相容
+星界,Astral Plane;星界位面,世界觀/位面,setting,星界是連結不同位面的銀色虛空。本詞條為 2014 相容概要。,,位面;物質位面,SRD 5.1,Appendix PH-B,2014 相容
+內層位面,Inner Planes,世界觀/位面,setting,內層位面與元素及能量相關。具體宇宙配置由團務採用的世界觀決定。,,元素位面;位面,SRD 5.1,Appendix PH-B,2014 相容
+元素位面,Elemental Planes,世界觀/位面,setting,元素位面代表火、水、風、土等原始元素領域。具體名稱與通道依團務設定。,,內層位面;位面,SRD 5.1,Appendix PH-B,2014 相容
+外層位面,Outer Planes,世界觀/位面,setting,外層位面常與哲學、陣營或神性力量相關。具體配置依團務設定。,,位面;神祇,SRD 5.1,Appendix PH-B,2014 相容
+神祇,Deities;Gods,世界觀/信仰,topic,神祇與宗教屬世界觀內容。骰塔只提供通用索引並由 DM 指定團務採用的神系與信仰設定。,,牧師;聖騎士,專案政策,04_DND.md,
+自訂世界觀,Homebrew Setting;家規世界觀,世界觀/自訂,meta,團務可使用自訂世界觀。應把家規內容清楚標記並避免覆蓋基礎規則詞條。,,世界觀;規則版本,專案政策,04_DND.md,

@@ -1,0 +1,60 @@
+export const DND_GUIDE_PATH = "/commands/dnd";
+
+export const DND_PRACTICE = `<section class="guide-example dnd-practice" aria-labelledby="dnd-practice-title">
+  <h2 id="dnd-practice-title">在 Discord 做一次 D&D 檢定</h2>
+  <p>練習一名熟練調查的角色進行 DC 15 的智力檢定：智力 +3、熟練 +2。</p>
+  <noscript><p>練習需要開啟 JavaScript。仍可切到「講解」查看欄位說明。</p></noscript>
+  <div data-dnd-practice hidden>
+    <form id="dnd-command" class="practice-input">
+      <label>斜線指令 <input name="command" value="/dd check" maxlength="40" autocomplete="off" spellcheck="false" required></label>
+      <div class="hp-fields">
+        <label>kind <select name="kind"><option value="check">能力／技能檢定</option><option value="save">豁免檢定</option><option value="attack">攻擊檢定</option><option value="initiative">先攻</option></select></label>
+        <label>mode <select name="mode"><option value="normal">普通</option><option value="advantage">優勢</option><option value="disadvantage">劣勢</option></select></label>
+        <label>ability <input name="ability" type="number" value="3" step="1" required></label>
+        <label>proficiency <input name="proficiency" type="number" value="2" step="1" required></label>
+        <label>other <input name="other" type="number" value="0" step="1" required></label>
+        <label>dc <input name="dc" type="number" value="15" min="0" step="1"></label>
+      </div>
+      <p><code>ability</code> 是屬性修正；<code>proficiency</code> 是這次實際加入的熟練加值；其他加減放進 <code>other</code>。</p>
+      <button class="button" type="submit">送出指令</button>
+    </form>
+    <section id="dnd-panel" class="table-card" aria-labelledby="dnd-panel-title" hidden>
+      <h3 id="dnd-panel-title" tabindex="-1">骰塔｜D&D 判定面板</h3>
+      <p id="dnd-panel-parameters"></p>
+      <div id="dnd-result" role="status" aria-atomic="true"></div>
+      <div class="practice-actions"><button class="button" type="button" data-roll>擲骰</button><button class="button secondary" type="button" data-edit>調整數值</button><button class="button secondary" type="button" data-mode>切換優劣勢</button><button class="button secondary" type="button" data-reset>重新練習</button></div>
+    </section>
+    <p id="dnd-practice-error" role="alert" hidden></p>
+    <dialog id="dnd-edit"><form>
+      <h3>調整 D&D 判定</h3>
+      <div class="hp-fields"><label>屬性修正 <input name="ability" type="number" step="1" required></label><label>熟練加值 <input name="proficiency" type="number" step="1" required></label><label>其他修正 <input name="other" type="number" step="1" required></label><label>DC／AC <input name="dc" type="number" min="0" step="1"></label></div>
+      <p id="dnd-edit-error" role="alert" hidden></p>
+      <div class="practice-actions"><button class="button" type="submit">確定</button><button class="button secondary" type="button" data-cancel>取消</button></div>
+    </form></dialog>
+  </div>
+</section>
+<script type="module" src="${DND_GUIDE_PATH}/practice.js"></script>`;
+
+export const DND_EXPLANATION = `<section class="guide-instructions" aria-labelledby="dnd-how-title">
+  <h2 id="dnd-how-title">在 Discord 怎麼填</h2>
+  <ol>
+    <li>輸入 <code>/dd check</code>。<code>kind</code> 選能力／技能、豁免、攻擊或先攻；沒有選時是能力／技能檢定。</li>
+    <li><code>ability</code> 填角色卡上的屬性修正。熟練時把實際熟練加值填入 <code>proficiency</code>；專精時填雙倍後的數字。祝福術、掩護、力竭等其他加減合計放在 <code>other</code>。</li>
+    <li><code>mode</code> 選普通、優勢或劣勢。<code>dc</code> 填目標值；攻擊時代表 AC；先攻不需要填。</li>
+    <li>送出後按「擲骰」。臨時修改數值或切換優劣勢都會更新原面板，不另刷一則訊息。</li>
+  </ol>
+  <div class="guide-example"><h3>其他常用指令</h3>
+    <p><code>/dd damage dice:1d8 ability:3</code> 會列出每顆傷害骰與各修正來源。重擊時把 <code>critical</code> 選為是。</p>
+    <p><code>/dd death</code> 開啟死亡豁免面板；每次擲骰都在同一則訊息累積成功與失敗。</p>
+    <p><code>/dd help term:優勢</code> 查規則。預設是 2024 新版；若團務採 2014 舊版可在 <code>version</code> 改選。</p>
+    <p><a href="/rules?system=dnd">前往 D&D 詞條查詢</a></p>
+  </div>
+</section>`;
+
+export const DND_GUIDE_CSS = `
+  .dnd-practice{margin-top:0}.dnd-practice [hidden]{display:none}.dnd-practice label+label{display:block;margin-top:.75rem}
+  .dnd-practice .hp-fields label+label{margin-top:0}.dnd-practice .practice-actions .button{flex:1 1 7rem;width:auto;margin-top:.25rem}
+  .dnd-practice button,.dnd-practice select{min-height:2.75rem;font:inherit}.dnd-practice select{width:100%;background:#191c22;color:#fff;border:1px solid #646a7d;border-radius:.4rem;padding:.4rem}
+  .dnd-practice dialog{width:min(29rem,calc(100% - 2rem));color:inherit;background:#23252b;border:1px solid #646a7d;border-radius:.75rem;padding:1rem}.dnd-practice dialog::backdrop{background:#0009}
+  .dnd-practice [role="alert"]{color:#ffaaa7}.dnd-practice #dnd-result{white-space:pre-line;line-height:1.55}
+`;

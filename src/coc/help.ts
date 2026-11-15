@@ -38,6 +38,11 @@ export class CocHelpIndex {
     return CocHelpIndex.fromCsv(text);
   }
 
+  static async loadMany(fileUrls: URL[]): Promise<CocHelpIndex> {
+    const indexes = await Promise.all(fileUrls.map((fileUrl) => CocHelpIndex.load(fileUrl)));
+    return new CocHelpIndex(indexes.flatMap((index) => index.entries));
+  }
+
   static fromCsv(text: string): CocHelpIndex {
     const rows = parseCsv(text.replace(/^\uFEFF/u, ""));
     const headers = rows.shift();
@@ -119,6 +124,10 @@ export class CocHelpIndex {
 
   count(): number {
     return this.entries.length;
+  }
+
+  allEntries(): readonly CocHelpEntry[] {
+    return this.entries;
   }
 
   private topCategories(): string[] {

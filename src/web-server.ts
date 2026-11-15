@@ -6,6 +6,7 @@ import type { StoredDiceTable, TableStore } from "./tables/table-store.ts";
 import { parseDiceTable } from "./tables/table-parser.ts";
 import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE, COC_SESSION_EXAMPLE } from "./coc/web-guide.ts";
 import { DX3_EXPLANATION, DX3_GUIDE_CSS, DX3_GUIDE_PATH, DX3_PRACTICE } from "./dx3/web-guide.ts";
+import { DND_EXPLANATION, DND_GUIDE_CSS, DND_GUIDE_PATH, DND_PRACTICE } from "./dnd/web-guide.ts";
 import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc/help.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
@@ -19,6 +20,8 @@ const guideScripts = new Map([
   [`${COC_GUIDE_PATH}/weapon-presets.js`, readFileSync(new URL("./coc/weapon-presets.js", import.meta.url))],
   [`${DX3_GUIDE_PATH}/practice.js`, readFileSync(new URL("./dx3/web-practice.js", import.meta.url))],
   [`${DX3_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./dx3/check-rules.js", import.meta.url))],
+  [`${DND_GUIDE_PATH}/practice.js`, readFileSync(new URL("./dnd/web-practice.js", import.meta.url))],
+  [`${DND_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./dnd/check-rules.js", import.meta.url))],
 ]);
 
 export type WebServerOptions = {
@@ -172,10 +175,10 @@ async function handleRequest(
         response.end(renderRulesPage(options.displayName, options.ruleLibraries, url.searchParams));
         return;
       }
-      if (request.method === "GET" && (url.pathname === COC_GUIDE_PATH || url.pathname === DX3_GUIDE_PATH)) {
+      if (request.method === "GET" && (url.pathname === COC_GUIDE_PATH || url.pathname === DX3_GUIDE_PATH || url.pathname === DND_GUIDE_PATH)) {
         applySecurityHeaders(response, true);
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(url.pathname === DX3_GUIDE_PATH ? renderDx3Guide(options.displayName) : renderCocGuide(options.displayName));
+        response.end(url.pathname === DX3_GUIDE_PATH ? renderDx3Guide(options.displayName) : url.pathname === DND_GUIDE_PATH ? renderDndGuide(options.displayName) : renderCocGuide(options.displayName));
         return;
       }
       const guideScript = request.method === "GET" ? guideScripts.get(url.pathname) : undefined;
@@ -332,7 +335,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
     </section>
     <div class="home-actions">
       <a class="invite secondary" href="/commands">指令說明</a>
-      ${hasRules ? `<a class="invite secondary" href="${RULES_PATH}">CoC 詞條查詢</a>` : ""}
+      ${hasRules ? `<a class="invite secondary" href="${RULES_PATH}">TRPG 詞條查詢</a>` : ""}
       <a class="invite" href="${inviteUrl}">申請加入</a>
       ${approvalEnabled ? '<a class="invite secondary" href="/oauth/start?mode=manage">管理骰表</a>' : ""}
     </div>
@@ -359,6 +362,8 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       ['/dx combat','開啟或查看 Double Cross 3rd 戰鬥面板。'],
       ['/dx combo','管理並使用 DX3 Combo。'],
       ['/dx check','開啟 Double Cross 3rd 判定面板。'],
+      ['/dd check','開啟 D&D 5e 檢定、豁免、攻擊或先攻面板。'],
+      ['/dd death','在同一面板追蹤 D&D 死亡豁免。'],
       ['/privacy','查看骰塔的資料保存與隱私說明。']
     ];
     let previous = Number(sessionStorage.getItem('dice-tower-command-tip'));
@@ -598,15 +603,25 @@ function renderCommandsPage(displayName: string): string {
       ["/dx help", "瀏覽 DX3 規則分類"],
       ["/dx help term:Critical", "查詢 DX3 規則詞條、別名或分類"],
     ]],
+    ["Dungeons & Dragons 5e", [
+      ["/dd check", "能力／技能、豁免、攻擊與先攻；支援普通、優勢、劣勢"],
+      ["/dd check kind:attack ability:3 proficiency:2 dc:15", "把屬性、熟練與其他加減分開列出並和 AC 比較"],
+      ["/dd damage dice:1d8 ability:3", "列出每顆傷害骰、各修正來源與總傷害"],
+      ["/dd death", "在原訊息追蹤死亡豁免成功與失敗"],
+      ["/dd help", "瀏覽 D&D 規則分類；預設 2024 新版"],
+      ["/dd help term:優勢", "查詢規則、職業、生物、工具或世界觀"],
+    ]],
   ] as const;
   const content = groups.map(([title, commands], index) => accordionSection(
     `command-panel-${index}`, title,
     commands.map(([command, description]) => `<div class="command"><code>${escapeHtml(command)}</code><span>${escapeHtml(description)}</span></div>`).join("") +
-      (title === "Double Cross 3rd" ? `<p><a class="back" href="${RULES_PATH}?system=dx3">DX3 規則詞條</a></p>` : ""),
+      (title === "Double Cross 3rd" ? `<p><a class="back" href="${RULES_PATH}?system=dx3">DX3 規則詞條</a></p>`
+        : title === "Dungeons & Dragons 5e" ? `<p><a class="back" href="${RULES_PATH}?system=dnd">D&D 規則詞條</a></p>` : ""),
   )).join("");
   return page(displayName, `<h1>骰塔指令說明</h1>
     <a class="invite secondary" href="${COC_GUIDE_PATH}">CoC 7 版帶團指南</a>
     <a class="invite secondary" href="${DX3_GUIDE_PATH}">DX3 判定指南與練習</a>
+    <a class="invite secondary" href="${DND_GUIDE_PATH}">D&D 5e 指南與練習</a>
     <p class="help">點選分類即可展開或收合指令。</p>${content}${accordionScript()}`);
 }
 
@@ -662,6 +677,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
       ${occupation ? `<dl>${occupation}</dl>` : ""}
       ${kpPanel(entry.kpQuickReference)}
       ${entry.related.length ? `<h3>相關詞條</h3>${links(entry.related, "q")}` : ""}
+      ${selected.id === "dnd" ? `<p class="rules-category">來源基準：${escapeHtml(entry.sourceBasis)}${entry.sourceLocator ? `｜${escapeHtml(entry.sourceLocator)}` : ""}</p>` : ""}
     </article>`;
   }
 
@@ -700,6 +716,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
     }).join("")}</nav>
     ${selected.description ? `<p>${escapeHtml(selected.description)}</p>` : ""}
     ${selected.id === "dx3" ? `<p class="rules-category"><a href="${DX3_GUIDE_PATH}">DX3 判定指南與練習</a></p>` : ""}
+    ${selected.id === "dnd" ? `<p class="rules-category"><a href="${DND_GUIDE_PATH}">D&D 5e 指南與練習</a></p>` : ""}
     <form class="rules-search" action="${RULES_PATH}" method="get" role="search">
       <input type="hidden" name="system" value="${escapeHtml(selected.id)}">
       <label for="rule-query">詞條名稱或別名</label>
@@ -756,6 +773,10 @@ function renderCocGuide(displayName: string): string {
 
 function renderDx3Guide(displayName: string): string {
   return renderTrainingGuide(displayName, "DX3 判定指南", DX3_PRACTICE, DX3_EXPLANATION, DX3_GUIDE_CSS);
+}
+
+function renderDndGuide(displayName: string): string {
+  return renderTrainingGuide(displayName, "D&D 5e 指南", DND_PRACTICE, DND_EXPLANATION, DND_GUIDE_CSS);
 }
 
 function renderTrainingGuide(displayName: string, title: string, practice: string, explanation: string, css = ""): string {

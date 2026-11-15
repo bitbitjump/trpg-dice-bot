@@ -3,6 +3,11 @@ data/*
 !data/COC_規則詞條.csv
 !data/PULP_規則詞條.csv
 !data/DX3_規則詞條.csv
+!data/dnd_規則詞條.csv
+!data/dnd_生物.csv
+!data/dnd_職業.csv
+!data/dnd_工具.csv
+!data/dnd_世界觀.csv
 !data/coc_gaslight_traits.json
 !data/coc_insanity_tables.json
 *.log

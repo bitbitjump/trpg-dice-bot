@@ -1,0 +1,240 @@
+import { randomUUID } from "node:crypto";
+import type { CocHelpEntry, CocHelpIndex } from "../coc/help.ts";
+import { formatPublicHelpEntry } from "../coc/help.ts";
+import { CryptoRandomSource, type RandomSource } from "../rng.ts";
+import type { FeatureInteraction } from "../discord/feature-interactions.ts";
+import {
+  deferComponentUpdate,
+  replyInteraction,
+  replyInteractionData,
+  sendInteractionFollowup,
+  showInteractionModal,
+  updateDeferredComponentMessage,
+} from "../discord/rest.ts";
+import {
+  dndCheckRequest,
+  dndDeathRequest,
+  formatDndCheckResult,
+  kindLabel,
+  modeLabel,
+  nextDndMode,
+  runDndCheck,
+  runDndDeath,
+  versionLabel,
+  type DndCheckRequest,
+  type DndDeathRequest,
+} from "./checks.ts";
+
+type CheckPanel = { type: "check"; id: string; owner: string; guild?: string; channel?: string; request: DndCheckRequest; note?: string; revision: number; expires: number; result?: string };
+type DeathPanel = { type: "death"; id: string; owner: string; guild?: string; channel?: string; request: DndDeathRequest; revision: number; expires: number; last?: string; complete?: "stable" | "dead" | "revive" };
+type Panel = CheckPanel | DeathPanel;
+type PublicHelpAction = { owner: string; entryKey: string; published: boolean; expires: number };
+
+export class DndInteractions {
+  private readonly panels = new Map<string, Panel>();
+  private readonly helpActions = new Map<string, PublicHelpAction>();
+  private readonly busy = new Set<string>();
+  private readonly applicationId: string;
+  private readonly help?: CocHelpIndex;
+  private readonly random: RandomSource;
+
+  constructor(
+    applicationId: string,
+    help?: CocHelpIndex,
+    random: RandomSource = new CryptoRandomSource(),
+  ) {
+    this.applicationId = applicationId;
+    this.help = help;
+    this.random = random;
+  }
+
+  async openCheck(interaction: FeatureInteraction, request: DndCheckRequest, note?: string): Promise<void> {
+    const panel: CheckPanel = {
+      type: "check", id: randomUUID(), owner: actorId(interaction), guild: interaction.guild_id, channel: interaction.channel_id,
+      request: dndCheckRequest(request), note: cleanNote(note), revision: 0, expires: Date.now() + 20 * 60_000,
+    };
+    this.cleanup();
+    this.panels.set(panel.id, panel);
+    await replyInteractionData(interaction, renderCheck(panel));
+  }
+
+  async openDeath(interaction: FeatureInteraction, request: DndDeathRequest): Promise<void> {
+    const panel: DeathPanel = {
+      type: "death", id: randomUUID(), owner: actorId(interaction), guild: interaction.guild_id, channel: interaction.channel_id,
+      request: dndDeathRequest(request), revision: 0, expires: Date.now() + 20 * 60_000,
+    };
+    this.cleanup();
+    this.panels.set(panel.id, panel);
+    await replyInteractionData(interaction, renderDeath(panel));
+  }
+
+  helpComponents(entry: CocHelpEntry, owner: string): unknown[] {
+    this.cleanup();
+    const id = randomUUID();
+    this.helpActions.set(id, { owner, entryKey: entry.key, published: false, expires: Date.now() + 20 * 60_000 });
+    return [row(button("公開這條規則", `ddhelp:${id}`, 1))];
+  }
+
+  async handle(interaction: FeatureInteraction): Promise<boolean> {
+    const custom = interaction.data?.custom_id;
+    if (![3, 5].includes(interaction.type) || !custom) return false;
+    if (custom.startsWith("ddhelp:")) return this.handleHelp(interaction, custom.slice(7));
+    if (!custom.startsWith("ddc:") && !custom.startsWith("ddd:")) return false;
+    const [, id, action, revisionText] = custom.split(":");
+    const panel = this.panels.get(id ?? "");
+    if (!panel || panel.expires < Date.now() || actorId(interaction, false) !== panel.owner || panel.guild !== interaction.guild_id || panel.channel !== interaction.channel_id) {
+      await replyInteraction(this.applicationId, interaction, ["這個 D&D 面板已過期或不是你的面板。"], true);
+      return true;
+    }
+    if (Number(revisionText) !== panel.revision) {
+      await replyInteraction(this.applicationId, interaction, ["面板已經更新；請使用最新的按鈕。"], true);
+      return true;
+    }
+    panel.expires = Date.now() + 20 * 60_000;
+    if (panel.type === "check") return this.handleCheck(interaction, panel, action ?? "");
+    return this.handleDeath(interaction, panel, action ?? "");
+  }
+
+  private async handleCheck(interaction: FeatureInteraction, panel: CheckPanel, action: string): Promise<boolean> {
+    if (action === "edit" && interaction.type === 3) {
+      await showInteractionModal(interaction, customId(panel, "submit"), "調整 D&D 判定", checkFields(panel));
+      return true;
+    }
+    if (action === "submit" && interaction.type === 5) {
+      const dc = modalValue(interaction, "dc");
+      panel.request = dndCheckRequest({ ...panel.request,
+        ability: modalInteger(interaction, "ability", "屬性修正"),
+        proficiency: modalInteger(interaction, "proficiency", "熟練加值"),
+        other: modalInteger(interaction, "other", "其他修正"),
+        ...(dc ? { dc: modalInteger(interaction, "dc", panel.request.kind === "attack" ? "AC" : "DC") } : { dc: undefined }),
+      });
+      panel.note = cleanNote(modalValue(interaction, "note"));
+      panel.result = undefined;
+      panel.revision += 1;
+      await deferComponentUpdate(interaction);
+      const rendered = renderCheck(panel);
+      await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
+      return true;
+    }
+    if (action === "mode" && interaction.type === 3) {
+      panel.request = dndCheckRequest({ ...panel.request, mode: nextDndMode(panel.request.mode) });
+      panel.result = undefined;
+      panel.revision += 1;
+      await deferComponentUpdate(interaction);
+      const rendered = renderCheck(panel);
+      await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
+      return true;
+    }
+    if (action !== "roll" || interaction.type !== 3) return false;
+    await deferComponentUpdate(interaction);
+    if (this.busy.has(panel.id)) return true;
+    this.busy.add(panel.id);
+    try {
+      panel.result = formatDndCheckResult(runDndCheck(panel.request, this.random), panel.note);
+      panel.revision += 1;
+      const rendered = renderCheck(panel);
+      await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
+    } finally { this.busy.delete(panel.id); }
+    return true;
+  }
+
+  private async handleDeath(interaction: FeatureInteraction, panel: DeathPanel, action: string): Promise<boolean> {
+    if (interaction.type !== 3 || !["roll", "reset", "mode"].includes(action)) return false;
+    await deferComponentUpdate(interaction);
+    if (action === "reset") {
+      panel.request = dndDeathRequest({ ...panel.request, successes: 0, failures: 0 });
+      panel.last = undefined;
+      panel.complete = undefined;
+    } else if (action === "mode") {
+      panel.request = dndDeathRequest({ ...panel.request, mode: nextDndMode(panel.request.mode) });
+      panel.last = undefined;
+    } else {
+      if (panel.complete) return true;
+      const result = runDndDeath(panel.request, this.random);
+      panel.request = dndDeathRequest({ ...panel.request, successes: result.successes, failures: result.failures });
+      const outcome = ({ revive: "自然 20：恢復 1 HP 並恢復意識", dead: "累積三次失敗：角色死亡", stable: "累積三次成功：狀態穩定", success: "成功一次", failure: "失敗一次", "double-failure": "自然 1：失敗兩次" } as const)[result.outcome as keyof typeof outcomeLabels];
+      panel.last = `D20：${result.values.join("、")} → **${result.selected}**｜${outcome}`;
+      if (["stable", "dead", "revive"].includes(result.outcome)) panel.complete = result.outcome as DeathPanel["complete"];
+    }
+    panel.revision += 1;
+    const rendered = renderDeath(panel);
+    await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
+    return true;
+  }
+
+  private async handleHelp(interaction: FeatureInteraction, id: string): Promise<boolean> {
+    const action = this.helpActions.get(id);
+    if (!action || action.expires < Date.now() || actorId(interaction, false) !== action.owner) {
+      await replyInteraction(this.applicationId, interaction, ["這個 D&D 詞條操作已過期或不是你的操作。"], true);
+      return true;
+    }
+    if (action.published) {
+      await replyInteraction(this.applicationId, interaction, ["這條規則已經公開過了。"], true);
+      return true;
+    }
+    const entry = this.help?.get(action.entryKey);
+    if (!entry) throw new Error("D&D 規則詞條已不存在");
+    await deferComponentUpdate(interaction);
+    await sendInteractionFollowup(this.applicationId, interaction.token, formatPublicHelpEntry(entry));
+    action.published = true;
+    await updateDeferredComponentMessage(this.applicationId, interaction, interaction.message?.content ?? formatPublicHelpEntry(entry), [row({ ...button("已公開", `ddhelp:${id}`, 1), disabled: true })]);
+    return true;
+  }
+
+  private cleanup(): void {
+    const now = Date.now();
+    for (const [id, panel] of this.panels) if (panel.expires < now) this.panels.delete(id);
+    for (const [id, action] of this.helpActions) if (action.expires < now) this.helpActions.delete(id);
+  }
+}
+
+const outcomeLabels = { revive: "", dead: "", stable: "", success: "", failure: "", "double-failure": "" } as const;
+
+function renderCheck(panel: CheckPanel): { content: string; components: unknown[] } {
+  const summary = [
+    `**【D&D ${versionLabel(panel.request.version)}｜${kindLabel(panel.request.kind)}面板】**`,
+    `模式：${modeLabel(panel.request.mode)}｜屬性：${signed(panel.request.ability)}｜熟練：${signed(panel.request.proficiency)}｜其他：${signed(panel.request.other)}`,
+    `目標：${panel.request.kind === "initiative" ? "無" : panel.request.dc === undefined ? "未設定" : `${panel.request.kind === "attack" ? "AC" : "DC"} ${panel.request.dc}`}`,
+    ...(panel.note ? [`備註：${safe(panel.note)}`] : []),
+  ].join("\n");
+  return { content: panel.result ? `${summary}\n\n${panel.result}` : `${summary}\n\n按「擲骰」執行；調整時會預填目前數值。`, components: checkComponents(panel) };
+}
+
+function renderDeath(panel: DeathPanel): { content: string; components: unknown[] } {
+  const marks = (filled: number) => `${"●".repeat(filled)}${"○".repeat(3 - filled)}`;
+  return {
+    content: [
+      `**【D&D ${versionLabel(panel.request.version)}｜死亡豁免面板】**`,
+      `模式：${modeLabel(panel.request.mode)}`,
+      `成功：${marks(panel.request.successes)} ${panel.request.successes}/3`,
+      `失敗：${marks(panel.request.failures)} ${panel.request.failures}/3`,
+      ...(panel.last ? ["", panel.last] : []),
+    ].join("\n"),
+    components: [row(
+      { ...button(panel.complete ? "本次已結束" : "擲死亡豁免", customId(panel, "roll"), 1), disabled: Boolean(panel.complete) },
+      button("切換優劣勢", customId(panel, "mode"), 2),
+      button("重設", customId(panel, "reset"), 4),
+    )],
+  };
+}
+
+function checkComponents(panel: CheckPanel): unknown[] {
+  return [row(button("擲骰", customId(panel, "roll"), 1), button("調整數值", customId(panel, "edit"), 2), button("切換優劣勢", customId(panel, "mode"), 2))];
+}
+function customId(panel: Panel, action: string): string { return `${panel.type === "check" ? "ddc" : "ddd"}:${panel.id}:${action}:${panel.revision}`; }
+function checkFields(panel: CheckPanel): unknown[] { return [
+  field("ability", "屬性修正", String(panel.request.ability), true),
+  field("proficiency", "熟練加值（未熟練填 0）", String(panel.request.proficiency), true),
+  field("other", "其他修正", String(panel.request.other), true),
+  field("dc", `${panel.request.kind === "attack" ? "AC" : "DC"}（可留空）`, panel.request.dc === undefined ? "" : String(panel.request.dc), false),
+  field("note", "技能／武器／備註（可留空）", panel.note ?? "", false, 100),
+]; }
+function field(custom_id: string, label: string, value: string, required: boolean, max_length = 20): unknown { return { type: 1, components: [{ type: 4, custom_id, label, value, style: 1, required, max_length }] }; }
+function row(...components: unknown[]): unknown { return { type: 1, components }; }
+function button(label: string, custom_id: string, style: number): Record<string, unknown> { return { type: 2, label, custom_id, style }; }
+function actorId(interaction: FeatureInteraction, required = true): string { const id = interaction.member?.user?.id ?? interaction.user?.id; if (!id && required) throw new Error("無法辨識 Discord 使用者"); return id ?? ""; }
+function modalValue(interaction: FeatureInteraction, id: string): string | undefined { for (const row of interaction.data?.components ?? []) for (const item of row.components ?? []) if (item.custom_id === id) return item.value?.trim(); return undefined; }
+function modalInteger(interaction: FeatureInteraction, id: string, label: string): number { const value = modalValue(interaction, id) ?? ""; if (!/^[+-]?\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) throw new Error(`${label}必須是整數`); return Number(value); }
+function cleanNote(note?: string): string | undefined { return note?.normalize("NFKC").trim().slice(0, 100) || undefined; }
+function signed(value: number): string { return value > 0 ? `+${value}` : String(value); }
+function safe(value: string): string { return value.replace(/([\\`*_{}\[\]()#+\-.!|>])/gu, "\\$1").replace(/@/gu, "＠"); }
