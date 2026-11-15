@@ -81,9 +81,10 @@ test("DX3 調整 Modal 預填現值，送出與擲骰都更新同一面板", asy
         components: modalValues({ dice: "2", critical: "8", modifier: "-1", target: "12", note: "閃避" }),
       },
     }));
-    assert.equal(calls.at(-2)!.body.type, 5);
+    assert.equal(calls.at(-2)!.body.type, 6);
     const adjusted = calls.at(-1)!;
     assert.equal(adjusted.method, "PATCH");
+    assert.match(adjusted.url, /\/webhooks\/app\/token-submit\/messages\/@original$/u);
     assert.match(adjusted.body.content, /2DX-1@8>=12/u);
     const rollId = componentId(adjusted.body.components, "擲骰");
 

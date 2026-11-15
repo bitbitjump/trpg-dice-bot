@@ -5,7 +5,6 @@ import { CryptoRandomSource, type RandomSource } from "../rng.ts";
 import type { FeatureInteraction } from "../discord/feature-interactions.ts";
 import {
   deferComponentUpdate,
-  deferInteractionResponse,
   replyInteraction,
   replyInteractionData,
   sendChannelAttachment,
@@ -100,7 +99,7 @@ export class Dx3Interactions {
       panel.note = cleanNote(modalValue(interaction, "note"));
       panel.result = undefined;
       panel.revision += 1;
-      await deferInteractionResponse(interaction, false);
+      await deferComponentUpdate(interaction);
       const rendered = renderPanel(panel);
       await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
       return true;
