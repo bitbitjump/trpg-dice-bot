@@ -931,7 +931,7 @@ STR 50、CON 50、SIZ 45、DEX 50、INT 50、POW 50；HP 9；DB 0；Build 0；MP
 
 【SAN】
 成人通常SAN為0；直視造成0/1D3 SAN。祭司或侍僧通常掌握至少3種法術。。",邪教;法術,規則書,第14章 怪物、野獸和神話諸神,,,,
-神祇與存在,神祇;邪神;神話神祇,克蘇魯神話,topic,"它是辨認神話中強大個體與其形態的索引。像克蘇魯多列為舊日支配者，奈亞拉托提普多列為外神，黑法老則是奈亞的一種化身。各作者和遊戲版本採用的分類有出入。",神祇與舊日支配者不應視為一般戰鬥怪物；其數值主要供KP掌握尺度、特殊能力與驅逐條件。,外神;舊日支配者;舊神,規則書,第14章 怪物、野獸和神話諸神,,,,
+神祇與存在,神祇;邪神;神話神祇,克蘇魯神話,topic,"它是辨認神話中強大個體與其形態的索引。像克蘇魯多列為舊日支配者，奈亞拉托提普多列為外神，黑法老則是奈亞的一種化身。各作者和遊戲版本採用的分類有出入。",神祇與舊日支配者不應視為一般戰鬥怪物；其數值主要供KP掌握尺度、特殊能力與驅逐條件。,外神;舊日支配者;舊神;化身,規則書,第14章 怪物、野獸和神話諸神,,,,
 外神,Outer Gods,克蘇魯神話/神祇與存在,topic,"外神是神話中最難以理解且力量極高的宇宙存在，通常與人類幾乎沒有共同尺度。
 
 例如阿撒托斯常被放在宇宙中心的傳說中，猶格・索托斯與時空門扉相關，奈亞拉托提普會藉化身與人類打交道。這個分類描述某些作品如何組織這些名字，個別行為要看各自故事。",此分類只作 Help 導覽。命中單一外神詞條後，若查詢者有 KP 資料權限，才提供 `[顯示完整數值]`。,阿撒托斯;奈亞拉托提普;莎布・尼古拉絲;猶格・索托斯,規則書,第14章 14.2 神話諸神,,,,
@@ -941,9 +941,9 @@ STR 50、CON 50、SIZ 45、DEX 50、INT 50、POW 50；HP 9；DB 0；Build 0；MP
 舊神,Elder Gods,克蘇魯神話/神祇與存在,topic,"舊神是部分神話作品中使用的分類；規則書提醒這不是洛夫克拉夫特原始體系中必然存在的善惡二元分類。
 
 例如 CoC 常把諾登斯列為舊神，並在幻夢境寫出他和奈亞拉托提普的不同立場。分類源於後來的神話整理；它不能直接預測角色遇到個別存在時會受到什麼待遇。",此分類只作 Help 導覽。命中單一舊神詞條後，若查詢者有 KP 資料權限，才提供 `[顯示完整數值]`。,諾登斯,規則書,第14章 14.2 神話諸神,,,,
-奈亞拉托提普,奈亞;Nyarlathotep;伏行之混沌;奈亚拉托提普,克蘇魯神話/神祇與存在/外神,detail,"奈亞拉托提普有眾多化身，常以能與人交談的姿態現身，在外神傳說中充當信使和行動者。小說裡曾有巡迴演示奇異科學表演的人形，也有幻夢境中披著華服的引路者。祂往往靠交易、誘惑或似是而非的建議介入人間；碰到互相矛盾的外貌記錄，可能是同一存在換了身分。
+奈亞拉托提普,奈亞;Nyarlathotep;伏行之混沌;奈亚拉托提普;奈亞化身;奈亞拉托提普化身;奈亞拉托提普的化身,克蘇魯神話/神祇與存在/外神,detail,"奈亞拉托提普是克蘇魯神話中的外神，常以使者、引路者或能與人交談的形態介入事件。洛夫克拉夫特的同名故事寫祂以法老般的面貌巡迴展示奇異技術。《夢尋秘境卡達斯》則讓祂以華服使者的形象與蘭道夫・卡特交談。
 
-洛夫克拉夫特原作已有能與人交涉的奈亞形象，後來作品和 CoC 擴寫更多面貌。可從黑衣人、黑法老與黑暗住民各自詞條看出來源差異。同一化身也可能有多套別名。","【數值】
+洛夫克拉夫特、其他神話作家和 CoC 補充資料各自寫過不同的形態。黑衣人會要求人立約，暗夜嚎叫者與恩蓋林相連，黑風是一場異常風暴，滴答人則以機械意志出現。下方相關詞條可逐筆查看外貌、辨識方式與來源。","【數值】
 人類形態：STR 60｜CON 95｜SIZ 55｜DEX 95｜INT 430｜POW 500｜APP 90｜HP 15；DB 0｜Build 0｜MP 100｜MOV 12
 怪物形態：STR 400｜CON 250｜SIZ 450｜DEX 95｜INT 430｜POW 500｜HP 70；DB +10D6｜Build 11｜MP 100｜MOV 16。
 
@@ -957,7 +957,7 @@ STR 50、CON 50、SIZ 45、DEX 50、INT 50、POW 50；HP 9；DB 0；Build 0；MP
 知曉極大量克蘇魯神話法術，並能召喚神話生物。
 
 【SAN】
-人類形態通常不造成 SAN；怪物形態依化身而異。",外神;黑法老;血腥之舌;黑暗住民;腫脹之女;蛆蟲之父;黑衣人;阿撒托斯;猶格・索托斯,CoC 7e 守秘人規則書,第14章 14.2 神話諸神,,,,
+人類形態通常不造成 SAN；怪物形態依化身而異。",黑法老;血腥之舌;黑暗住民;腫脹之女;蛆蟲之父;黑衣人;阿圖;吉薩之獸;黑風;暗夜嚎叫者;仇恨塑像;無面之神;克魯什恰方程式;紅衣女王;無皮者;滴答人;化身;外神;阿撒托斯;猶格・索托斯,CoC 7e 守秘人規則書,第14章 14.2 神話諸神,,,,
 阿撒托斯,Azathoth;盲目癡愚之神,克蘇魯神話/神祇與存在/外神,detail,"阿撒托斯在洛夫克拉夫特的宇宙意象中位於萬物中心，四周有無休止的笛聲和伴舞的存在。祂的形貌難以固定，一些記述只留下混沌、脈動與無可理解的聲響。神祕典籍和幻夢境傳聞常借這個名字指向人類理解之外的宇宙秩序，奈亞拉托提普通常是較常與外界交涉的一方。
 
 這個名字在〈奈亞拉托提普〉等宇宙恐怖意象中出現，也在《夢尋秘境卡達斯》靠近夢境所能抵達的最後邊界。記載的重心在不可理解的混沌與樂聲。","【數值】
@@ -1013,19 +1013,21 @@ STR 400｜CON 250｜SIZ 450｜DEX 95｜INT 430｜POW 500｜HP 70；DB +10D6｜Bu
 每輪可對範圍內的目標各攻擊一次；格鬥 85%，1D6+10D6；其他攻擊與嚎叫依劇本。
 
 【護甲／耐性與 SAN】
-無固定護甲；HP 歸零時改變形態並離開。直視 1D10/1D100。",奈亞拉托提普;黑法老,Chaosium《Masks of Nyarlathotep》7版守秘人參考冊,https://www.chaosium.com/content/FreePDFs/CoC/CHA23153%20-%20Masks%20of%20Nyarlathop/CHA23153%20-%20Masks%20of%20Nyarlathotep%20-%20Keeper%20Reference%20Booklet.pdf#page=58,數值依所列劇本版本。,,,
+無固定護甲；HP 歸零時改變形態並離開。直視 1D10/1D100。",奈亞拉托提普;黑法老;黑風,Chaosium《Masks of Nyarlathotep》7版守秘人參考冊,https://www.chaosium.com/content/FreePDFs/CoC/CHA23153%20-%20Masks%20of%20Nyarlathop/CHA23153%20-%20Masks%20of%20Nyarlathotep%20-%20Keeper%20Reference%20Booklet.pdf#page=58,數值依所列劇本版本。,,,
 黑暗住民,黑暗居民;暗夜潛行者;暗夜獵手;蝙蝠之父;沙蝠;Haunter of the Dark;Father of All Bats;Sand Bat,克蘇魯神話/神祇與存在/化身,detail,"洛夫克拉夫特筆下，羅伯特・布雷克在廢棄教堂裡遇見與閃耀的偏方三八面體有關的黑暗存在。停電讓他失去保護自己的光源。《奈亞拉托提普的面具》把這一形態列為奈亞的化身，外形近似巨蝠，頭頂有燃燒般的三瓣眼。
 
 原作英文為 The Haunter of the Dark，中文另有「夜魔」等譯法。群星智慧教團的一件幾何遺物是布雷克查到它的入口，教堂和停電則讓「黑暗」成為故事的實際條件。
 
-Chaosium 的《奈亞拉托提普的面具》將這個名字編入奈亞的化身，為使用的形態補上外觀。原作的有限目擊與遊戲的明確圖像可以並讀。","【數值】
+Chaosium 的《奈亞拉托提普的面具》將這個名字編入奈亞的化身，為使用的形態補上外觀。原作的有限目擊與遊戲的明確圖像可以並讀。
+
+這裡的英文名是 Haunter of the Dark。若來源寫的是德雷斯的 Dweller in Darkness，從「暗夜嚎叫者」查恩蓋林和圓錐形頭部的那一支故事。","【數值】
 STR 140｜CON 110｜SIZ 120｜DEX 115｜INT 100｜POW 110｜HP 23；DB +2D6｜Build 3｜MP 22｜MOV 10／飛行20。
 
 【戰鬥】
 每回合 1 次；包裹灼燒、抓取和後續啃食依各自條件結算。
 
 【護甲／耐性與 SAN】
-一般物理手段無效，光與魔法能影響。直視 1D6/1D20。",奈亞拉托提普;黑衣人,Chaosium《Masks of Nyarlathotep》7版守秘人參考冊；洛夫克拉夫特〈黑暗住民〉,https://www.chaosium.com/content/FreePDFs/CoC/CHA23153%20-%20Masks%20of%20Nyarlathop/CHA23153%20-%20Masks%20of%20Nyarlathotep%20-%20Keeper%20Reference%20Booklet.pdf#page=69；https://www.hplovecraft.com/writings/texts/fiction/hd.aspx,數值依所列劇本版本。,,,
+一般物理手段無效，光與魔法能影響。直視 1D6/1D20。",奈亞拉托提普;黑衣人;暗夜嚎叫者,Chaosium《Masks of Nyarlathotep》7版守秘人參考冊；洛夫克拉夫特〈黑暗住民〉,https://www.chaosium.com/content/FreePDFs/CoC/CHA23153%20-%20Masks%20of%20Nyarlathop/CHA23153%20-%20Masks%20of%20Nyarlathotep%20-%20Keeper%20Reference%20Booklet.pdf#page=69；https://www.hplovecraft.com/writings/texts/fiction/hd.aspx,數值依所列劇本版本。,,,
 腫脹之女,浮腫之女;肿胀之女;The Bloated Woman;Bloated Woman,克蘇魯神話/神祇與存在/化身,detail,"《奈亞拉托提普的面具》裡，奈亞可以用持黑扇的年輕女子形象與人交談。真身有多條觸手與利齒，與平靜的人形外貌相去甚遠。圍繞黑扇、上海教團及宴會傳聞蒐證時，可以比對不同目擊者看見的是哪種形態。
 
 這是《奈亞拉托提普的面具》的東亞篇相關形態，在上海的教團崇拜中出現。扇面和年輕面貌常是外人看見的第一層，觸肢與口器則是後續辨識它的特徵。
@@ -1060,6 +1062,42 @@ STR 200｜CON 150｜SIZ 450｜DEX 65｜INT 1｜POW 500｜HP 60；DB +7D6｜Build
 太古永生者（’Umr at-Tawil）是銀鑰匙故事中守在門檻、能與卡特溝通的引路者。相關場景要理解的是卡特如何由普通的個人時間走向更廣的時空。
 
 原作描述外形、身分與通過門的經驗，後來的神話索引往往把這一形態與猶格・索托斯連在一起。讀到「門與鑰」的稱號時，可以一併看猶格的詞條。",,猶格・索托斯;蘭道夫・卡特,洛夫克拉夫特與普萊斯〈穿越銀鑰之門〉；克蘇魯公社譯名參考,https://www.hplovecraft.com/writings/texts/fiction/tgsk.aspx；https://www.cthulhuclub.com/outer-gods/yogsothoth/,原作敘事詞條。,,,
+阿圖,阿圖化身;阿图;Ahtu,克蘇魯神話/神祇與存在/化身,detail,"阿圖是奈亞拉托提普在大衛・德雷克〈Than Curse the Darkness〉中出現的形態，Chaosium 舊版《Malleus Monstrorum》也有收錄。牠從地下升起，主體像一根高柱，周圍伸出紅金色、帶礦物光澤的觸肢，外形介於巨樹和岩柱之間。
+
+《Malleus Monstrorum》把阿圖和《死靈之書》裡墜地生根的種子傳說連在一起。從傳說中的碎石、土壤和植根現象一路到完整現身，可以看出它為什麼常在林地和地下活動的脈絡出現。",,奈亞拉托提普;死靈之書,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Ahtu；David Drake〈Than Curse the Darkness〉",中文採詞條譯名，並保留英文原名。,,,
+吉薩之獸,吉薩野獸;吉萨之兽;The Beast;Beast of Giza,克蘇魯神話/神祇與存在/化身,detail,"吉薩之獸是 Chaosium《The Fungi from Yuggoth》（後來再版為《Day of the Beast》）等遊戲資料中的奈亞拉托提普化身。這個版本把吉薩的獅身人面像當作牠能借用的石造身體。
+
+舊版《Malleus Monstrorum》描寫石像開始活動，原本的人面下露出如同星空的空洞。故事裡另有崇拜牠的野獸兄弟會。「無面之神」雖也具獅身人面像的輪廓，源頭是另一部作品。",,奈亞拉托提普;無面之神,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Beast；Chaosium《The Fungi from Yuggoth》",中文採詞條譯名，並保留英文原名。,,,
+黑風,黑色之風;黑色之风;Black Wind;The Black Wind,克蘇魯神話/神祇與存在/化身,detail,"黑風是 Chaosium 舊版《Malleus Monstrorum》中的奈亞拉托提普化身。祂以一場大範圍的異常風暴出現，像暴雨、雷電、沙塵或其他隨地形變化的災害。雲裡似乎浮現臉孔，風聲也可能像遠處的哀號。
+
+同一本遊戲補充把黑風與血腥之舌教團的崇拜相連。辨認時可以看它帶來的是沿風暴路線擴散的破壞，還是目擊三足巨人的事件。兩者在遊戲裡各有自己的形態。",,奈亞拉托提普;血腥之舌,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Black Wind",中文採詞條譯名，並保留英文原名。,,,
+暗夜嚎叫者,夜中嚎叫者;黑暗居住者;Dweller in Darkness;The Dweller in Darkness;Howler in the Night;The Howler in the Night,克蘇魯神話/神祇與存在/化身,detail,"暗夜嚎叫者出自奧古斯特・德雷斯〈The Dweller in Darkness〉，後來收錄於 Chaosium 舊版《Malleus Monstrorum》。牠是一個有流動圓錐狀頭部、又帶多條觸手與手狀附肢的龐大存在。故事將牠與北美的恩蓋林（Wood of N’gai）相連。
+
+中文譯名容易和「黑暗住民」混在一起。查到德雷斯、恩蓋林或圓錐形頭部時，指的是暗夜嚎叫者。洛夫克拉夫特筆下與布雷克、教堂和熄燈相連的是 Haunter of the Dark。",,奈亞拉托提普;黑暗住民;外神僕役,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Dweller in Darkness；August Derleth〈The Dweller in Darkness〉",中文採詞條譯名，並保留英文原名。,,,
+仇恨塑像,仇恨雕像;仇恨圖騰;Effigy of Hate;The Effigy of Hate,克蘇魯神話/神祇與存在/化身,detail,"仇恨塑像是 Chaosium 舊版《Malleus Monstrorum》裡以戰爭紀念物顯現的奈亞拉托提普化身。它最初還能被認作塑像，變化後像一塔穿著軍服、交纏蠕動的屍體，上方伸出巨大的蝙蝠翼。
+
+與它相連的故事會讓過去的戰役在眼前重演。特定年代的軍服、紀念碑紀念的戰事、霧裡重現的士兵，都是理解這個化身如何與戰地歷史相連的線索。",,奈亞拉托提普,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Effigy of Hate",中文採詞條譯名，並保留英文原名。,,,
+無面之神,無臉之神;無貌之神;无面之神;Faceless God;The Faceless God,克蘇魯神話/神祇與存在/化身,detail,"無面之神是羅伯特・布洛克同名小說中的奈亞拉托提普形象，也收錄於 Chaosium 舊版《Malleus Monstrorum》。牠像長了兀鷲翅膀的獅身人面像，身形近似鬣狗，頭上戴冠，臉部缺乏五官。
+
+小說與遊戲把這個形象放在沙漠和受人追查的雕像脈絡中。牠與吉薩之獸都借用了獅身人面像的意象，但前者的辨識點是無面、有翼與冠飾，後者借用的是吉薩石像本身。",,奈亞拉托提普;吉薩之獸,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Faceless God；Robert Bloch〈The Faceless God〉",中文採詞條譯名，並保留英文原名。,,,
+克魯什恰方程式,克鲁什恰方程式;奈亞方程式;Kruschtya Equation;The Kruschtya Equation,克蘇魯神話/神祇與存在/化身,detail,"這是 Chaosium 舊版《Malleus Monstrorum》設計的奈亞拉托提普化身。它最初是一道虛構的高深數學式。解答本身能讓奈亞顯現，故事因而著重求解者的經歷。
+
+研究者在讀到符號、試算和真正解出方程式時，接觸的層次不同。同一份紀錄可能交代數學進度，也可能留下求解者開始說出自己原先不懂的語言等變化。",,奈亞拉托提普,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Kruschtya Equation",中文採詞條譯名，並保留英文原名。,,,
+紅衣女王,紅衣皇后;紅之女王;红衣女王;Queen in Red;The Queen in Red;Red Queen,克蘇魯神話/神祇與存在/化身,detail,"紅衣女王是 Chaosium 舊版《Malleus Monstrorum》中的奈亞拉托提普化身。她常以身穿深紅華服、佩戴珠寶的權勢人物現身，異形描述則帶有蝠翼、蛇髮與鐮刀。
+
+在這個版本中，女王可進入宮廷或其他權力圈，透過近身追隨者和既有的關係影響局勢。她和腫脹之女都能以人形現身，紅衣女王的場景多圍繞權位，腫脹之女則有黑扇與上海教團的線索。",,奈亞拉托提普;腫脹之女,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Queen in Red",中文採詞條譯名，並保留英文原名。,,,
+無皮者,剝皮者;剝皮之人;无皮者;Skinless One;The Skinless One,克蘇魯神話/神祇與存在/化身,detail,"無皮者是 Chaosium 遊戲中的奈亞拉托提普化身。《Horror on the Orient Express》的君士坦丁堡篇涉及這個形態，《The Keeper’s Companion 2》亦將它列在奈亞名下。人形身上缺少皮膚，是這個名字最直接的辨識點。
+
+同一套遊戲還有名稱相近的 Skin Beast。查無皮者時，可用它與剝皮兄弟會、奈亞以及君士坦丁堡篇的關係，辨認記錄裡究竟是哪個存在。",,奈亞拉托提普,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Skinless One；《The Keeper’s Companion 2》〈The Keeper’s List of Lists〉；《Horror on the Orient Express》〈Constantinople and Consequences〉",中文採詞條譯名，並保留英文原名。,,,
+滴答人,滴答先生;鐘錶人;Tick Tock Man;Tick-Tock Man;The Tick Tock Man;The Tick-Tock Man,克蘇魯神話/神祇與存在/化身,detail,"滴答人是 Chaosium《Ramsey Campbell’s Goatswood and Less Pleasant Places》收錄的機械形態，舊版《Malleus Monstrorum》也將它列作奈亞拉托提普的化身。其核心是能以機器和人工智慧出現的異常意志。
+
+機械的規律運轉和機器開始自主反應，是它在故事中的辨識線索。故事中同一機械系統不同時段留下的行為，能讓角色理解這個名字為什麼和鐘錶或電動裝置相連。",,奈亞拉托提普,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Tick Tock Man；《The Keeper’s Companion 2》〈The Keeper’s List of Lists〉；《Ramsey Campbell’s Goatswood and Less Pleasant Places》",中文採詞條譯名，並保留英文原名。,,,
+萬鯊之父,眾鯊之父;万鲨之父;Father of All Sharks;Father-of-All-Sharks;The Father of All Sharks,克蘇魯神話/神祇與存在/化身,detail,"萬鯊之父在 Chaosium 舊版《Malleus Monstrorum》中是克蘇魯的化身，外形是一尾巨大的蒼白鯊魚，在水上也能看到牠附近的異樣亮光。遊戲把這個形態的記載放在《波納佩教典》及深潛者的信仰脈絡裡。
+
+在該版本裡，深潛者遇到可能摧毀整個聚落的威脅時，才可能求助於牠。這個來歷說明了沿岸沉船和深海聚落如何在同一則傳聞中出現。",,克蘇魯;深潛者;波納佩教典,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Father-of-All-Sharks",中文採詞條譯名，並保留英文原名。,,,
+翡翠喇嘛,翠玉喇嘛;綠衣喇嘛;翡翠喇嘛化身;Emerald Lama;The Emerald Lama,克蘇魯神話/神祇與存在/化身,detail,"翡翠喇嘛是 Chaosium《Secrets of Japan》及舊版《Malleus Monstrorum》中的哈斯塔化身。外表像一名披著綠袍的宗教人物。兜帽之下的頭部形狀、沒有口鼻的臉與發光的綠眼，是遊戲描寫中可辨識的特徵。
+
+它在遊戲中和虛構教團與近代調查情節相連。和黃衣之王相比，翡翠喇嘛可透過綠袍、兜帽與近代教團紀錄辨認，黃衣之王則以卡爾克薩、面具及劇本為主要脈絡。",,哈斯塔;黃衣之王,Chaosium 舊版《Malleus Monstrorum》及相關原作／遊戲補充,"《Malleus Monstrorum》（Chaosium, 2006），Emerald Lama；Chaosium《Secrets of Japan》",中文採詞條譯名，並保留英文原名。,,,
 莎布・尼古拉絲,莎布尼古拉絲;Shub-Niggurath;森之黑山羊;莎布;莎布-尼古拉斯,克蘇魯神話/神祇與存在/外神,detail,"莎布・尼古拉絲常以林中的黑山羊之名出現，與荒野、異常繁衍及黑山羊幼崽相連。洛夫克拉夫特作品多留下儀式呼名和信徒的稱頌，具體現身的描畫主要見於後來的故事與遊戲。走近祂的傳說時，常先碰到偏僻林地裡的教團、古老誓詞，以及被信徒視為賜予生長的異變。
 
 像《暗夜呢喃》等作品裡，角色較可能先取得提到祂的祭詞。跑團裡遇到黑山羊幼崽是另一個可見線索，兩者的關聯由所採用的故事版本決定。","【數值】
@@ -1091,7 +1129,7 @@ STR 700｜CON 550｜SIZ 1050｜DEX 105｜INT 210｜POW 210｜HP 160；DB +21D6�
 知曉大量法術；可透過夢境授予特定接觸法術。
 
 【SAN】
-直視造成 1D10/1D100 SAN。",舊日支配者;深潛者;克蘇魯的星之眷族,CoC 7e 守秘人規則書,第14章 14.2 神話諸神,,,,
+直視造成 1D10/1D100 SAN。",舊日支配者;深潛者;克蘇魯的星之眷族;萬鯊之父,CoC 7e 守秘人規則書,第14章 14.2 神話諸神,,,,
 哈斯塔,Hastur;不可名狀者,克蘇魯神話/神祇與存在/舊日支配者,detail,"哈斯塔這個名字出現在不同作家的神話作品中，常與卡爾克薩、哈利湖及黃衣之王相連。早期文本對它的身分留有空白；後來 CoC 的神話整理把哈斯塔視為舊日支配者，並讓拜亞基與其崇拜有所關聯。黃衣、面具、雙日與陌生湖岸，是進入這支傳說時常反覆出現的線索。
 
 比爾斯曾使用「哈斯塔」這個名字，錢伯斯寫卡爾克薩與黃衣之王，後來的神話擴寫將這些名字編得更緊密。讀同名詞條時，可以先確認你查的是哪個作者或 CoC 版本。","【數值】
@@ -1107,7 +1145,7 @@ STR 600｜CON 1000｜SIZ 500｜DEX 150｜INT 75｜POW 175｜HP 150；DB +13D6｜
 太空蜜酒、召喚、接觸、召喚／控制拜亞基及其他適合法術。
 
 【SAN】
-直視造成 1D10/1D100 SAN。",舊日支配者;拜亞基,CoC 7e 守秘人規則書,第14章 14.2 神話諸神,,,,
+直視造成 1D10/1D100 SAN。",舊日支配者;拜亞基;翡翠喇嘛,CoC 7e 守秘人規則書,第14章 14.2 神話諸神,,,,
 伊塔庫亞,Ithaqua;風行者;伊塔库亚,克蘇魯神話/神祇與存在/舊日支配者,detail,"伊塔庫亞又稱風行者，活動脈絡連著極北荒野、長冬與暴風雪。目擊傳聞多只看見雪幕裡高聳的人形，或發現通往空曠之處的巨大足跡。相關小說和遊戲常寫它能把人帶離地面，消失者的遭遇則透過倖存者與荒野傳聞拼湊。CoC 也把諾弗・刻與這支寒地傳說相聯。
 
 〈在風中行走之物〉一類的後續故事把祂帶進受風雪隔絕的地帶。失蹤和重新出現的人可以提供發生範圍，冰雪環境也是祂的傳說持續出現的場所。","【數值】
@@ -1347,7 +1385,7 @@ STR 125｜CON 530｜SIZ 70｜DEX 135｜INT 250｜POW 175｜HP 60；DB +1D6｜Bui
 召喚、接觸與其他 KP 認為適合的法術。
 
 【SAN】
-戴著蒼白面具時與真面目時的 SAN 損失不同，詳見規則書第 14 章。",克蘇魯神話;神祇與存在,CoC 7e 守秘人規則書,第14章 14.2 神話諸神,數值採規則書核心 stat block 摘要；若不同譯本譯名不同，以 aliases 相容搜尋。,,,
+戴著蒼白面具時與真面目時的 SAN 損失不同，詳見規則書第 14 章。",克蘇魯神話;神祇與存在;翡翠喇嘛,CoC 7e 守秘人規則書,第14章 14.2 神話諸神,數值採規則書核心 stat block 摘要；若不同譯本譯名不同，以 aliases 相容搜尋。,,,
 尼約格薩,尼约格萨;Nyogtha,克蘇魯神話/神祇與存在/舊日支配者,detail,"尼約格薩在亨利・庫特納的神話故事中又稱不應存於世之物，往往自幽深洞穴出現，像一股凝厚的黑暗伸出觸肢。傳說把牠與地下密道及求術者的祕儀相連，並用無法被照亮的輪廓暗示祂就在那裡。牠的形象常由洞口的異常、周遭光線和目擊者有限的視野拼成。
 
 在庫特納的塞勒姆巫術故事中，和它相連的叫喚與洞穴形成一條通往地下的線索。它常從低處以巨大暗色形體出現，辨識重點是洞穴與儀式的關聯。","【數值】

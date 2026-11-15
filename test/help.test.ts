@@ -119,3 +119,28 @@ test("資料室新分類可瀏覽，化身數值維持 KP 權限並可供戰鬥�
   assert.equal(presets.get("黑法老")?.attacks, undefined);
   assert.equal(presets.get("太古永生者"), undefined);
 });
+
+test("奈亞化身由主詞條連到獨立條目，區分譯名相近的原作形態", async () => {
+  const help = await CocHelpIndex.load();
+  const parent = help.get("奈亞拉托提普");
+  assert.deepEqual(help.search("奈亞化身"), { type: "entry", entry: parent });
+  assert.ok(parent);
+  const avatars = help.browse("克蘇魯神話/神祇與存在/化身").entries;
+  for (const [name, key] of [
+    ["Haunter of the Dark", "黑暗住民"],
+    ["Dweller in Darkness", "暗夜嚎叫者"],
+    ["Tick-Tock Man", "滴答人"],
+    ["Kruschtya Equation", "克魯什恰方程式"],
+  ]) {
+    const result = help.search(name);
+    assert.equal(result.type, "entry");
+    assert.equal(result.entry.key, key);
+    assert.ok(parent.related.includes(key));
+    assert.ok(result.entry.related.includes(parent.key));
+    assert.ok(avatars.includes(key));
+  }
+  const presets = new MonsterPresetIndex(help);
+  assert.equal(presets.get("暗夜嚎叫者"), undefined);
+  assert.ok(help.get("克蘇魯")?.related.includes("萬鯊之父"));
+  assert.ok(help.get("哈斯塔")?.related.includes("翡翠喇嘛"));
+});
