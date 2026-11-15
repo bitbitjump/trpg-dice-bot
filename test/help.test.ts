@@ -3,6 +3,16 @@ import test from "node:test";
 import { CocHelpIndex, formatHelpEntry, formatKpReference, formatPublicHelpEntry, isDelayedStatBlock } from "../src/coc/help.ts";
 import { MonsterPresetIndex } from "../src/coc/monster-presets.ts";
 
+test("DX3 詞條 CSV 可供 Discord 與網站共用搜尋", async () => {
+  const help = await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url));
+  assert.ok(help.count() >= 10);
+  assert.equal(help.search("暴擊").type, "entry");
+  assert.equal(help.search("侵蝕率").type, "entry");
+  const check = help.search("判定");
+  assert.equal(check.type, "entry");
+  if (check.type === "entry") assert.match(check.entry.publicText, /骰池[\s\S]*Critical[\s\S]*修正/u);
+});
+
 test("載入完整 CoC CSV 並以 key、alias、分類及近似詞搜尋", async () => {
   const help = await CocHelpIndex.load();
   assert.ok(help.count() >= 300);

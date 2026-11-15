@@ -100,6 +100,9 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>基本功能/u);
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>跨系統團務/u);
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Call of Cthulhu 7版/u);
+  assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Double Cross 3rd/u);
+  assert.match(commandsHtml, /\/dx3 check/u);
+  assert.match(commandsHtml, /href="\/rules\?system=dx3">DX3 規則詞條<\/a>/u);
   assert.match(commandsHtml, /transition:grid-template-rows \.32s ease/u);
   assert.doesNotMatch(commandsHtml, /⌄/u);
   assert.doesNotMatch(commandsHtml, /command-category/u);
@@ -182,6 +185,8 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，KP 參考可展開且保留
       { id: "coc", label: "CoC 7 版", example: "食屍鬼", index: cocHelp },
       { id: "pulp", label: "Pulp Cthulhu", example: "避免死亡",
         index: await CocHelpIndex.load(new URL("../data/PULP_規則詞條.csv", import.meta.url)) },
+      { id: "dx3", label: "Double Cross 3rd", example: "Critical",
+        index: await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url)) },
     ],
     getGatewayStatus: () => ({ gatewayReady: false }),
     wakeGateway: () => { wakes++; },
@@ -222,12 +227,17 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，KP 參考可展開且保留
   assert.doesNotMatch(creation, />角色創建<\/a>/u);
   assert.match(await (await fetch(`${base}/rules?q=gho`)).text(), />食屍鬼<\/a>/u);
   assert.match(html, /href="\/rules\?system=pulp&amp;q=Ghoul">Pulp Cthulhu<\/a>/u);
+  assert.match(html, /href="\/rules\?system=dx3&amp;q=Ghoul">Double Cross 3rd<\/a>/u);
   const pulp = await (await fetch(`${base}/rules?system=pulp&q=Avoid+Certain+Death`)).text();
   assert.match(pulp, /<h2>避免死亡<\/h2>/u);
   assert.match(pulp, /name="system" value="pulp"/u);
   assert.match(pulp, /href="\/rules\?system=pulp&amp;q=[^"]+">保持清醒<\/a>/u);
   assert.match(pulp, /href="\/rules\?system=pulp">瀏覽所有分類<\/a>/u);
   assert.doesNotMatch(await (await fetch(`${base}/rules?system=pulp&q=Ghoul`)).text(), /食屍鬼|公開文字/u);
+  const dx3 = await (await fetch(`${base}/rules?system=dx3&q=Critical`)).text();
+  assert.match(dx3, /<h2>Critical<\/h2>/u);
+  assert.match(dx3, /name="system" value="dx3"/u);
+  assert.match(dx3, /href="\/rules\?system=dx3">瀏覽所有分類<\/a>/u);
   assert.equal(wakes, 0);
 });
 
