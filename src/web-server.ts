@@ -5,6 +5,7 @@ import type { ApprovalManager, ManagementSession, OAuthMode } from "./approval-m
 import type { StoredDiceTable, TableStore } from "./tables/table-store.ts";
 import { parseDiceTable } from "./tables/table-parser.ts";
 import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE, COC_SESSION_EXAMPLE } from "./coc/web-guide.ts";
+import { DX3_EXPLANATION, DX3_GUIDE_CSS, DX3_GUIDE_PATH, DX3_PRACTICE } from "./dx3/web-guide.ts";
 import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc/help.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
@@ -16,6 +17,8 @@ const guideScripts = new Map([
   [`${COC_GUIDE_PATH}/practice.js`, readFileSync(new URL("./coc/web-practice.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./coc/check-rules.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/weapon-presets.js`, readFileSync(new URL("./coc/weapon-presets.js", import.meta.url))],
+  [`${DX3_GUIDE_PATH}/practice.js`, readFileSync(new URL("./dx3/web-practice.js", import.meta.url))],
+  [`${DX3_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./dx3/check-rules.js", import.meta.url))],
 ]);
 
 export type WebServerOptions = {
@@ -169,10 +172,10 @@ async function handleRequest(
         response.end(renderRulesPage(options.displayName, options.ruleLibraries, url.searchParams));
         return;
       }
-      if (request.method === "GET" && url.pathname === COC_GUIDE_PATH) {
+      if (request.method === "GET" && (url.pathname === COC_GUIDE_PATH || url.pathname === DX3_GUIDE_PATH)) {
         applySecurityHeaders(response, true);
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(renderCocGuide(options.displayName));
+        response.end(url.pathname === DX3_GUIDE_PATH ? renderDx3Guide(options.displayName) : renderCocGuide(options.displayName));
         return;
       }
       const guideScript = request.method === "GET" ? guideScripts.get(url.pathname) : undefined;
@@ -558,11 +561,12 @@ function renderCommandsPage(displayName: string): string {
   ] as const;
   const content = groups.map(([title, commands], index) => accordionSection(
     `command-panel-${index}`, title,
-    commands.map(([command, description]) => `<div class="command"><code>${escapeHtml(command)}</code><span>${escapeHtml(description)}</span></div>`).join(""),
+    commands.map(([command, description]) => `<div class="command"><code>${escapeHtml(command)}</code><span>${escapeHtml(description)}</span></div>`).join("") +
+      (title === "Double Cross 3rd" ? `<p><a class="back" href="${RULES_PATH}?system=dx3">DX3 規則詞條</a></p>` : ""),
   )).join("");
   return page(displayName, `<h1>骰塔指令說明</h1>
     <a class="invite secondary" href="${COC_GUIDE_PATH}">CoC 7 版帶團指南</a>
-    <a class="invite secondary" href="${RULES_PATH}?system=dx3">DX3 規則詞條</a>
+    <a class="invite secondary" href="${DX3_GUIDE_PATH}">DX3 判定指南與練習</a>
     <p class="help">點選分類即可展開或收合指令。</p>${content}${accordionScript()}`);
 }
 
@@ -655,6 +659,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
       return `<a href="${escapeHtml(href)}"${library === selected ? ' aria-current="page"' : ""}>${escapeHtml(library.label)}</a>`;
     }).join("")}</nav>
     ${selected.description ? `<p>${escapeHtml(selected.description)}</p>` : ""}
+    ${selected.id === "dx3" ? `<p class="rules-category"><a href="${DX3_GUIDE_PATH}">DX3 判定指南與練習</a></p>` : ""}
     <form class="rules-search" action="${RULES_PATH}" method="get" role="search">
       <input type="hidden" name="system" value="${escapeHtml(selected.id)}">
       <label for="rule-query">詞條名稱或別名</label>
@@ -705,12 +710,21 @@ function renderCocGuide(displayName: string): string {
   const sections = COC_GUIDE_SECTIONS.map((section) => accordionSection(
     section.id, section.title, `<div class="guide-instructions">${section.content}</div>`,
   )).join("");
-  return page(`${displayName}｜CoC 7 版帶團指南`, `<h1>CoC 7 版帶團指南</h1>
+  return renderTrainingGuide(displayName, "CoC 7 版帶團指南", COC_PRACTICE,
+    `${COC_SESSION_EXAMPLE}<h2>指令及欄位細節</h2>${sections}${accordionScript()}`);
+}
+
+function renderDx3Guide(displayName: string): string {
+  return renderTrainingGuide(displayName, "DX3 判定指南", DX3_PRACTICE, DX3_EXPLANATION, DX3_GUIDE_CSS);
+}
+
+function renderTrainingGuide(displayName: string, title: string, practice: string, explanation: string, css = ""): string {
+  return page(`${displayName}｜${title}`, `<h1>${title}</h1>
     <div class="guide-tabs" aria-label="指南區域">
       <a href="#practice" aria-current="page">練習</a><a href="#explain">講解</a>
     </div>
-    <div id="practice">${COC_PRACTICE}</div>
-    <div id="explain">${COC_SESSION_EXAMPLE}<h2>指令及欄位細節</h2>${sections}</div>
+    <div id="practice">${practice}</div>
+    <div id="explain">${explanation}</div>
     <script>
       const tabs = [...document.querySelectorAll('.guide-tabs a')];
       function showGuidePanel() {
@@ -734,8 +748,7 @@ function renderCocGuide(displayName: string): string {
       addEventListener('hashchange', showGuidePanel);
       addEventListener('popstate', showGuidePanel);
       showGuidePanel();
-    </script>
-    ${accordionScript()}`, COC_GUIDE_CSS);
+    </script>`, COC_GUIDE_CSS + css);
 }
 
 function accordionSection(id: string, title: string, content: string): string {

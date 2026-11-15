@@ -17,7 +17,7 @@
 - `/table roll`、`list`、`show`、`delete`
 - `/privacy` 直接查看資料保存方式
 - CoC 7版 `/cc check`、`/cc sc`、單項／批次技能成長、本場成功技能清單、一般對抗與車卡擲骰面板
-- Double Cross 3rd `/dx3 check` 判定面板：支援 `10DX+5@8>=20`、預填後手動調整、逐顆骰值、Critical 鏈與完整加減算式
+- Double Cross 3rd `/dx3 check` 判定面板：支援 `10DX+5@8>=20`、預填後手動調整、逐顆骰值、Critical 鏈與完整加減算式；[網頁操作講解與模擬練習](https://dice-tower-bitbitjump-oregon.onrender.com/commands/dx3)
 - `/help`、`/help robot`、`/cc help` 與 `/dx3 help` 分層說明；CoC／DX3 規則詞條支援分類、別名、近似搜尋與公開按鈕
 - `/trpg session`、CoC 狀態／資源、持有物、recap 白板、分流 Thread 與 `/save` JSON 備份
 - guild 資料隔離、Discord 伺服器內持久化及同名表明確覆寫

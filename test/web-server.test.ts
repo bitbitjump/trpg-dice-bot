@@ -103,6 +103,7 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Double Cross 3rd/u);
   assert.match(commandsHtml, /\/dx3 check/u);
   assert.match(commandsHtml, /href="\/rules\?system=dx3">DX3 規則詞條<\/a>/u);
+  assert.match(commandsHtml, /href="\/commands\/dx3">DX3 判定指南與練習<\/a>/u);
   assert.match(commandsHtml, /transition:grid-template-rows \.32s ease/u);
   assert.doesNotMatch(commandsHtml, /⌄/u);
   assert.doesNotMatch(commandsHtml, /command-category/u);
@@ -135,6 +136,20 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(guide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
   for (const asset of ["practice.js", "check-rules.js", "weapon-presets.js"]) {
     const script = await fetch(`${baseUrl}/commands/coc/${asset}`);
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get("Content-Type") ?? "", /text\/javascript/u);
+  }
+
+  const dx3Guide = await fetch(`${baseUrl}/commands/dx3`);
+  assert.equal(dx3Guide.status, 200);
+  assert.match(dx3Guide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
+  const dx3Html = await dx3Guide.text();
+  assert.match(dx3Html, /value="\/dx3 check"/u);
+  assert.match(dx3Html, /href="#explain">講解<\/a>/u);
+  assert.match(dx3Html, /10 \+ 7 \+ 3 = 20/u);
+  assert.match(dx3Html, /src="\/commands\/dx3\/practice\.js"/u);
+  for (const asset of ["practice.js", "check-rules.js"]) {
+    const script = await fetch(`${baseUrl}/commands/dx3/${asset}`);
     assert.equal(script.status, 200);
     assert.match(script.headers.get("Content-Type") ?? "", /text\/javascript/u);
   }
