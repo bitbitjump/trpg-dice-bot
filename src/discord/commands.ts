@@ -126,7 +126,7 @@ export const COMMANDS = [
     ],
   },
   {
-    name: "dx3",
+    name: "dx",
     description: "Double Cross 3rd 判定與規則查詢",
     options: [
       {
@@ -143,6 +143,15 @@ export const COMMANDS = [
       { type: SUBCOMMAND, name: "combo", description: "管理並使用自己的 DX3 Combo" },
       { type: SUBCOMMAND, name: "lois", description: "管理自己的 Lois／Titus" },
       { type: SUBCOMMAND, name: "backtrack", description: "開啟自己的 Backtrack 面板" },
+      {
+        type: SUBCOMMAND, name: "combat", description: "開啟、查看或推進 DX3 戰鬥面板", options: [
+          { type: STRING, name: "action", description: "省略時開啟或查看戰鬥", required: false, choices: [
+            { name: "開啟／查看", value: "start" },
+            { name: "下一回合", value: "next" },
+            { name: "結束戰鬥", value: "end" },
+          ] },
+        ],
+      },
       {
         type: SUBCOMMAND, name: "damage", description: "依命中達成值擲傷害骰", options: [
           { type: INTEGER, name: "achieved", description: "命中達成值", required: true, min_value: 0, max_value: 99_999 },

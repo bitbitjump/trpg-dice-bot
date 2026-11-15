@@ -28,6 +28,7 @@ export type Dx3PlayerState = {
   characterName?: string;
   hpCurrent?: number;
   hpMax?: number;
+  actionValue?: number;
   encroachment?: number;
   sceneEntries?: number;
   combos: Dx3Combo[];
@@ -35,7 +36,28 @@ export type Dx3PlayerState = {
   backtrack?: { firstRollDone: boolean; additionalUsed: boolean };
 };
 
-export type Dx3SessionState = { players: Dx3PlayerState[] };
+export type Dx3CombatActor = {
+  id: string;
+  actionValue?: number;
+  ready: boolean;
+  done: boolean;
+  waiting?: boolean;
+  npc?: { name: string; hpCurrent: number; hpMax: number };
+};
+
+export type Dx3CombatState = {
+  id: string;
+  active: boolean;
+  phase: "preparing" | "running";
+  round: number;
+  revision: number;
+  actors: Dx3CombatActor[];
+  order: string[];
+  panel?: { channelId: string; messageId: string };
+  lastResult?: string;
+};
+
+export type Dx3SessionState = { players: Dx3PlayerState[]; combat?: Dx3CombatState };
 
 export type Dx3BacktrackResult = {
   mode: "normal" | "double" | "additional";
@@ -64,13 +86,22 @@ export class Dx3SessionService {
     scopeId: string,
     actorId: string,
     targetId: string,
-    values: { characterName?: string; hpCurrent?: number; hpMax?: number; encroachment?: number },
+    values: { characterName?: string; hpCurrent?: number; hpMax?: number; actionValue?: number; encroachment?: number },
   ): Promise<Dx3PlayerState> {
-    return this.mutatePlayer(guildId, scopeId, actorId, targetId, (player) => {
+    return this.mutatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
       const name = values.characterName?.normalize("NFKC").trim();
       if (name !== undefined) player.characterName = name.slice(0, 100) || undefined;
       if (values.hpCurrent !== undefined) player.hpCurrent = integer(values.hpCurrent, "目前 HP", 0, 9999);
       if (values.hpMax !== undefined) player.hpMax = integer(values.hpMax, "最大 HP", 1, 9999);
+      if (values.actionValue !== undefined) {
+        player.actionValue = integer(values.actionValue, "行動值", 0, 9999);
+        const participant = session.dx3?.combat?.actors.find((item) => item.id === targetId && !item.npc);
+        if (participant) {
+          participant.actionValue = player.actionValue;
+          participant.ready = false;
+          session.dx3!.combat!.revision += 1;
+        }
+      }
       if (player.hpCurrent !== undefined && player.hpMax !== undefined && player.hpCurrent > player.hpMax) {
         throw new Error("目前 HP 不得大於最大 HP");
       }
@@ -263,7 +294,7 @@ export function formatDx3Player(player: Dx3PlayerState): string {
   const name = player.characterName ? `｜${safe(player.characterName)}` : "";
   const active = player.lois.filter((item) => item.status === "lois").length;
   const titus = player.lois.filter((item) => item.status === "titus").length;
-  return `**<@${player.userId}>${name}**\nHP ${player.hpCurrent ?? "—"}/${player.hpMax ?? "—"}｜侵蝕率 ${player.encroachment ?? "—"}%｜Lois ${active}｜Titus ${titus}｜Combo ${player.combos.length}`;
+  return `**<@${player.userId}>${name}**\nHP ${player.hpCurrent ?? "—"}/${player.hpMax ?? "—"}｜行動值 ${player.actionValue ?? "—"}｜侵蝕率 ${player.encroachment ?? "—"}%｜Lois ${active}｜Titus ${titus}｜Combo ${player.combos.length}`;
 }
 
 function requireDx3(session: TrpgSession): void {
@@ -285,7 +316,7 @@ function findPlayer(session: TrpgSession, userId: string): Dx3PlayerState {
 }
 
 function knownEncroachment(player: Dx3PlayerState): number {
-  if (player.encroachment === undefined) throw new Error("侵蝕率尚未設定；請先在 /dx3 status 的個人面板輸入");
+  if (player.encroachment === undefined) throw new Error("侵蝕率尚未設定；請先在 /dx status 的個人面板輸入");
   return player.encroachment;
 }
 

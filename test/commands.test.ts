@@ -5,7 +5,7 @@ import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT, DX3_HELP_ROBOT } from ".
 import { registeredCommandsMatch } from "../src/discord/rest.ts";
 
 test("新版 Slash Commands 結構符合 Discord 的選項數與 required 排序", () => {
-  assert.deepEqual(COMMANDS.map((command) => command.name), ["wake", "r", "sr", "cc", "help", "dx3", "trpg", "save", "thread", "table", "privacy"]);
+  assert.deepEqual(COMMANDS.map((command) => command.name), ["wake", "r", "sr", "cc", "help", "dx", "trpg", "save", "thread", "table", "privacy"]);
   for (const command of COMMANDS) validateOptions(command.name, command.options ?? []);
 });
 
@@ -60,18 +60,20 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   const sessionStart = trpg.options.find((item: any) => item.name === "session").options.find((item: any) => item.name === "start");
   assert.deepEqual(sessionStart.options[0].choices.map((item: any) => item.value), ["coc", "dx3"]);
 
-  const dx3 = COMMANDS.find((command) => command.name === "dx3")! as any;
-  assert.deepEqual(dx3.options.map((item: any) => item.name), ["check", "status", "combo", "lois", "backtrack", "damage", "help"]);
+  const dx3 = COMMANDS.find((command) => command.name === "dx")! as any;
+  assert.deepEqual(dx3.options.map((item: any) => item.name), ["check", "status", "combo", "lois", "backtrack", "combat", "damage", "help"]);
   assert.deepEqual(dx3.options[0].options.map((item: any) => item.name), ["expression", "dice", "critical", "modifier", "target", "note"]);
+  assert.deepEqual(dx3.options.find((item: any) => item.name === "combat").options[0].choices.map((item: any) => item.value), ["start", "next", "end"]);
   assert.deepEqual(dx3.options.find((item: any) => item.name === "damage").options.map((item: any) => [item.name, item.required]), [["achieved", true], ["attack", false], ["note", false]]);
   assert.equal(dx3.options.find((item: any) => item.name === "help").options[0].required, false);
 
   assert.match(BOT_HELP_HOME, /目前收錄的 TRPG 系統/u);
-  assert.match(BOT_HELP_HOME, /Double Cross 3rd[\s\S]*\/dx3/u);
+  assert.match(BOT_HELP_HOME, /Double Cross 3rd[\s\S]*\/dx/u);
   assert.match(BOT_HELP_ROBOT, /全域指令/u);
-  assert.match(BOT_HELP_ROBOT, /\/dx3/u);
+  assert.match(BOT_HELP_ROBOT, /\/dx/u);
   assert.match(COC_HELP_ROBOT, /\/cc help/u);
-  assert.match(DX3_HELP_ROBOT, /\/dx3 check/u);
+  assert.match(DX3_HELP_ROBOT, /\/dx check/u);
+  assert.match(DX3_HELP_ROBOT, /\/dx combat/u);
 });
 
 function validateOptions(path: string, options: any[]): void {

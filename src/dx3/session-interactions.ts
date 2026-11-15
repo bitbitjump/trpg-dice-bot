@@ -190,6 +190,7 @@ export class Dx3SessionInteractions {
         field("name", "角色名稱（可留空）", player.characterName ?? "", false, 100),
         field("hp", "目前 HP（可留空）", value(player.hpCurrent), false),
         field("hpmax", "最大 HP（可留空）", value(player.hpMax), false),
+        field("action", "行動值（可留空）", value(player.actionValue), false),
         field("encroachment", "侵蝕率", value(player.encroachment), true),
       ]);
       return;
@@ -240,10 +241,12 @@ export class Dx3SessionInteractions {
       const current = await this.service.getPlayer(action.guild, action.scope, actor);
       const hp = optionalInteger(interaction, "hp", "目前 HP");
       const hpMax = optionalInteger(interaction, "hpmax", "最大 HP");
+      const actionValue = optionalInteger(interaction, "action", "行動值");
       const player = await this.service.updatePlayer(action.guild, action.scope, actor, actor, {
         characterName: modalValue(interaction, "name") ?? "",
         ...(hp === undefined ? { hpCurrent: current.hpCurrent } : { hpCurrent: hp }),
         ...(hpMax === undefined ? { hpMax: current.hpMax } : { hpMax }),
+        ...(actionValue === undefined ? { actionValue: current.actionValue } : { actionValue }),
         encroachment: integer(interaction, "encroachment", "侵蝕率"),
       });
       notice = `已更新 ${player.characterName ?? "角色"} 的狀態。`;

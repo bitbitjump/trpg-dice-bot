@@ -40,6 +40,7 @@ import { usesPulpCombat } from "../coc/resources.ts";
 import { dx3Request, parseDx3Expression } from "../dx3/checks.ts";
 import { Dx3Interactions } from "../dx3/interactions.ts";
 import { Dx3SessionInteractions } from "../dx3/session-interactions.ts";
+import { Dx3CombatInteractions } from "../dx3/combat-interactions.ts";
 import { rollDx3Damage } from "../dx3/session.ts";
 
 type CommandOption = { name: string; type: number; value?: string | number | boolean; options?: CommandOption[] };
@@ -89,6 +90,7 @@ export class DiscordHandlers {
   private readonly opposed: OpposedInteractions;
   private readonly dx3: Dx3Interactions;
   private readonly dx3Session: Dx3SessionInteractions;
+  private readonly dx3Combat: Dx3CombatInteractions;
   private readonly dx3Help?: CocHelpIndex;
 
   constructor(
@@ -129,6 +131,7 @@ export class DiscordHandlers {
     this.opposed = new OpposedInteractions(applicationId);
     this.dx3 = new Dx3Interactions(token, applicationId, dx3Help);
     this.dx3Session = new Dx3SessionInteractions(token, applicationId, trpg);
+    this.dx3Combat = new Dx3CombatInteractions(token, applicationId, trpg);
   }
 
   async dispatch(eventName: string, data: unknown, onMessageActivity?: () => void): Promise<void> {
@@ -211,7 +214,8 @@ export class DiscordHandlers {
       if (await this.checks.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (await this.buffs.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (await this.dx3.handle(interaction)) return;
-      if (await this.dx3Session.handle(interaction)) return;
+      if (await this.dx3Combat.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.dx3Session.refresh(interaction.guild_id, interaction.channel_id); return; }
+      if (await this.dx3Session.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.dx3Combat.refresh(interaction.guild_id, interaction.channel_id); return; }
       if (this.approvals && await this.approvals.handleComponent(interaction)) return;
       if (await this.features.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (interaction.type !== 2 || !interaction.data?.name) return;
@@ -231,7 +235,7 @@ export class DiscordHandlers {
         case "sr": await this.handleRoll(interaction, true); return;
         case "table": await this.handleTable(interaction); return;
         case "cc": await this.handleCc(interaction); return;
-        case "dx3": await this.handleDx3(interaction); return;
+        case "dx": await this.handleDx3(interaction); return;
         case "help": await this.handleHelp(interaction); return;
         case "trpg": await this.handleTrpg(interaction); return;
         case "save": await this.handleSave(interaction); return;
@@ -278,7 +282,7 @@ export class DiscordHandlers {
     if (!sub) throw new Error("缺少 cc 子指令");
     if (["check", "sc", "status", "hp", "mp", "luck", "item", "growth", "opposed", "buff", "hbuff", "time", "heal", "combat", "chase", "npc"].includes(sub.name)) {
       const session = await this.trpg.getSession(context.guildId, context.channelId);
-      if (session?.system === "dx3") throw new Error("目前團務是 DX3；請使用 /dx3 指令");
+      if (session?.system === "dx3") throw new Error("目前團務是 DX3；請使用 /dx 指令");
     }
     switch (sub.name) {
       case "check": {
@@ -541,7 +545,7 @@ export class DiscordHandlers {
 
   private async handleDx3(interaction: Interaction): Promise<void> {
     const sub = interaction.data?.options?.[0];
-    if (!sub) throw new Error("缺少 dx3 子指令");
+    if (!sub) throw new Error("缺少 dx 子指令");
     if (sub.name === "help") {
       await this.handleDx3Help(interaction, nestedOption<string>(sub, "term"));
       return;
@@ -549,6 +553,10 @@ export class DiscordHandlers {
     if (sub.name === "status") { await this.dx3Session.showStatus(interaction); return; }
     if (sub.name === "combo" || sub.name === "lois" || sub.name === "backtrack") {
       await this.dx3Session.openPersonal(interaction, sub.name);
+      return;
+    }
+    if (sub.name === "combat") {
+      await this.dx3Combat.open(interaction, nestedOption<"start" | "next" | "end">(sub, "action") ?? "start");
       return;
     }
     if (sub.name === "damage") {
@@ -566,7 +574,7 @@ export class DiscordHandlers {
       ].join("\n"), false);
       return;
     }
-    if (sub.name !== "check") throw new Error(`不支援 /dx3 ${sub.name}`);
+    if (sub.name !== "check") throw new Error(`不支援 /dx ${sub.name}`);
     const expression = nestedOption<string>(sub, "expression")?.trim();
     const baseline = expression ? parseDx3Expression(expression) : dx3Request();
     const target = nestedOption<number>(sub, "target");
@@ -587,7 +595,7 @@ export class DiscordHandlers {
     if (!this.dx3Help) throw new Error("DX3 規則詞條尚未載入");
     const result = this.dx3Help.search(term);
     if (result.type === "home") {
-      await this.reply(interaction, `**DX3 規則查詢**\n主要分類：${result.categories.join("、")}\n請使用 \`/dx3 help term:<詞條或分類>\` 繼續縮小範圍。`, true);
+      await this.reply(interaction, `**DX3 規則查詢**\n主要分類：${result.categories.join("、")}\n請使用 \`/dx help term:<詞條或分類>\` 繼續縮小範圍。`, true);
       return;
     }
     if (result.type === "category") {

@@ -355,9 +355,10 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       ['/cc opposed','進行 CoC 一般對抗檢定。'],
       ['/cc combat','開啟或操作 CoC 戰鬥面板。'],
       ['/cc chase','建立或查看 CoC 追逐面板。'],
-      ['/dx3 status','查看 Double Cross 3rd 團務狀態。'],
-      ['/dx3 combo','管理並使用 DX3 Combo。'],
-      ['/dx3 check','開啟 Double Cross 3rd 判定面板。'],
+      ['/dx status','查看 Double Cross 3rd 團務狀態。'],
+      ['/dx combat','開啟或查看 Double Cross 3rd 戰鬥面板。'],
+      ['/dx combo','管理並使用 DX3 Combo。'],
+      ['/dx check','開啟 Double Cross 3rd 判定面板。'],
       ['/privacy','查看骰塔的資料保存與隱私說明。']
     ];
     let previous = Number(sessionStorage.getItem('dice-tower-command-tip'));
@@ -556,15 +557,16 @@ function renderCommandsPage(displayName: string): string {
     ]],
     ["Double Cross 3rd", [
       ["/trpg session start system:Double Cross 3rd", "建立 DX3 團務與玩家加入面板"],
-      ["/dx3 status", "公開團務狀態；個人面板可調整 HP／侵蝕與登場"],
-      ["/dx3 check", "開啟可重複調整、原地更新的 DX3 判定面板"],
-      ["/dx3 check expression:10DX+5@8>=20", "以常用骰式帶入骰數、修正、Critical 與目標值"],
-      ["/dx3 combo", "保存、編輯、使用 Combo，並在使用後增加侵蝕率"],
-      ["/dx3 lois", "管理 Lois／Titus、泰特斯化與昇華"],
-      ["/dx3 damage", "依命中達成值與攻擊力擲傷害骰"],
-      ["/dx3 backtrack", "依有效 Lois 進行通常振、倍振或追加振"],
-      ["/dx3 help", "瀏覽 DX3 規則分類"],
-      ["/dx3 help term:Critical", "查詢 DX3 規則詞條、別名或分類"],
+      ["/dx status", "公開團務狀態；個人面板可調整 HP／行動值／侵蝕與登場"],
+      ["/dx combat", "開啟或查看 DX3 戰鬥面板，追蹤 HP、行動值、待機與回合"],
+      ["/dx check", "開啟可重複調整、原地更新的 DX3 判定面板"],
+      ["/dx check expression:10DX+5@8>=20", "以常用骰式帶入骰數、修正、Critical 與目標值"],
+      ["/dx combo", "保存、編輯、使用 Combo，並在使用後增加侵蝕率"],
+      ["/dx lois", "管理 Lois／Titus、泰特斯化與昇華"],
+      ["/dx damage", "依命中達成值與攻擊力擲傷害骰"],
+      ["/dx backtrack", "依有效 Lois 進行通常振、倍振或追加振"],
+      ["/dx help", "瀏覽 DX3 規則分類"],
+      ["/dx help term:Critical", "查詢 DX3 規則詞條、別名或分類"],
     ]],
   ] as const;
   const content = groups.map(([title, commands], index) => accordionSection(

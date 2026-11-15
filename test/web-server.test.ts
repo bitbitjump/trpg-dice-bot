@@ -101,7 +101,8 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>跨系統團務/u);
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Call of Cthulhu 7版/u);
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Double Cross 3rd/u);
-  assert.match(commandsHtml, /\/dx3 check/u);
+  assert.match(commandsHtml, /\/dx check/u);
+  assert.match(commandsHtml, /\/dx combat/u);
   assert.match(commandsHtml, /href="\/rules\?system=dx3">DX3 規則詞條<\/a>/u);
   assert.match(commandsHtml, /href="\/commands\/dx3">DX3 判定指南與練習<\/a>/u);
   assert.match(commandsHtml, /transition:grid-template-rows \.32s ease/u);
@@ -144,7 +145,7 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.equal(dx3Guide.status, 200);
   assert.match(dx3Guide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
   const dx3Html = await dx3Guide.text();
-  assert.match(dx3Html, /value="\/dx3 check"/u);
+  assert.match(dx3Html, /value="\/dx check"/u);
   assert.match(dx3Html, /href="#explain">講解<\/a>/u);
   assert.match(dx3Html, /10 \+ 7 \+ 3 = 20/u);
   assert.match(dx3Html, /src="\/commands\/dx3\/practice\.js"/u);

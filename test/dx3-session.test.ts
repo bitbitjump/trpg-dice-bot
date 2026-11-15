@@ -98,12 +98,12 @@ test("DX3 角色狀態 Modal 預填現值並以 type 6 編輯原面板", async (
     await controller.handle(interaction("edit", 3, { ...base, data: { custom_id: editId } }));
     const modal = calls.at(-1)!.body;
     assert.equal(modal.type, 9);
-    assert.deepEqual(modal.data.components.map((row: any) => row.components[0].value), ["Red", "25", "25", "34"]);
+    assert.deepEqual(modal.data.components.map((row: any) => row.components[0].value), ["Red", "25", "25", "", "34"]);
     await controller.handle(interaction("submit", 5, { ...base, data: { custom_id: modal.data.custom_id, components: modalValues({ name: "Red", hp: "20", hpmax: "25", encroachment: "40" }) } }));
     assert.equal(calls.at(-2)!.body.type, 6);
     assert.equal(calls.at(-1)!.method, "PATCH");
     assert.match(calls.at(-1)!.url, /\/webhooks\/app\/token-submit\/messages\/@original$/u);
-    assert.match(calls.at(-1)!.body.content, /HP 20\/25｜侵蝕率 40%/u);
+    assert.match(calls.at(-1)!.body.content, /HP 20\/25｜行動值 —｜侵蝕率 40%/u);
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -70,7 +70,11 @@ export class TrpgService {
       } else if (!join && joined) {
         const combat = session.combat;
         const inCombat = combat?.actors?.some((actor) => actor.id === userId);
-        if (inCombat && combat?.phase === "running" || session.chase?.phase === "running" && session.chase.actors?.some((actor) => actor.id === userId)) {
+        const dx3Combat = session.dx3?.combat;
+        const inDx3Combat = dx3Combat?.actors.some((actor) => actor.id === userId);
+        if (inCombat && combat?.phase === "running"
+          || inDx3Combat && dx3Combat?.phase === "running"
+          || session.chase?.phase === "running" && session.chase.actors?.some((actor) => actor.id === userId)) {
           throw new Error("請等你參與的戰鬥或追逐結束後，再退出團務。");
         }
         const player = session.players.find((item) => item.userId === userId);
@@ -80,6 +84,10 @@ export class TrpgService {
         if (combat && inCombat) {
           combat.actors = combat.actors!.filter((actor) => actor.id !== userId);
           combat.revision = (combat.revision ?? 0) + 1;
+        }
+        if (dx3Combat?.phase === "preparing" && inDx3Combat) {
+          dx3Combat.actors = dx3Combat.actors.filter((actor) => actor.id !== userId);
+          dx3Combat.revision += 1;
         }
         if (session.chase?.phase === "preparing" && session.chase.actors?.some((actor) => actor.id === userId)) {
           session.chase.actors = session.chase.actors.filter((actor) => actor.id !== userId);
@@ -840,7 +848,7 @@ function newSession(scopeId: string, kpUserId: string, playerUserIds: string[], 
 }
 
 function requireCocSystem(session: TrpgSession): void {
-  if (session.system !== "coc") throw new Error("目前團務是 DX3；請使用 /dx3 指令");
+  if (session.system !== "coc") throw new Error("目前團務是 DX3；請使用 /dx 指令");
 }
 
 function requireSession(data: GuildTrpgData, scopeId: string): TrpgSession {

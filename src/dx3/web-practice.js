@@ -18,8 +18,8 @@ let request;
 commandForm.addEventListener("submit", (event) => {
   event.preventDefault();
   showError(error);
-  if (!/^\/dx3\s+check$/iu.test(command.value.trim())) {
-    showError(error, "請輸入 /dx3 check，再把骰式填在下方的 expression。");
+  if (!/^\/dx\s+check$/iu.test(command.value.trim())) {
+    showError(error, "請輸入 /dx check，再把骰式填在下方的 expression。");
     command.focus();
     return;
   }
