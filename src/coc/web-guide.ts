@@ -69,7 +69,7 @@ export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practic
             <option value="start">從開團到收團</option>
             <option value="status">HP 與扣血</option>
             <option value="check">檢定與成長</option>
-            <option value="npc">攻防與回合</option>
+            <option value="combat">戰鬥準備、攻防與增援</option>
           </select>
         </span>
       </label>
@@ -224,7 +224,7 @@ export const COC_GUIDE_SECTIONS = [
       <li><strong>這場要出手的人按「加入戰鬥」。</strong> 在個人面板填「DEX／同值技能」並按「準備完成」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。KP 只等已入列的角色準備完成，再按「開始戰鬥」。開打前可按「退出戰鬥」。</li>
       <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。按武器後送出攻擊表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械可填本次發數與故障值，例如 <code>1/96</code>。</li>
       <li><strong>等目標在同一面板回應。</strong> 近戰目標選「反擊」或「閃避」並填技能值；槍械目標可以選俯衝躲避，或按「不躲避」後在表單輸入「確認」。玩家操作自己的角色，NPC 由 KP 操作。攻防骰值、傷害與 HP 會更新到面板。一般攻擊的目標須先填好目前與最大 HP，傷害式含 <code>DB</code> 時也須先填傷害加值。</li>
-      <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。按「下一回合」或用 <code>/cc combat action:next</code> 後，KP 可以直接開始，或先登記一隻以上的增援怪物。確認後，增援才會出現在原戰鬥面板，並依 DEX 加入下一輪。打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>
+      <li><strong>每輪全員做完，由 KP 推進。</strong> 自行擲骰或做其他行動後，按「完成一次行動」。按「下一回合」或用 <code>/cc combat action:next</code> 後，KP 可以直接開始，也可先搜尋範本或手動登記增援。確認後，增援會出現在原戰鬥面板，並依 DEX 加入下一輪。打完按「結束場景」或用 <code>/cc combat action:end</code>。</li>
     </ol>
     <div class="guide-example">
       <h3>練習一輪時，各欄可這樣填</h3>

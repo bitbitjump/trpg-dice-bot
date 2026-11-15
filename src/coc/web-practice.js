@@ -17,6 +17,11 @@ let state;
 let current;
 let submittedLine;
 
+const practiceMonsters = [
+  { id: "guard", name: "守衛", alias: "guard", hp: "8/8", dex: "50", build: "0/1", attack: "棍擊:50:1D6" },
+  { id: "hunter", name: "獵犬", alias: "hound", hp: "10/10", dex: "75", build: "1/1", attack: "撕咬:55:1D6" },
+];
+
 function die(sides) {
   const sample = new Uint32Array(1);
   const ceiling = 2 ** 32 - (2 ** 32 % sides);
@@ -29,7 +34,7 @@ function say(name, text) {
     appendMessage(...submittedLine);
     submittedLine = undefined;
   }
-  appendMessage(name, text);
+  return appendMessage(name, text);
 }
 
 function appendMessage(name, text) {
@@ -40,6 +45,46 @@ function appendMessage(name, text) {
   chat.append(item);
   results.hidden = false;
   chat.scrollTop = chat.scrollHeight;
+  return item;
+}
+
+function editPanel(panel, text) {
+  panel.lastChild.textContent = "\n" + text;
+}
+
+function refreshSignup() {
+  editPanel(state.signup, "【CoC 團務】\n玩家（" + (state.joined ? "1）：小雨" : "0）：尚未有人加入"));
+}
+
+function refreshCombat(round, detail) {
+  const actors = [state.guard, ...state.reinforcements].filter(({ name }) => name)
+    .map(({ name, dex, hp, max }) => name + "｜DEX " + dex + "｜HP " + hp + "/" + max);
+  if (state.combatJoined) actors.unshift("小雨｜DEX " + (state.dex ?? "待補") + "｜HP " + state.player.hp + "/" + state.player.max + (state.playerReady && !round ? "｜準備完成" : ""));
+  const title = round ? "第 " + round + " 輪" : "準備";
+  editPanel(state.combat, ["【戰鬥｜" + title + "】", "規則：" + (state.combatRules === "pulp" ? "Pulp Cthulhu" : "CoC 7 版"), ...actors, detail].filter(Boolean).join("\n"));
+}
+
+function editPersonal(notice = "") {
+  const content = "【個人準備】｜DEX " + (state.dex ?? "未填") + "｜武器欄 1：" + (state.weaponSlot?.name ?? "無") + (notice ? "\n" + notice : "");
+  if (state.personal) editPanel(state.personal, content);
+  else state.personal = say("骰塔（僅小雨可見）", content);
+}
+
+function openMonsterOptions(mode) {
+  state.monsterMode = mode;
+  state.monsterQuery = "";
+  state.monsterPreset = undefined;
+  if (mode === "round") state.monsterMenu = undefined;
+  updateMonsterOptions();
+  return "monster-options";
+}
+
+function updateMonsterOptions() {
+  const titles = state.reinforcements.map(({ name }) => name);
+  const text = state.monsterMode === "prepare" ? "【KP 準備怪物】\n可手填或搜尋練習範本。" + (state.guard.name ? "\n已加入 " + state.guard.name + "。" : "")
+    : "【下一輪】\n" + (titles.length ? "待加入：" + titles.join("、") : "下一輪要新增怪物嗎？");
+  if (state.monsterMenu) editPanel(state.monsterMenu, text);
+  else state.monsterMenu = say("骰塔（僅 KP 可見）", text);
 }
 
 function makeField([name, example, options, optional = false, initial = ""]) {
@@ -76,12 +121,12 @@ function show(id, focus = true) {
     const action = current.demoButton?.() ?? (current.run ? undefined : current.buttons[0]);
     if (action) {
       const [label, handler] = action;
-      appendMessage(current.actor, label);
+      if (!current.inline) appendMessage(current.actor, label);
       id = handler();
     } else {
       const demo = current.demo ?? {};
       const heading = formatInput(demo);
-      if (heading) appendMessage(current.actor, heading);
+      if (heading && !current.inline) appendMessage(current.actor, heading);
       id = current.run(demo);
     }
   }
@@ -197,7 +242,7 @@ function doAttack(mode, raw) {
     }
     if (!target.hp) lines.push("HP 歸零；由 KP 確認傷勢與後續處理。");
   }
-  say("骰塔", lines.join("\n"));
+  refreshCombat(1, "【最近結果】\n" + lines.join("\n"));
 }
 
 function practiceDamage(raw) {
@@ -230,13 +275,19 @@ const steps = {
   start: {
     actor: "KP", command: "/trpg session start", prompt: "你是 KP。送出指令，讓玩家自己報名。",
     run() {
-      say("骰塔", "【CoC 團務】\n要參團的人請按「加入團務」。");
+      state.signup = say("骰塔", "");
+      refreshSignup();
       return "join-session";
     },
   },
   "join-session": {
-    actor: "小雨", prompt: "你是小雨。從團務面板加入。",
-    buttons: [["加入團務", () => { say("骰塔", "玩家：小雨"); return "status"; }]],
+    actor: "小雨", inline: true, prompt: "你是小雨。按「加入團務」或「退出團務」看同一張面板更新。",
+    get buttons() {
+      return [["加入團務", () => { state.joined = true; refreshSignup(); return "join-session"; }],
+        ["退出團務", () => { state.joined = false; refreshSignup(); return "join-session"; }],
+        ...(state.joined ? [["繼續", () => "status"]] : [])];
+    },
+    demoButton() { return this.buttons[state.joined ? 2 : 0]; },
   },
   status: {
     actor: "小雨", command: "/cc status", prompt: "現在是玩家小雨。先開團務狀態面板。",
@@ -315,31 +366,6 @@ const steps = {
       else if (!state.player.hp) notice = "｜昏迷";
       say("骰塔", "HP " + old + " → " + state.player.hp + "/" + state.player.max + notice);
       if (lesson.value === "status" || notice) return "complete";
-      return "npc";
-    },
-  },
-  npc: {
-    actor: "KP", command: "/cc npc", prompt: "守衛進門。替這個 NPC 輸入名字。",
-    fields: [["name", "例如 守衛"]],
-    demo: { name: "守衛" },
-    run(data) {
-      if (!data.name.trim()) throw new Error("請填 NPC 名稱。");
-      state.guard.name = data.name.trim();
-      return "npc-form";
-    },
-  },
-  "npc-form": {
-    actor: "KP", prompt: "填 NPC 的血量和戰鬥數值。例：HP 8/8，DEX／MOV／Build 填 50/8/0。",
-    fields: [["HP 目前／最大", "例如 8/8"], ["DEX／MOV／Build", "例如 50/8/0"]],
-    demo: { "HP 目前／最大": "8/8", "DEX／MOV／Build": "50/8/0" },
-    run(data) {
-      const hp = hitPoints(data["HP 目前／最大"]);
-      const parts = data["DEX／MOV／Build"].split("/").map((part) => part.trim());
-      if (parts.length !== 3 || !/^-?\d+$/u.test(parts[2]) || !Number.isSafeInteger(Number(parts[2]))) throw new Error("請填 DEX／MOV／Build，例如 50/8/0。");
-      const dex = integer(parts[0]);
-      integer(parts[1]);
-      Object.assign(state.guard, hp, { dex });
-      say("骰塔", "已建立 " + state.guard.name + "，HP " + hp.hp + "/" + hp.max + "。");
       return "combat";
     },
   },
@@ -350,22 +376,26 @@ const steps = {
     run(data) {
       const pulp = data.rules === "pulp";
       state.combatRules = pulp ? "pulp" : "coc";
-      say("骰塔", "【戰鬥｜準備】\n規則：" + (pulp ? "Pulp Cthulhu（玩家英雄傷勢）" : "CoC 7 版") +
-        "\n要出手的玩家請按「加入戰鬥」。\n" + state.guard.name + "｜尚未準備");
-      if (pulp) say("KP", "正式團務先登記 Pulp 角卡的 HP。這個範例練習武器準備和攻防操作。");
-      return "join-combat";
+      state.combat = say("骰塔", "");
+      refreshCombat();
+      return "prepare-monster";
     },
   },
-  "join-combat": {
-    actor: "小雨", prompt: "這場小雨要參戰。在公開面板加入戰鬥。",
-    buttons: [["加入戰鬥", () => { say("骰塔", "小雨｜尚未準備"); return "personal-prep"; }]],
+  "prepare-monster": {
+    actor: "KP", inline: true, prompt: "開戰前由 KP 準備第一隻怪物。",
+    buttons: [["KP 準備怪物", () => openMonsterOptions("prepare")]],
   },
-  "personal-prep": {
-    actor: "小雨", prompt: "玩家在公開面板打開自己的準備。",
-    buttons: [["設定自己的準備", () => "prepare"]],
+  "join-combat": {
+    actor: "小雨", inline: true, prompt: "小雨可加入或退出。要參戰時，再按「設定自己的準備」。",
+    get buttons() {
+      return [["加入戰鬥", () => { state.combatJoined = true; refreshCombat(); return "join-combat"; }],
+        ["退出戰鬥", () => { state.combatJoined = false; refreshCombat(); return "join-combat"; }],
+        ...(state.combatJoined ? [["設定自己的準備", () => { editPersonal(); return "prepare"; }]] : [])];
+    },
+    demoButton() { return this.buttons[state.combatJoined ? 2 : 0]; },
   },
   prepare: {
-    actor: "小雨",
+    actor: "小雨", inline: true,
     get prompt() { return "個人準備｜DEX " + (state.dex ?? "未填") + "｜武器欄 1：" + (state.weaponSlot?.name ?? "無"); },
     get buttons() {
       return [["DEX／同值技能", () => "dex-form"], ["新增武器資料", () => "weapon-preset"],
@@ -375,14 +405,16 @@ const steps = {
             status.textContent = "這次練習請先填 DEX 並將武器放進欄 1。";
             return;
           }
-          say("骰塔", "小雨已準備完成。");
-          return "npc-ready";
+          state.playerReady = true;
+          editPersonal("已鎖定。");
+          refreshCombat();
+          return "battle-start";
         }]];
     },
     demoButton() { return this.buttons[state.dex === undefined ? 0 : !state.weapon ? 1 : !state.weaponSlot ? 2 : 3]; },
   },
   "dex-form": {
-    actor: "小雨", prompt: "輸入角色卡的 DEX。",
+    actor: "小雨", inline: true, prompt: "輸入角色卡的 DEX。",
     fields: [["DEX", "例如 70"], ["DEX 同值技能", "例如 60", undefined, true]],
     demo: { DEX: "70", "DEX 同值技能": "60" },
     run(data) {
@@ -391,17 +423,19 @@ const steps = {
       if (dex === state.guard.dex && !tie) throw new Error("和 NPC 的 DEX 相同時，請填同值技能。");
       state.tie = tie ? integer(tie) : 0;
       state.dex = dex;
+      editPersonal();
+      refreshCombat();
       return "prepare";
     },
   },
   "weapon-preset": {
-    actor: "小雨", prompt: "選擇武器範本，下一步可以修改預填資料。",
+    actor: "小雨", inline: true, prompt: "選擇武器範本，下一步可以修改預填資料。",
     fields: [["武器範本", "", WEAPON_PRESETS.map((preset) => [preset.id, preset.name])]],
     demo: { "武器範本": "fist" },
     run(data) { state.preset = findWeaponPreset(data["武器範本"]); return "weapon-form"; },
   },
   "weapon-form": {
-    actor: "小雨",
+    actor: "小雨", inline: true,
     get prompt() { return state.preset.note ?? "按角卡調整技能值，名稱和其他欄位也可以改。練習角色 DB 為 0。"; },
     get fields() {
       const { id, name, damage, type, capacity, fault } = state.preset;
@@ -419,54 +453,46 @@ const steps = {
       const damage = data["傷害骰式"].trim().split("/").map(practiceDamage);
       const [, fault] = (data["容量／故障值"] ?? "").split("/");
       state.weapon = { name, skill: skill[1], value: integer(skill[2]), damage, type: data["類型"], fault: fault ? integer(fault.trim(), 1, 100) : undefined };
-      say("骰塔", "已新增「" + name + "」。在武器欄 1 選取後即可用來攻擊。");
+      editPersonal("已新增「" + name + "」。在武器欄 1 選取後即可用來攻擊。");
       return "prepare";
     },
   },
   "weapon-slot": {
-    actor: "小雨", prompt: "從武器欄的下拉選單選剛新增的武器。",
+    actor: "小雨", inline: true, prompt: "從武器欄的下拉選單選剛新增的武器。",
     get fields() { return [["武器欄 1", "", [["weapon", state.weapon.name]]]]; },
     demo: { "武器欄 1": "weapon" },
-    run() { state.weaponSlot = state.weapon; return "prepare"; },
-  },
-  "npc-ready": {
-    actor: "KP", prompt: "KP 從「KP：設定臨時 NPC」打開守衛的準備面板，確認後按「準備完成」。",
-    buttons: [["KP：設定臨時 NPC", () => "npc-prep"]],
-  },
-  "npc-prep": {
-    actor: "KP", prompt: "這位 NPC 已填 DEX。核對數值後按「準備完成」。",
-    buttons: [["準備完成", () => { say("骰塔", state.guard.name + " 已準備完成。"); return "battle-start"; }]],
+    run() { state.weaponSlot = state.weapon; editPersonal(); return "prepare"; },
   },
   "battle-start": {
-    actor: "KP", prompt: "兩邊都準備好了，KP 在公開面板開戰。順序依 DEX，同值時比戰鬥技能。",
+    actor: "KP", inline: true, prompt: "兩邊都準備好了，KP 在公開面板開戰。順序依 DEX，同值時比戰鬥技能。",
     buttons: [["開始戰鬥", () => {
-      state.guardFirst = state.guard.dex > state.dex || state.guard.dex === state.dex && state.tie < 50;
-      say("骰塔", "【戰鬥｜第 1 輪】\n目前行動：" + (state.guardFirst ? state.guard.name : "小雨"));
+      state.guardFirst = state.guard.dex > state.dex || state.guard.dex === state.dex && state.tie < (state.guard.skill ?? 0);
+      refreshCombat(1, "目前行動：" + (state.guardFirst ? state.guard.name : "小雨"));
       return state.guardFirst ? "guard-pass" : "target";
     }]],
   },
   "guard-pass": {
-    actor: "KP", prompt: "NPC 先行。此情境他先花一個行動觀望。由 KP 按「完成一次行動」。",
-    buttons: [["完成一次行動", () => { say("骰塔", "目前行動：小雨"); return "target"; }]],
+    actor: "KP", inline: true, prompt: "NPC 先行。此情境他先花一個行動觀望。由 KP 按「完成一次行動」。",
+    buttons: [["完成一次行動", () => { refreshCombat(1, "目前行動：小雨"); return "target"; }]],
   },
   target: {
-    actor: "小雨",
+    actor: "小雨", inline: true,
     prompt: "現在是玩家小雨。從攻擊目標選單選 NPC。",
     buttons: [["選擇攻擊目標", () => "target-form"]],
   },
   "target-form": {
-    actor: "小雨", prompt: "從面板選擇這一擊的目標。",
+    actor: "小雨", inline: true, prompt: "從面板選擇這一擊的目標。",
     get fields() { return [["目標", "", [[state.guard.name, state.guard.name]]]]; },
     get demo() { return { "目標": state.guard.name }; },
     run() { return "weapon"; },
   },
   weapon: {
-    actor: "小雨",
+    actor: "小雨", inline: true,
     get prompt() { return "選擇武器。武器欄 1 已放「" + state.weaponSlot.name + "」。"; },
     get buttons() { return [["1｜" + state.weaponSlot.name, () => "attack-form"]]; },
   },
   "attack-form": {
-    actor: "小雨", prompt: "確認本次攻擊；練習使用武器欄內的傷害和技能值。",
+    actor: "小雨", inline: true, prompt: "確認本次攻擊；練習使用武器欄內的傷害和技能值。",
     submit: "送出攻擊",
     get fields() {
       const bands = state.weaponSlot.damage;
@@ -479,13 +505,13 @@ const steps = {
       state.attackRules = rules || "coc";
       state.counterRules = rules || state.combatRules;
       state.damage = data["本次傷害"] || state.weaponSlot.damage[0];
-      say("骰塔", "待回應：小雨 → " + state.guard.name +
+      refreshCombat(1, "待回應：小雨 → " + state.guard.name +
         (rules ? "｜本次 " + (rules === "pulp" ? "Pulp Cthulhu" : "CoC 7 版") : "｜沿用戰鬥設定"));
       return "defend";
     },
   },
   defend: {
-    actor: "KP",
+    actor: "KP", inline: true,
     prompt: "現在換 KP 替 NPC 選擇回應。",
     get buttons() {
       const type = state.weaponSlot.type;
@@ -496,19 +522,19 @@ const steps = {
     },
   },
   dodge: {
-    actor: "KP", prompt: "填 NPC 的閃避技能值，送出後會擲雙方的骰。",
+    actor: "KP", inline: true, prompt: "填 NPC 的閃避技能值，送出後會擲雙方的骰。",
     fields: [["閃避技能值", "例如 40"]],
     demo: { "閃避技能值": "40" },
     run(data) { doAttack("dodge", data["閃避技能值"]); return state.guardFirst ? "next" : "done"; },
   },
   fight: {
-    actor: "KP", prompt: "填 NPC 的反擊技能值。反擊傷害在這個範例用 1D3。",
+    actor: "KP", inline: true, prompt: "填 NPC 的反擊技能值。反擊傷害在這個範例用 1D3。",
     fields: [["反擊技能值", "例如 50"]],
     demo: { "反擊技能值": "50" },
     run(data) { doAttack("fight", data["反擊技能值"]); return state.guardFirst ? "next" : "done"; },
   },
   done: {
-    actor: "KP",
+    actor: "KP", inline: true,
     prompt: "範例中 NPC 不再攻擊。由 KP 按「完成一次行動」。",
     buttons: [["完成一次行動", () => "next"]],
   },
@@ -516,53 +542,96 @@ const steps = {
     actor: "KP", command: "/cc combat", prompt: "全員完成。在 action 選「下一回合」。",
     fields: [["action", "", [["next", "下一回合"]]]],
     demo: { action: "next" },
-    run() { return "round-options"; },
+    run() { return openMonsterOptions("round"); },
   },
-  "round-options": {
-    actor: "KP",
+  "monster-options": {
+    actor: "KP", inline: true, submit: "套用範本",
     get prompt() {
-      return state.reinforcements.length ? "待加入：" + state.reinforcements.map((monster) => monster.name).join("、") : "下一輪要新增怪物嗎？";
+      const context = state.monsterMode === "prepare" ? "開戰前準備" : "下一輪增援";
+      return state.monsterQuery ? context + "｜搜尋「" + state.monsterQuery + "」找到 " + this.matches.length + " 筆。" : context + "｜選範本、搜尋或手動新增。";
     },
+    get matches() {
+      const terms = state.monsterQuery.normalize("NFKC").toLowerCase().split(/\s+/u);
+      return practiceMonsters.filter(({ name, alias }) => terms.every((term) => (name + " " + alias).includes(term)));
+    },
+    get fields() {
+      return this.matches.length ? [["怪物範本", "", this.matches.map(({ name, id }) => [id, name])]] : undefined;
+    },
+    demo: { "怪物範本": "guard" },
+    demoButton() { return state.monsterMode === "round" ? this.buttons[0] : undefined; },
     get buttons() {
       const queued = state.reinforcements.length > 0;
-      const advance = (monsters) => {
-        const order = [{ name: "小雨", dex: state.dex }, state.guard, ...monsters].sort((a, b) => b.dex - a.dex);
-        say("骰塔", "第 2 輪開始\n" + (monsters.length ? "新加入：" + monsters.map((monster) => monster.name).join("、") + "\n" : "") +
-          "行動順序：" + order.map((participant) => participant.name).join(" → "));
-        return lesson.value === "npc" ? "complete" : "combat-end";
+      const advance = (include) => {
+        if (!include) state.reinforcements = [];
+        const order = [{ name: "小雨", dex: state.dex }, state.guard, ...state.reinforcements].sort((a, b) => b.dex - a.dex);
+        refreshCombat(2, (state.reinforcements.length ? "新加入：" + state.reinforcements.map(({ name }) => name).join("、") + "\n" : "") +
+          "行動順序：" + order.map(({ name }) => name).join(" → "));
+        editPanel(state.monsterMenu, "【下一輪】\n已更新戰鬥面板。");
+        return lesson.value === "combat" ? "complete" : "combat-end";
       };
-      return [[queued ? "帶入怪物並開始下一輪" : "不新增，開始下一輪", () => advance(state.reinforcements)],
-        [queued ? "再新增怪物" : "新增怪物", () => "round-monster"],
-        ...(queued ? [["不帶入，開始下一輪", () => advance([])]] : [])];
+      const round = state.monsterMode === "round";
+      return [...(round ? [[queued ? "帶入怪物並開始下一輪" : "不新增，開始下一輪", () => advance(true)]] : []),
+        [round && queued ? "再新增怪物" : "新增怪物", () => { state.monsterPreset = undefined; return "monster-form"; }],
+        ["搜尋怪物範本", () => "monster-search"],
+        ...(state.monsterQuery ? [["清除搜尋", () => { state.monsterQuery = ""; return "monster-options"; }]] : []),
+        ...(round && queued ? [["不帶入，開始下一輪", () => advance(false)]] : [])];
+    },
+    run(data) {
+      state.monsterPreset = this.matches.find(({ id }) => id === data["怪物範本"]);
+      if (!state.monsterPreset) throw new Error("請選擇一個怪物範本。");
+      return "monster-form";
     },
   },
-  "round-monster": {
-    actor: "KP", prompt: "輸入增援怪物的名稱、HP 和 DEX。也可以練習填體格與近戰攻擊。",
-    fields: [["怪物名稱", "例如 食屍鬼"], ["HP 目前／最大", "例如 10/10"], ["DEX", "例如 75"],
-      ["體格 Build", "例如 1", undefined, true], ["近戰攻擊", "例如 爪擊:55:1D6", undefined, true]],
+  "monster-search": {
+    actor: "KP", inline: true, prompt: "輸入練習範本的中文或英文名稱，例如 守衛 或 hound。",
+    fields: [["怪物名稱或別名", "例如 守衛"]],
+    run(data) {
+      state.monsterQuery = data["怪物名稱或別名"].trim();
+      return "monster-options";
+    },
+  },
+  "monster-form": {
+    actor: "KP", inline: true, prompt: "確認或修改怪物資料。每輪攻擊次數和近戰攻擊可留空。",
+    get fields() {
+      const preset = state.monsterPreset;
+      return [["怪物名稱", "例如 守衛", undefined, false, preset?.name], ["HP 目前／最大", "例如 8/8", undefined, false, preset?.hp],
+        ["DEX", "例如 50", undefined, false, preset?.dex], ["Build／每輪攻擊次數", "例如 0/1", undefined, true, preset?.build],
+        ["近戰攻擊", "例如 棍擊:50:1D6", undefined, true, preset?.attack]];
+    },
+    demo: { "怪物名稱": "守衛", "HP 目前／最大": "8/8", DEX: "50", "Build／每輪攻擊次數": "0/1", "近戰攻擊": "棍擊:50:1D6" },
     run(data) {
       const name = data["怪物名稱"].trim();
       if (!name || name.length > 100) throw new Error("請填怪物名稱，最多 100 字。");
       const hp = hitPoints(data["HP 目前／最大"]);
       const dex = integer(data.DEX.trim());
-      const build = data["體格 Build"]?.trim();
-      if (build && (!/^-?\d+$/u.test(build) || Number(build) < -100 || Number(build) > 999)) throw new Error("體格請填 -100 到 999 之間的整數。");
+      const [build, attacks, ...extra] = (data["Build／每輪攻擊次數"] ?? "").split(/[/／]/u).map((part) => part.trim());
+      if (extra.length || build && (!/^-?\d+$/u.test(build) || Number(build) < -100 || Number(build) > 999)) throw new Error("體格與攻擊次數請填 Build／次數，例如 0/1。");
+      const attackCount = attacks ? integer(attacks, 1) : 1;
       const attack = data["近戰攻擊"]?.trim();
+      let skill;
       if (attack) {
         const parts = attack.split(/[：:]/u).map((part) => part.trim());
         if (parts.length !== 3 || !parts[0] || /DB/iu.test(parts[2])) throw new Error("攻擊請填名稱:技能值:傷害，例如 爪擊:55:1D6。");
-        integer(parts[1]);
+        skill = integer(parts[1]);
         practiceDamage(parts[2]);
       }
-      state.reinforcements.push({ name, ...hp, dex });
-      return "round-options";
+      const monster = { name, ...hp, dex, skill, attackCount };
+      if (state.monsterMode === "prepare") {
+        state.guard = monster;
+        updateMonsterOptions();
+        refreshCombat();
+        return "join-combat";
+      }
+      state.reinforcements.push(monster);
+      updateMonsterOptions();
+      return "monster-options";
     },
   },
   "combat-end": {
     actor: "KP", command: "/cc combat", prompt: "戰鬥告一段落。在 action 選「結束」。",
     fields: [["action", "", [["end", "結束"]]]],
     demo: { action: "end" },
-    run() { say("骰塔", "戰鬥結束。"); return "growth"; },
+    run() { editPanel(state.combat, "【戰鬥已結束】"); return "growth"; },
   },
   growth: {
     actor: "小雨", command: "/cc growth", prompt: "小雨打開成長面板，骰塔會直接列出本場的成功技能。",
@@ -616,7 +685,7 @@ const steps = {
   "confirm-end": {
     actor: "KP",
     prompt: "按下確認後，這場練習就結束。",
-    buttons: [["確認結束團務", () => { say("骰塔", "團務已結束。"); return "complete"; }]],
+    buttons: [["確認結束團務", () => { editPanel(state.signup, "【CoC 團務已結束】"); return "complete"; }]],
   },
   complete: { prompt: "練習完成。可以重新練習，或從上方換一個情境。" },
 };
@@ -646,7 +715,7 @@ form.addEventListener("submit", (event) => {
     return;
   }
   const data = Object.fromEntries(new FormData(form));
-  submittedLine = [current.actor, formatInput(data)];
+  submittedLine = current.inline ? undefined : [current.actor, formatInput(data)];
   try {
     const next = current.run(data);
     if (submittedLine) appendMessage(...submittedLine);
