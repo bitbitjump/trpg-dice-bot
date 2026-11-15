@@ -281,6 +281,20 @@ test("武器範本顯示可編輯預填值，保存使用者改寫的武器欄�
     assert.equal(weapon.fault, 98);
     assert.deepEqual(calls.filter((body) => body.type && body.type !== 9).map((body) => body.type), [6, 6]);
     assert.match(calls.at(-1).content, /個人準備[\s\S]+已新增武器/u);
+    await scenes.setWeaponSlot("1", "2", "4", "4", 0, weapon.id);
+    await scenes.setWeaponSlot("1", "2", "4", "4", 2, weapon.id);
+    const withWeapon = (await trpg.getSession("1", "2"))!;
+    const refreshed = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, withWeapon);
+    await controller.handle({ ...interaction, data: { custom_id: refreshed.components[0].components[1].custom_id } });
+    const remove = calls.at(-1).components.find((row: any) => row.components[0].placeholder === "移除已登記的武器").components[0];
+    const data = { custom_id: remove.custom_id, values: [weapon.id] };
+    await controller.handle({ ...interaction, member: { user: { id: "5" } }, data });
+    assert.equal((await trpg.getSession("1", "2"))!.combat!.actors![0]!.weapons.length, 1);
+    await controller.handle({ ...interaction, data });
+    const actor = (await trpg.getSession("1", "2"))!.combat!.actors![0]!;
+    assert.deepEqual(actor.weapons, []);
+    assert.deepEqual(actor.slots, [null, null, null]);
+    assert.match(calls.at(-1).content, /已移除「我的弓」/u);
   } finally { globalThis.fetch = original; }
 });
 
@@ -326,6 +340,19 @@ test("KP 在開戰前搜尋怪物，以預填表單修改數值後原地加入",
     assert.equal(live.combat!.actors?.[0]?.weapons[0]?.name, "爪擊");
     assert.equal(live.combat!.actors?.[0]?.ready, true);
     assert.deepEqual(calls.filter((body) => body.type && body.type !== 9).map((body) => body.type), [5, 6, 6, 6, 6]);
+    const remove = controls().find((item: any) => item.placeholder === "從本場移除怪物／NPC");
+    await handle(3, { custom_id: remove.custom_id, values: [live.npcs![0]!.id] });
+    assert.match(calls.at(-1).content, /已移除「墓穴守衛」/u);
+    const updated = (await trpg.getSession("1", "2"))!;
+    assert.deepEqual(updated.combat!.actors, []);
+    assert.deepEqual(updated.npcs, []);
+    const existing = await scenes.addNpc("1", "2", "3", { name: "團務 NPC" });
+    const revision = (await trpg.getSession("1", "2"))!.combat!.revision!;
+    await assert.rejects(scenes.removeCombatMonster("1", "2", "4", existing, false, revision), /只有目前團務 KP/u);
+    await scenes.removeCombatMonster("1", "2", "3", existing, false, revision);
+    const after = (await trpg.getSession("1", "2"))!;
+    assert.deepEqual(after.combat!.actors, []);
+    assert.equal(after.npcs![0]!.id, existing);
   } finally { globalThis.fetch = original; }
 });
 
@@ -384,7 +411,16 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
     };
     await addMonster("新增怪物", "食屍鬼", "90");
     await addMonster("再新增怪物", "守衛", "30");
-    assert.equal((await trpg.getSession("1", "2"))!.combat!.actors!.length, 2);
+    await addMonster("再新增怪物", "誤加的增援", "80");
+    const remove = requests.at(-1)!.body.components.flatMap((row: any) => row.components)
+      .find((item: any) => item.placeholder === "移除待加入的怪物");
+    const wrong = remove.options.find((item: any) => item.label.includes("誤加的增援"));
+    await controller.handle(interaction("remove-reinforcement", "3", { custom_id: remove.custom_id, values: [wrong.value] }, 3));
+    assert.match(requests.at(-1)!.body.content, /已移除「誤加的增援」/u);
+    const queued = (await trpg.getSession("1", "2"))!.combat!;
+    assert.equal(queued.actors!.length, 2);
+    assert.deepEqual(queued.reinforcements!.map((item) => item.name), ["食屍鬼", "守衛"]);
+    await assert.rejects(scenes.removeCombatMonster("1", "2", "3", "1", true, queued.revision! - 1), /名單已更新/u);
     await controller.handle(interaction("next", "3", { custom_id: option("帶入怪物並開始下一輪") }, 3));
     assert.match(getPanel().content, /第 2 輪/u);
     assert.match(getPanel().content, /目前行動：食屍鬼/u);

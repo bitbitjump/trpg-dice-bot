@@ -403,7 +403,7 @@ const steps = {
     actor: "小雨", inline: true,
     prompt: "先確認自己的目前／最大 HP 和 DEX，再完成準備。",
     get buttons() {
-      return [["填寫 HP／DEX", () => "combat-setup"], ["新增武器資料", () => "weapon-preset"],
+      return [["填寫 HP／DEX", () => "combat-setup"], ["武器管理", () => "weapon-preset"],
         ...(state.weapon ? [["武器欄 1", () => "weapon-slot"]] : []),
         ["準備完成", () => {
           if (state.dex === undefined || !state.combatHpConfirmed || !state.weaponSlot) {
@@ -414,7 +414,13 @@ const steps = {
           editPersonal("已鎖定。");
           refreshCombat();
           return "battle-start";
-        }]];
+        }],
+        ...(state.weapon ? [["移除已登記的武器", () => {
+          state.weapon = undefined;
+          state.weaponSlot = undefined;
+          editPersonal("已移除武器，武器欄 1 已清空。");
+          return "prepare";
+        }]] : [])];
     },
     demoButton() { return this.buttons[!state.combatHpConfirmed ? 0 : !state.weapon ? 1 : !state.weaponSlot ? 2 : 3]; },
   },
@@ -566,7 +572,7 @@ const steps = {
       return this.matches.length ? [["怪物範本", "", this.matches.map(({ name, id }) => [id, name])]] : undefined;
     },
     demo: { "怪物範本": "guard" },
-    demoButton() { return state.monsterMode === "round" ? this.buttons[0] : undefined; },
+    demoButton() { return state.monsterMode === "round" || state.guard.name ? this.buttons[0] : undefined; },
     get buttons() {
       const queued = state.reinforcements.length > 0;
       const advance = (include) => {
@@ -578,16 +584,36 @@ const steps = {
         return lesson.value === "combat" ? "complete" : "combat-end";
       };
       const round = state.monsterMode === "round";
-      return [...(round ? [[queued ? "帶入怪物並開始下一輪" : "不新增，開始下一輪", () => advance(true)]] : []),
+      const hasRemovable = round ? queued : Boolean(state.guard.name);
+      return [...(round ? [[queued ? "帶入怪物並開始下一輪" : "不新增，開始下一輪", () => advance(true)]]
+        : hasRemovable ? [["完成怪物準備", () => "join-combat"]] : []),
         [round && queued ? "再新增怪物" : "新增怪物", () => { state.monsterPreset = undefined; return "monster-form"; }],
         ["搜尋怪物範本", () => "monster-search"],
         ...(state.monsterQuery ? [["清除搜尋", () => { state.monsterQuery = ""; return "monster-options"; }]] : []),
+        ...(hasRemovable ? [[round ? "移除待加入的怪物" : "從本場移除怪物／NPC", () => "monster-remove"]] : []),
         ...(round && queued ? [["不帶入，開始下一輪", () => advance(false)]] : [])];
     },
     run(data) {
       state.monsterPreset = this.matches.find(({ id }) => id === data["怪物範本"]);
       if (!state.monsterPreset) throw new Error("請選擇一個怪物範本。");
       return "monster-form";
+    },
+  },
+  "monster-remove": {
+    actor: "KP", inline: true, prompt: "選一筆誤加的怪物，移除後會更新原面板。", submit: "移除",
+    get fields() {
+      const entries = state.monsterMode === "round" ? state.reinforcements : [state.guard];
+      return [["要移除的怪物", "", entries.map(({ name }, index) => [String(index), (index + 1) + "｜" + name])]];
+    },
+    run(data) {
+      const selected = integer(data["要移除的怪物"], 0);
+      if (state.monsterMode === "round") state.reinforcements.splice(selected, 1);
+      else {
+        state.guard = {};
+        refreshCombat();
+      }
+      updateMonsterOptions();
+      return "monster-options";
     },
   },
   "monster-search": {
@@ -628,7 +654,7 @@ const steps = {
         state.guard = monster;
         updateMonsterOptions();
         refreshCombat();
-        return "join-combat";
+        return "monster-options";
       }
       state.reinforcements.push(monster);
       updateMonsterOptions();

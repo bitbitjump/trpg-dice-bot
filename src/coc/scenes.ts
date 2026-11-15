@@ -21,6 +21,7 @@ export type CombatActor = {
   attacks: number; remaining: number; aimed?: boolean; surprise?: boolean; boosted?: boolean;
   enrollmentId?: string;
   hpConfirmed?: boolean;
+  addedForCombat?: boolean;
 };
 export type CombatRules = "coc" | "pulp";
 type Reinforcement = {
@@ -135,6 +136,23 @@ export class CocScenes {
       if (input.fault !== undefined && (!Number.isInteger(input.fault) || input.fault < 1 || input.fault > 100)) throw new Error("故障值須為 1–100");
       participant.weapons.push({ ...input, name: input.name.trim().slice(0, 80), skillName: input.skillName.trim().slice(0, 80), id: randomUUID(), shots: 0 });
       combat.revision = (combat.revision ?? 0) + 1;
+    });
+  }
+
+  async removeWeapon(guild: string, scope: string, actor: string, target: string, weaponId: string): Promise<string> {
+    return this.trpg.mutateSession(guild, scope, (session) => {
+      ownActor(session, actor, target);
+      const combat = requireCombat(session, "preparing");
+      const participant = findCombat(combat, target);
+      if (participant.ready) throw new Error("請先按修改解除準備鎖定");
+      const index = participant.weapons.findIndex((weapon) => weapon.id === weaponId);
+      if (index < 0) throw new Error("找不到這項武器，請使用最新準備面板");
+      const [removed] = participant.weapons.splice(index, 1);
+      for (let slot = 0; slot < participant.slots.length; slot++) {
+        if (participant.slots[slot] === weaponId) participant.slots[slot] = null;
+      }
+      combat.revision = (combat.revision ?? 0) + 1;
+      return removed!.name;
     });
   }
 
@@ -437,6 +455,34 @@ export class CocScenes {
     });
   }
 
+  async removeCombatMonster(guild: string, scope: string, actor: string, target: string, nextRound: boolean, revision: number): Promise<string> {
+    return this.trpg.mutateSession(guild, scope, (session) => {
+      kp(session, actor);
+      const combat = requireCombat(session, nextRound ? "running" : "preparing");
+      if ((combat.revision ?? 0) !== revision) throw new Error("怪物名單已更新，請使用最新面板");
+      if (combat.pending) throw new Error("請先完成待回應攻防");
+      let name: string;
+      if (nextRound) {
+        const index = /^\d+$/u.test(target) ? Number(target) : -1;
+        const monster = combat.reinforcements?.[index];
+        if (!monster) throw new Error("找不到這隻待加入的怪物");
+        name = monster.name;
+        combat.reinforcements!.splice(index, 1);
+      } else {
+        const npc = session.npcs?.find((item) => item.id === target);
+        if (!npc) throw new Error("請選擇已入列的怪物或 NPC");
+        const participant = findCombat(combat, target);
+        name = npc.name;
+        combat.actors = combat.actors!.filter((item) => item.id !== target);
+        if (participant.addedForCombat && !session.chase?.actors?.some((item) => item.id === target)) {
+          session.npcs = session.npcs!.filter((item) => item.id !== target);
+        }
+      }
+      combat.revision = (combat.revision ?? 0) + 1;
+      return name;
+    });
+  }
+
   async queueReinforcement(guild: string, scope: string, actor: string, input: Reinforcement): Promise<void> {
     await this.prepareMonster(guild, scope, actor, input, true);
   }
@@ -575,6 +621,7 @@ function addCombatMonster(session: TrpgSession, combat: CombatState, { weapon, .
   (session.npcs ??= []).push({ ...monster, id, buildValue: monster.build });
   const participant = combatActor(id, monster.dex, monster.attacks);
   participant.ready = true;
+  participant.addedForCombat = true;
   if (weapon) {
     const weaponId = randomUUID();
     participant.tieSkill = weapon.skillValue;

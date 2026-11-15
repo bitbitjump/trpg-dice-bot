@@ -150,7 +150,7 @@ export class SceneInteractions {
     await this.showMonsterOptions(interaction, action, session, actor, "round");
   }
 
-  private async showMonsterOptions(interaction: FeatureInteraction, action: Omit<Action, "expires" | "kind">, session: TrpgSession, actor: string, mode: string, query = "", page = 0): Promise<void> {
+  private async showMonsterOptions(interaction: FeatureInteraction, action: Omit<Action, "expires" | "kind">, session: TrpgSession, actor: string, mode: string, query = "", page = 0, notice?: string): Promise<void> {
     if (actor !== session.kpUserId) throw new Error("只有 KP 能準備怪物或推進回合");
     const combat = session.combat;
     const round = mode === "round";
@@ -161,8 +161,12 @@ export class SceneInteractions {
       : queued.length
       ? `已有 ${queued.length} 隻怪物等待加入：${queued.slice(0, 6).map((item) => safe(item.name)).join("、")}${queued.length > 6 ? "、…" : ""}。可以繼續新增，再一起加入下一輪。`
       : "下一輪要新增怪物嗎？";
+    const removable = round
+      ? queued.map((item, index) => ({ label: item.name, value: String(index) }))
+      : (session.npcs ?? []).flatMap((npc) => npc.id && combat.actors?.some((item) => item.id === npc.id)
+        ? [{ label: npc.name, value: npc.id }] : []);
     const matches = this.monsters.search(query, action.entities);
-    const pages = Math.max(1, Math.ceil(matches.length / 25));
+    const pages = Math.max(1, Math.ceil(Math.max(matches.length, removable.length) / 25));
     page = Math.min(Math.max(page, 0), pages - 1);
     const bound = { ...action, owner: actor, revision: combat.revision ?? 0, verb: mode, name: query, page };
     const controls = [row(
@@ -175,6 +179,10 @@ export class SceneInteractions {
       label: preset.name, value: preset.id,
       description: preset.hp === undefined || preset.dex === undefined ? `${preset.category}｜請確認 HP 和 DEX` : preset.category,
     }))));
+    const removablePage = removable.slice(page * 25, (page + 1) * 25);
+    if (removablePage.length) controls.push(select(this.id({ ...bound, kind: "monster-remove" }),
+      round ? "移除待加入的怪物" : "從本場移除怪物／NPC",
+      removablePage.map((item, index) => ({ ...item, label: `${page * 25 + index + 1}｜${item.label}`.slice(0, 100) }))));
     controls.push(row(
       this.button(bound, "monster-search", "搜尋怪物範本"),
       ...(query ? [this.button(bound, "monster-page", "清除搜尋", { page: 0, name: "" })]
@@ -183,7 +191,7 @@ export class SceneInteractions {
       ...(page + 1 < pages ? [this.button(bound, "monster-page", "下一頁", { page: page + 1 })] : []),
     ));
     const searchStatus = query ? `搜尋「${safe(query.slice(0, 80))}」` : action.entities ? "神祇與存在" : "怪物";
-    await updateDeferredComponentMessage(this.applicationId, interaction, `${message}\n${searchStatus}｜${matches.length} 筆${pages > 1 ? `｜第 ${page + 1}/${pages} 頁` : ""}`, controls);
+    await updateDeferredComponentMessage(this.applicationId, interaction, [notice, message, `${searchStatus}｜${matches.length} 筆${pages > 1 ? `｜第 ${page + 1}/${pages} 頁` : ""}`].filter(Boolean).join("\n"), controls);
   }
 
   async npc(interaction: FeatureInteraction, name: string): Promise<void> {
@@ -267,9 +275,9 @@ export class SceneInteractions {
       "page", "combat-join", "combat-leave", "attack-target", "clear-target", "start", "end", "done", "aim", "reload", "delay",
       "attack-submit", "defense-submit",
     ].includes(action.kind);
-    const personalPreparation = ["weapon-menu", "weapon-back", "config-submit", "weapon-submit", "slot", "ready", "modify"].includes(action.kind);
+    const personalPreparation = ["weapon-menu", "weapon-back", "config-submit", "weapon-submit", "weapon-remove", "slot", "ready", "modify"].includes(action.kind);
     const editsPrivate = Boolean(interaction.message) && (personalPreparation || [
-      "round-advance", "round-discard", "round-monster-submit", "monster-search-submit", "monster-page", "surprise", "private-result",
+      "round-advance", "round-discard", "round-monster-submit", "monster-remove", "monster-search-submit", "monster-page", "surprise", "private-result",
     ].includes(action.kind) || action.kind === "npc-edit-submit" && action.scene === "combat");
     if (editsCombat || editsPrivate) await deferComponentUpdate(interaction);
     else await deferInteractionResponse(interaction, true);
@@ -303,6 +311,17 @@ export class SceneInteractions {
         if (action.kind === "monster-menu" || action.kind === "monster-search-submit" || action.kind === "monster-page") {
           const query = action.kind === "monster-search-submit" ? value(interaction, "query") : action.name;
           await this.showMonsterOptions(interaction, action, session, actor, action.verb ?? "prepare", query, action.kind === "monster-search-submit" ? 0 : action.page);
+          return;
+        }
+        if (action.kind === "monster-remove") {
+          const selection = interaction.data?.values?.[0];
+          if (selection === undefined) throw new Error("請選擇一隻要移除的怪物");
+          const round = action.verb === "round";
+          const name = await this.engine.removeCombatMonster(...args, selection, round, action.revision);
+          this.actions.delete(id);
+          if (!round) await this.refresh(action.guild, action.scope);
+          await this.showMonsterOptions(interaction, action, await this.requireSession(action.guild, action.scope),
+            actor, action.verb ?? "prepare", action.name, action.page, `已移除「${safe(name)}」。`);
           return;
         }
         if (action.kind === "round-monster-submit") {
@@ -370,16 +389,32 @@ export class SceneInteractions {
           await this.refresh(action.guild, action.scope);
           return;
         }
-        if (action.kind === "weapon-menu") {
+        if (action.kind === "weapon-menu" || action.kind === "weapon-remove") {
           const participant = session.combat?.actors?.find((item) => item.id === target);
-          if (session.combat?.phase !== "preparing" || !participant || participant.ready) throw new Error("請在戰鬥準備期間解除鎖定，再新增武器");
+          if (session.combat?.phase !== "preparing" || !participant || participant.ready) throw new Error("請在戰鬥準備期間解除鎖定，再管理武器");
+          let notice: string | undefined;
+          let current = participant;
+          if (action.kind === "weapon-remove") {
+            const weaponId = interaction.data?.values?.[0];
+            if (!weaponId) throw new Error("請選擇一項要移除的武器");
+            const name = await this.engine.removeWeapon(...args, target, weaponId);
+            this.actions.delete(id);
+            const live = await this.requireSession(action.guild, action.scope);
+            current = live.combat!.actors!.find((item) => item.id === target)!;
+            notice = `已移除「${safe(name)}」。`;
+            await this.refresh(action.guild, action.scope);
+          }
           const options = WEAPON_PRESETS.map((preset) => ({
             label: preset.name, value: preset.id, description: preset.note ?? [WEAPON_TYPES[preset.type], preset.damage].filter(Boolean).join("｜"),
           }));
-          await updateDeferredComponentMessage(this.applicationId, interaction, "選擇武器範本。表單會預填欄位，技能值請按自己的角卡調整。", [
-            select(this.id({ ...action, kind: "weapon", target, owner: actor, actorFingerprint: JSON.stringify(participant) }), "選擇武器範本", options),
-            row(this.button(action, "weapon-back", "返回個人準備")),
-          ]); return;
+          const bound = { ...action, target, owner: actor, actorFingerprint: JSON.stringify(current) };
+          const controls = [select(this.id({ ...bound, kind: "weapon" }), "選擇武器範本", options)];
+          if (current.weapons.length) controls.push(select(this.id({ ...bound, kind: "weapon-remove" }), "移除已登記的武器",
+            current.weapons.map((weapon, index) => ({ value: weapon.id, label: `${index + 1}｜${weapon.name}`.slice(0, 100) }))));
+          controls.push(row(this.button(bound, "weapon-back", "返回個人準備")));
+          await updateDeferredComponentMessage(this.applicationId, interaction,
+            [notice, "可新增武器或移除誤加的項目。"].filter(Boolean).join("\n"), controls);
+          return;
         }
         if (action.kind === "weapon-back") {
           const panel = this.personalPanel({ ...action, target, owner: actor, revision: session.combat?.revision ?? 0 }, session);
@@ -553,7 +588,7 @@ export class SceneInteractions {
         this.button(action, "start", action.scene === "combat" ? "開始戰鬥" : "全員準備後開始", { owner: session.kpUserId }, 2, combatStartDisabled),
       ));
       if (action.scene === "combat") rows.unshift(row(this.button(action, "combat-join", "加入戰鬥", {}, 1), this.button(action, "combat-leave", "退出戰鬥")));
-      const npcs = (session.npcs ?? []).filter((npc) => npc.id).slice(0, 25);
+      const npcs = (session.npcs ?? []).filter((npc) => npc.id && (action.scene !== "combat" || session.combat?.actors?.some((item) => item.id === npc.id))).slice(0, 25);
       if (npcs.length) rows.push(select(this.id({ ...action, kind: "npc-select", owner: session.kpUserId }), "KP：設定臨時 NPC", npcs.map((npc) => ({ label: npc.name.slice(0, 100), value: npc.id! }))));
       if (action.scene === "chase") rows.push(row(this.button(action, "locations", "設定地點", { owner: session.kpUserId }), this.button(action, "obstacle", "新增障礙", { owner: session.kpUserId })));
     }
@@ -598,7 +633,7 @@ export class SceneInteractions {
     if (player) lines.push(`**HP（目前／最大）** ${hp || "未填"}${participant.hpConfirmed ? "" : "｜本場待確認"}`);
     const rows: unknown[] = [];
     if (!participant.ready) {
-      rows.push(row(this.button(action, "config", player ? "填寫 HP／DEX" : "DEX／同值技能", { hpForForm: player ? hp : undefined }), this.button(action, "weapon-menu", "新增武器資料")));
+      rows.push(row(this.button(action, "config", player ? "填寫 HP／DEX" : "DEX／同值技能", { hpForForm: player ? hp : undefined }), this.button(action, "weapon-menu", "武器管理")));
       for (let slot = 0; slot < 3; slot++) {
         const selected = participant.weapons.find((weapon) => weapon.id === participant.slots[slot]); lines.push(`欄 ${slot + 1}：${safe(selected?.name ?? "無")}`);
         rows.push(select(this.id({ ...action, kind: "slot", slot }), `武器欄 ${slot + 1}`, [{ label: "無", value: "none", default: !selected }, ...participant.weapons.map((weapon) => ({ label: weapon.name.slice(0, 100), description: `${weapon.skillName} ${weapon.skillValue}｜${weapon.damage}`.slice(0, 100), value: weapon.id, default: weapon.id === selected?.id }))]));
