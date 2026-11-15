@@ -2045,16 +2045,16 @@ CoC 的規則詞條、技能、屬性、職業與現代職業範本全部集中�
 - `occupation_skills`：本職技能。
 - `credit_rating`：信用評級範圍。
 
-職業的正式／參考資訊仍放在同一列的 `public_text`。公開頻道版本只顯示 `public_text` 與一般相關詞條；`kp_quick_reference` 僅出現在權限允許的原始私密 Help 回覆。
+職業的 `public_text` 說明日常職務、專長，以及在跑團時可能接觸的場景或資料。職業技能點、本職技能與信用評級直接用同列的結構化欄位顯示。網頁與 Discord 公開版可顯示這些建角資料和相關詞條。`kp_quick_reference` 只在具權限的私密 Help 回覆中顯示。
 
 使用者提供的「冰涼小手版7版職業參考」屬二次整理來源；專案另外補充的現代職業範本需在 `source_basis` 明確標示。若與團務採用版本或 KP 裁定不同，以該團採用內容為準。
 
 公共行政與外交、社福、醫療與技術等補充職業的職務描述參考政府職業資料。職業技能點、本職技能及信用評級是骰塔提供的建角範本，由 KP 依劇本年代與角色權責調整。每列的 `source_locator` 保留職務資料網址。[Chaosium 自訂職業指引](https://cthulhuwiki.chaosium.com/investigators/step-three-occupation-and-skills.html) · [BLS 職業手冊](https://www.bls.gov/ooh/ooh-site-map.htm) · [外交職務參考](https://careers.state.gov/fs/)
 
-### 11.4 神話短文、重要人物與年齡調整
+### 11.4 神話詞條、重要人物與年齡調整
 
-- 怪物、異種族、神祇與化身使用同一份 13 欄 CSV。公開短文以約 100–220 字為目標，交代可辨認的外形、行為或能力、出沒環境與神話關係。完整數值、攻擊、護甲、SAN 損失與隱藏能力留在 `kp_quick_reference`。
-- 人物放在 `克蘇魯神話/重要人物`。優先收錄能串聯重要作品或神話設定的人物，例如蘭道夫・卡特、皮克曼、阿米蒂奇，也可收錄跨作品的官方代表人物。公開短文寫身分、背景及神話關係，避開單一模組的解謎答案、祕密反派、一般 NPC 與劇情結局。
+- 怪物、異種族、神祇與化身使用同一份 13 欄 CSV。公開條目先寫清楚它是什麼，再用具體的外形、出沒環境、事件或同其他存在的關係補足理解。地點交代所在區域和相關作品，典籍交代內容和流傳版本，年表以具體事件解釋時段。需要多個段落就分段。完整數值、攻擊、護甲、SAN 損失與隱藏能力留在 `kp_quick_reference`。
+- 人物放在 `克蘇魯神話/重要人物`。優先收錄能串聯重要作品或神話設定的人物，例如蘭道夫・卡特、皮克曼、阿米蒂奇，也可收錄跨作品的官方代表人物。公開詞條交代人物的身分、出場作品、做過的事及與其他人物或設定的關係，避開單一模組的解謎答案、祕密反派、一般 NPC 與劇情結局。
 - 規則和遊戲分類以 CoC 7 版為基準；敘事內容可參照文學原作。後來作品的設定以作者或遊戲版本標明脈絡。參考入口：[Chaosium 神話生物](https://cthulhuwiki.chaosium.com/bestiary/)、[洛夫克拉夫特文本檔案](https://www.hplovecraft.com/writings/texts/)、[克蘇魯公社神話生物目錄](https://www.cthulhuclub.com/monsters_and_abominations/)及[神祇目錄](https://www.cthulhuclub.com/old_ones_and_outer_gods/)。
 - 克蘇魯公社的採集範圍為「資料室」。六類的詞條摘要使用同一份 CSV，常見中英文譯名收在 `aliases`，分歧的年代或設定在原始來源處核對。[神話年表](https://www.cthulhuclub.com/category/mythos-timeline/) · [神祇](https://www.cthulhuclub.com/old_ones_and_outer_gods/) · [神話生物](https://www.cthulhuclub.com/monsters_and_abominations/) · [神祕典籍與禁忌知識](https://www.cthulhuclub.com/eldrich_mysteries/) · [世界地理](https://www.cthulhuclub.com/category/mythos-location/) · [人物檔案](https://www.cthulhuclub.com/mortals/)
 - 化身有劇本版數值時，將 HP、DEX、體格、攻擊與理智損失放在 KP 欄位，並標示來源版本。敘事詞條亦可查閱。變動的攻擊次數、特殊傷害與護甲依劇本由 KP 裁定。[Chaosium《Masks of Nyarlathotep》守秘人參考冊](https://www.chaosium.com/content/FreePDFs/CoC/CHA23153%20-%20Masks%20of%20Nyarlathop/CHA23153%20-%20Masks%20of%20Nyarlathotep%20-%20Keeper%20Reference%20Booklet.pdf)
@@ -2065,7 +2065,7 @@ CoC 的規則詞條、技能、屬性、職業與現代職業範本全部集中�
 
 ### 12.1 正式規則
 
-規則詞條的 `public_text` 用簡短轉述呈現 CoC 7 版規則。神話與人物背景依 11.4 標示來源脈絡。團務村規留在 KP 欄位。
+CoC 7 版與 Pulp 的規則詞條各用所屬 CSV 的 `public_text` 說明規則。先交代用途與使用時機，再說明判定及結果，適合時給一個有數字的例子。玩家應可只讀這筆詞條就明白概念和當下如何處理。神話與人物背景依 11.4 標示來源脈絡。團務村規留在 KP 欄位。
 
 ### 12.2 KP 快速參考
 

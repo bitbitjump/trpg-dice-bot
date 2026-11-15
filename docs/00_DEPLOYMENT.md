@@ -46,7 +46,7 @@ Discord 私訊及各 guild 隱藏頻道 → 安裝核准、角卡綁定、骰表
 ### 2.1 GitHub
 
 - Repository 預設 Private。
-- 保存程式碼、測試、規格、部署描述與靜態 Help 資料。CoC Help 的來源是 [`data/COC_規則詞條.csv`](../data/COC_規則詞條.csv)，部署時隨 Git commit 帶入並於啟動載入。煤氣燈與瘋狂表各使用原本的 JSON。
+- 保存程式碼、測試、規格、部署描述與靜態 Help 資料。CoC 與 Pulp 詞條分別使用 [`data/COC_規則詞條.csv`](../data/COC_規則詞條.csv) 和 [`data/PULP_規則詞條.csv`](../data/PULP_規則詞條.csv)，隨 Git commit 部署，於啟動時載入。煤氣燈與瘋狂表各用自己的 JSON。
 - 正式 Render 自動部署 `main`；Cloudflare Worker 有自己的設定與發布流程。只更新詞條、文件或 Render 程式時，只需推送 GitHub 並驗證 Render 新版。
 - 不提交 `.env`、Token、Client Secret、Render API Key、日誌或 guild 資料。
 
@@ -381,7 +381,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 
 ## 8. 部署流程
 
-1. 使用 Node.js 24 執行 `node --test`，確認 CoC Help 能從正式檔名載入 CSV，且公開回覆不含 KP 數值。
+1. 使用 Node.js 24 執行 `node --test`，確認 CoC 與 Pulp 詞條都能從正式檔名載入 CSV，且公開回覆只顯示公開欄位。上線後各開啟一筆本次修改的詞條，確認 `/rules` 顯示完整段落、例子與相關詞條。
 2. 確認 GitHub commit 不含秘密。
 3. Push 到 Private Repository。
 4. 建立獨立 Render Hobby Workspace。
