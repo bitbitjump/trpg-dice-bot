@@ -51,7 +51,10 @@ test("年齡調整多行內容、神話人物別名與怪物的公開和 KP 欄�
 test("怪物範本讀取 CSV 的分類、順序、別名與可明確轉成表單的數值", async () => {
   const help = await CocHelpIndex.load();
   const presets = new MonsterPresetIndex(help);
-  assert.deepEqual(presets.search("").map(({ name }) => name), help.browse("克蘇魯神話/怪物").entries);
+  const withStats = help.entriesUnder("克蘇魯神話/怪物").filter((entry) => /^【數值】/mu.test(entry.kpQuickReference ?? ""));
+  assert.deepEqual(presets.search("").map(({ name }) => name), withStats.map(({ key }) => key));
+  assert.ok(help.browse("克蘇魯神話/怪物").entries.includes("夏塔克鳥"));
+  assert.equal(presets.get("夏塔克鳥"), undefined);
   assert.ok(presets.search("", true).length > 25);
   const ghoul = presets.search("Ghoul")[0]!;
   assert.deepEqual([ghoul.hp, ghoul.dex, ghoul.build, ghoul.attacks, ghoul.attack], [13, 65, 1, 3, "格鬥:40:1D6+1D4"]);
@@ -82,4 +85,37 @@ test("創角導讀沿用 CSV，含實際車卡步驟與年齡規則連結", asyn
   assert.equal(result.entry.key, "角色創建");
   assert.match(result.entry.publicText, /\/cc create[\s\S]+7 取 5[\s\S]+4 取 3[\s\S]+2 取 1/u);
   assert.ok(result.entry.related.includes("年齡調整"));
+});
+
+test("新增的公職與社福職業可依別名查到完整建角欄位", async () => {
+  const help = await CocHelpIndex.load();
+  for (const [query, key] of [["社工", "社會工作師"], ["外交人員", "外交官"], ["議員", "民選官員"]]) {
+    const result = help.search(query);
+    assert.equal(result.type, "entry");
+    if (result.type === "entry") {
+      assert.equal(result.entry.key, key);
+      assert.ok(result.entry.occupationPoints && result.entry.occupationSkills && result.entry.creditRating);
+    }
+  }
+  assert.ok(help.browse("職業/公共行政與外交").entries.includes("政務官"));
+  assert.ok(help.browse("職業/社會人士").entries.includes("社福個案助理"));
+});
+
+test("資料室新分類可瀏覽，化身數值維持 KP 權限並可供戰鬥範本使用", async () => {
+  const help = await CocHelpIndex.load();
+  const mythos = help.browse("克蘇魯神話").categories;
+  for (const category of ["神話年表", "神祕典籍與禁忌知識", "世界地理", "神祇與存在", "怪物", "重要人物"]) {
+    assert.ok(mythos.includes(`克蘇魯神話/${category}`));
+  }
+  const bloodyTongue = help.search("Bloody Tongue");
+  assert.equal(bloodyTongue.type, "entry");
+  if (bloodyTongue.type === "entry") {
+    assert.equal(bloodyTongue.entry.key, "血腥之舌");
+    assert.ok(isDelayedStatBlock(bloodyTongue.entry));
+    assert.doesNotMatch(formatPublicHelpEntry(bloodyTongue.entry), /HP 70|1D100/u);
+  }
+  const presets = new MonsterPresetIndex(help);
+  assert.equal(presets.get("黑法老")?.hp, 15);
+  assert.equal(presets.get("黑法老")?.attacks, undefined);
+  assert.equal(presets.get("太古永生者"), undefined);
 });

@@ -2049,11 +2049,15 @@ CoC 的規則詞條、技能、屬性、職業與現代職業範本全部集中�
 
 使用者提供的「冰涼小手版7版職業參考」屬二次整理來源；專案另外補充的現代職業範本需在 `source_basis` 明確標示。若與團務採用版本或 KP 裁定不同，以該團採用內容為準。
 
+公共行政與外交、社福、醫療與技術等補充職業的職務描述參考政府職業資料。職業技能點、本職技能及信用評級是骰塔提供的建角範本，由 KP 依劇本年代與角色權責調整。每列的 `source_locator` 保留職務資料網址。[Chaosium 自訂職業指引](https://cthulhuwiki.chaosium.com/investigators/step-three-occupation-and-skills.html) · [BLS 職業手冊](https://www.bls.gov/ooh/ooh-site-map.htm) · [外交職務參考](https://careers.state.gov/fs/)
+
 ### 11.4 神話短文、重要人物與年齡調整
 
 - 怪物、異種族、神祇與化身使用同一份 13 欄 CSV。公開短文以約 100–220 字為目標，交代可辨認的外形、行為或能力、出沒環境與神話關係。完整數值、攻擊、護甲、SAN 損失與隱藏能力留在 `kp_quick_reference`。
 - 人物放在 `克蘇魯神話/重要人物`。優先收錄能串聯重要作品或神話設定的人物，例如蘭道夫・卡特、皮克曼、阿米蒂奇，也可收錄跨作品的官方代表人物。公開短文寫身分、背景及神話關係，避開單一模組的解謎答案、祕密反派、一般 NPC 與劇情結局。
 - 規則和遊戲分類以 CoC 7 版為基準；敘事內容可參照文學原作。後來作品的設定以作者或遊戲版本標明脈絡。參考入口：[Chaosium 神話生物](https://cthulhuwiki.chaosium.com/bestiary/)、[洛夫克拉夫特文本檔案](https://www.hplovecraft.com/writings/texts/)、[克蘇魯公社神話生物目錄](https://www.cthulhuclub.com/monsters_and_abominations/)及[神祇目錄](https://www.cthulhuclub.com/old_ones_and_outer_gods/)。
+- 克蘇魯公社的採集範圍為「資料室」。六類的詞條摘要使用同一份 CSV，常見中英文譯名收在 `aliases`，分歧的年代或設定在原始來源處核對。[神話年表](https://www.cthulhuclub.com/category/mythos-timeline/) · [神祇](https://www.cthulhuclub.com/old_ones_and_outer_gods/) · [神話生物](https://www.cthulhuclub.com/monsters_and_abominations/) · [神祕典籍與禁忌知識](https://www.cthulhuclub.com/eldrich_mysteries/) · [世界地理](https://www.cthulhuclub.com/category/mythos-location/) · [人物檔案](https://www.cthulhuclub.com/mortals/)
+- 化身有劇本版數值時，將 HP、DEX、體格、攻擊與理智損失放在 KP 欄位，並標示來源版本。敘事詞條亦可查閱。變動的攻擊次數、特殊傷害與護甲依劇本由 KP 裁定。[Chaosium《Masks of Nyarlathotep》守秘人參考冊](https://www.chaosium.com/content/FreePDFs/CoC/CHA23153%20-%20Masks%20of%20Nyarlathop/CHA23153%20-%20Masks%20of%20Nyarlathotep%20-%20Keeper%20Reference%20Booklet.pdf)
 - `年齡調整` 收在 `角色創建/屬性與年齡`。列出 15–19、20–39 和 40–89 各十年區間，含 EDU 檢定、可分攤的屬性減值、APP、MOV、15–19 歲的幸運取高及 EDU 上限。創角只套用一列，遊戲中老化另依規則書。`/cc create` 的骰組由玩家分配，再依詞條套用年齡。
 - `角色創建` 分類頁直接以同一份 CSV 的導覽詞條顯示建角步驟，內容涵蓋 `/cc create` 的操作、候選值分配、年齡修正、衍生數值及職業技能。Discord 可用 `/cc help 角色創建` 查同一份教學。
 
