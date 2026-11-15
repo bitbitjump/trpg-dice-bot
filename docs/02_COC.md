@@ -2045,7 +2045,7 @@ CoC 的規則詞條、技能、屬性、職業與現代職業範本全部集中�
 - `occupation_skills`：本職技能。
 - `credit_rating`：信用評級範圍。
 
-職業的 `public_text` 說明日常職務、專長，以及在跑團時可能接觸的場景或資料。職業技能點、本職技能與信用評級直接用同列的結構化欄位顯示。網頁與 Discord 公開版可顯示這些建角資料和相關詞條。`kp_quick_reference` 只在具權限的私密 Help 回覆中顯示。
+職業的 `public_text` 說明日常職務、專長，以及在跑團時可能接觸的場景或資料。職業技能點、本職技能與信用評級直接用同列的結構化欄位顯示。網頁與 Discord 公開版可顯示這些建角資料和相關詞條。`kp_quick_reference` 顯示於具權限的 Discord 私密 Help，並可在網頁詞條的「KP 快速參考」展開。
 
 使用者提供的「冰涼小手版7版職業參考」屬二次整理來源；專案另外補充的現代職業範本需在 `source_basis` 明確標示。若與團務採用版本或 KP 裁定不同，以該團採用內容為準。
 
@@ -2059,7 +2059,7 @@ CoC 的規則詞條、技能、屬性、職業與現代職業範本全部集中�
 - 克蘇魯公社的採集範圍為「資料室」。六類的詞條摘要使用同一份 CSV，常見中英文譯名收在 `aliases`，分歧的年代或設定在原始來源處核對。[神話年表](https://www.cthulhuclub.com/category/mythos-timeline/) · [神祇](https://www.cthulhuclub.com/old_ones_and_outer_gods/) · [神話生物](https://www.cthulhuclub.com/monsters_and_abominations/) · [神祕典籍與禁忌知識](https://www.cthulhuclub.com/eldrich_mysteries/) · [世界地理](https://www.cthulhuclub.com/category/mythos-location/) · [人物檔案](https://www.cthulhuclub.com/mortals/)
 - 化身詞條放在 `克蘇魯神話/神祇與存在/化身`，在所屬神祇和各化身之間建立相關詞條。保留來源的英文名和常見中文譯名，遇到不同作品的近似名稱要交代區別，例如洛夫克拉夫特的 Haunter of the Dark 與德雷斯的 Dweller in Darkness。舊版補充的敘事標出來源版本，供查詢時辨認其脈絡。
 - 化身有劇本版數值時，將 HP、DEX、體格、攻擊與理智損失放在 KP 欄位，並標示來源版本。敘事詞條亦可查閱。變動的攻擊次數、特殊傷害與護甲依劇本由 KP 裁定。[Chaosium《Masks of Nyarlathotep》守秘人參考冊](https://www.chaosium.com/content/FreePDFs/CoC/CHA23153%20-%20Masks%20of%20Nyarlathop/CHA23153%20-%20Masks%20of%20Nyarlathotep%20-%20Keeper%20Reference%20Booklet.pdf)
-- `年齡調整` 收在 `角色創建/屬性與年齡`。列出 15–19、20–39 和 40–89 各十年區間，含 EDU 檢定、可分攤的屬性減值、APP、MOV、15–19 歲的幸運取高及 EDU 上限。創角只套用一列，遊戲中老化另依規則書。`/cc create` 的骰組由玩家分配，再依詞條套用年齡。
+- `年齡調整` 收在 `角色創建/屬性與年齡`。列出 15–19、20–39 和 40–89 各十年區間，含 EDU 檢定、可分攤的屬性減值、APP、MOV、15–19 歲的幸運取高及 EDU 上限。創角只套用一列，遊戲中跨過年齡門檻時依「遊戲中老化」累積修正。`/cc create` 的骰組由玩家分配，再依詞條套用年齡。
 - `角色創建` 分類頁直接以同一份 CSV 的導覽詞條顯示建角步驟，內容涵蓋 `/cc create` 的操作、候選值分配、年齡修正、衍生數值及職業技能。Discord 可用 `/cc help 角色創建` 查同一份教學。
 
 ## 12. 規則書與 KP 快速參考的邊界
@@ -2072,12 +2072,12 @@ CoC 7 版與 Pulp 的規則詞條各用所屬 CSV 的 `public_text` 說明規則
 
 使用者提供的村規、桌邊經驗或方便裁定的分級，可以整理進 `kp_quick_reference`，但必須滿足：
 
-- 只在 `/cc help <詞條>` 的 ephemeral 私密版顯示。
+- Discord 依 `/cc help <詞條>` 的私密版權限顯示。網頁 `/rules` 以預設收合的「KP 快速參考」顯示靜態詞條中的村規、裁定和數值，按小標與條列排版。`notes`、來源欄和任何團務資料仍照各自的資料權限處理。
 - 不得改寫 `public_text` 的規則結論。
 - 每個規則只建立一個詞條；正式規則放 `public_text`，桌邊裁定、實務建議與村規放同一列的 `kp_quick_reference`，不得另建 `APP快速參考`、`技能值參考`、`語言能力參考` 等重複詞條。
 - 村規內容開頭必須明確標示 `【村規】`；規則書本身已有的主持建議不必標成村規。
 - `source_basis` 只描述正式規則內容的來源，例如 `規則書`；村規來源與整理說明放在 `notes`，不得把 `KP快速參考` 當成來源名稱。
-- 公開按鈕發布時完全移除。
+- Discord 的「公開這條規則」只發送一般規則與相關詞條。
 
 目前已納入的例子：
 

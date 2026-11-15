@@ -681,7 +681,7 @@ type HelpEntry = {
 ```
 
 - `publicText`：正式規則或公開世界觀背景，可用於私密與公開版本。
-- `gmQuickReference`：只出現在私密版本；名稱可依系統顯示為 GM／DM／KP 快速參考。
+- `gmQuickReference`：Discord 依私密 Help 權限顯示，名稱可依系統顯示為 GM／DM／KP 快速參考。網站的靜態規則詞條可依系統規格顯示展開式速查。
 - `related`：顯示「想了解可以查」的其他詞條。
 - 系統文件可擴充欄位，但不得改變私密／公開資料隔離原則。
 - `gmQuickReference`／各系統的 `kp_quick_reference` 是否對查詢者可見，應在回覆組裝階段依目前團務 scope 做權限判斷；資料檔本身不需要複製成玩家版與 KP 版。

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CocHelpIndex, formatPublicHelpEntry, isDelayedStatBlock } from "../src/coc/help.ts";
+import { CocHelpIndex, formatHelpEntry, formatKpReference, formatPublicHelpEntry, isDelayedStatBlock } from "../src/coc/help.ts";
 import { MonsterPresetIndex } from "../src/coc/monster-presets.ts";
 
 test("載入完整 CoC CSV 並以 key、alias、分類及近似詞搜尋", async () => {
@@ -12,7 +12,7 @@ test("載入完整 CoC CSV 並以 key、alias、分類及近似詞搜尋", async
   assert.notEqual(help.search("困難成攻").type, "missing");
 });
 
-test("公開 Help 永遠不包含 KP 快速參考", async () => {
+test("Discord 公開 Help 不包含 KP 快速參考", async () => {
   const help = await CocHelpIndex.load();
   const result = help.search("醫學");
   assert.equal(result.type, "entry");
@@ -20,6 +20,26 @@ test("公開 Help 永遠不包含 KP 快速參考", async () => {
   const publicText = formatPublicHelpEntry(result.entry);
   assert.ok(publicText.includes(result.entry.publicText));
   if (result.entry.kpQuickReference) assert.ok(!publicText.includes(result.entry.kpQuickReference));
+});
+
+test("Discord 的 KP 參考有清楚的村規分級與怪物數值分段", async () => {
+  const help = await CocHelpIndex.load();
+  const skill = help.get("技能")!;
+  const privateText = formatHelpEntry(skill, true);
+  assert.match(privateText, /\*\*村規\*\*[\s\S]+\n- 01–30[^\n]+\n- 31–50/u);
+  assert.doesNotMatch(formatPublicHelpEntry(skill), /村規\*\*|\n- 01–30/u);
+  const ghoul = help.get("食屍鬼")!;
+  assert.match(formatKpReference(ghoul.kpQuickReference!), /\*\*數值\*\*[\s\S]+\n\n\*\*戰鬥\*\*[\s\S]+\n\n\*\*SAN\*\*/u);
+  assert.equal(new MonsterPresetIndex(help).get("食屍鬼")?.hp, 13);
+});
+
+test("建角財務、技能點分配與戰役老化可從原詞條查到", async () => {
+  const help = await CocHelpIndex.load();
+  assert.ok(help.get("信用評級")?.related.includes("現金與資產表"));
+  assert.match(help.get("現金與資產表")!.publicText, /1920 年代[\s\S]*現代[\s\S]*\$1,600／\$40,000／\$200/u);
+  assert.match(help.get("技能點分配")!.publicText, /EDU × 4[\s\S]*INT × 2[\s\S]*45／22／9/u);
+  assert.ok(help.get("年齡調整")?.related.includes("遊戲中老化"));
+  assert.match(help.get("遊戲中老化")!.publicText, /38 歲到 52 歲[\s\S]*兩次 EDU/u);
 });
 
 test("有歧義的 alias 只列候選，不擅自選一條規則", async () => {

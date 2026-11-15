@@ -164,10 +164,11 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.deepEqual(updated, [{ original: "原骰表", name: "改名骰表" }]);
 });
 
-test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位", async (context) => {
+test("網頁用同一份 CoC 索引搜尋及瀏覽，KP 參考可展開且保留內部欄位", async (context) => {
   const cocHelp = CocHelpIndex.fromCsv([
     "key,aliases,category,kind,public_text,kp_quick_reference,related,source_basis,source_locator,notes",
-    "食屍鬼,Ghoul,克蘇魯神話/怪物,detail,<script>公開文字</script>,SECRET_STATS,,internal source,internal locator,SECRET_NOTES",
+    '食屍鬼,Ghoul,克蘇魯神話/怪物,detail,<script>公開文字</script>,"【數值】\nSTR 80；HP 13；DB 1D4\n\n【SAN】\n<em>0/1D6</em>",,internal source,internal locator,SECRET_NOTES',
+    '技能,skill,技能,skill,技能說明,"【村規】熟練度\n\n- 01–30 入門\n- 31–50 略懂",,source,,',
     "神祇與存在,神祇,克蘇魯神話,topic,神祇分類說明,SECRET_CATEGORY,,source,,",
     "外神,Outer Gods,克蘇魯神話/神祇與存在,topic,外神分類說明,,,source,,",
     "阿撒托斯,Azathoth,克蘇魯神話/神祇與存在/外神,detail,外神詞條,SECRET_STATS,,source,,",
@@ -196,7 +197,12 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位
   const html = await result.text();
   assert.match(html, /<h2>食屍鬼<\/h2>/u);
   assert.match(html, /&lt;script&gt;公開文字&lt;\/script&gt;/u);
-  assert.doesNotMatch(html, /SECRET_STATS|SECRET_NOTES|internal source|internal locator/u);
+  assert.match(html, /<details class="rule-kp"><summary>KP 快速參考<\/summary>/u);
+  assert.match(html, /<h3>數值<\/h3><p>STR 80；HP 13\nDB 1D4<\/p>/u);
+  assert.match(html, /<h3>SAN<\/h3><p>&lt;em&gt;0\/1D6&lt;\/em&gt;<\/p>/u);
+  assert.doesNotMatch(html, /SECRET_NOTES|internal source|internal locator/u);
+  const skills = await (await fetch(`${base}/rules?q=skill`)).text();
+  assert.match(skills, /<h3>村規<\/h3><p>熟練度<\/p><ul class="rule-list"><li>01–30 入門<\/li><li>31–50 略懂<\/li><\/ul>/u);
   const category = encodeURIComponent("克蘇魯神話/怪物");
   assert.match(await (await fetch(`${base}/rules?category=${category}`)).text(), />食屍鬼<\/a>/u);
   const mythology = await (await fetch(`${base}/rules?category=${encodeURIComponent("克蘇魯神話")}`)).text();
@@ -206,12 +212,14 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，只輸出公開詞條欄位
   const entities = await (await fetch(`${base}/rules?category=${encodeURIComponent("克蘇魯神話/神祇與存在")}`)).text();
   assert.match(entities, /神祇分類說明/u);
   assert.equal([...entities.matchAll(/>外神<\/a>/gu)].length, 1);
-  assert.doesNotMatch(entities, /SECRET_CATEGORY|SECRET_STATS/u);
+  assert.match(entities, /<details class="rule-kp">[\s\S]*SECRET_CATEGORY/u);
+  assert.doesNotMatch(entities, /SECRET_STATS/u);
   const creation = await (await fetch(`${base}/rules?category=${encodeURIComponent("角色創建")}`)).text();
   assert.match(creation, /<ol class="rule-steps"><li>輸入 \/cc create<\/li><li>分配候選骰值<\/li><\/ol>/u);
   assert.match(creation, />屬性與年齡<\/a>/u);
   assert.match(creation, />年齡調整<\/a>/u);
-  assert.doesNotMatch(creation, /SECRET_CREATION|>角色創建<\/a>/u);
+  assert.match(creation, /<details class="rule-kp">[\s\S]*SECRET_CREATION/u);
+  assert.doesNotMatch(creation, />角色創建<\/a>/u);
   assert.match(await (await fetch(`${base}/rules?q=gho`)).text(), />食屍鬼<\/a>/u);
   assert.match(html, /href="\/rules\?system=pulp&amp;q=Ghoul">Pulp Cthulhu<\/a>/u);
   const pulp = await (await fetch(`${base}/rules?system=pulp&q=Avoid+Certain+Death`)).text();

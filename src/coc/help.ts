@@ -166,12 +166,31 @@ export class CocHelpIndex {
   }
 }
 
+export function kpReferenceSections(text: string): { title: string; body: string }[] {
+  const [intro, ...parts] = text.split(/^[ \t]*【([^】\r\n]+)】[ \t]*/mu);
+  const sections = intro?.trim() ? [{ title: "", body: intro.trim() }] : [];
+  for (let index = 0; index < parts.length; index += 2) {
+    const title = parts[index]!.trim();
+    const body = parts[index + 1]?.trim();
+    if (!body) continue;
+    sections.push({
+      title: title === "KP快速參考" ? "桌邊建議" : title,
+      body: title === "數值" ? body.replace(/；[ \t]*(?=(?:DB\s|格鬥|SAN\s|特殊[：:]))/gu, "\n") : body,
+    });
+  }
+  return sections;
+}
+
+export function formatKpReference(text: string): string {
+  return kpReferenceSections(text).map(({ title, body }) => title ? `**${escapeMarkdown(title)}**\n${body}` : body).join("\n\n");
+}
+
 export function formatHelpEntry(entry: CocHelpEntry, includeKp: boolean): string {
   const lines = [`**${escapeMarkdown(entry.key)}**`, entry.publicText];
   if (entry.occupationPoints) lines.push("", `職業技能點：${entry.occupationPoints}`);
   if (entry.occupationSkills) lines.push(`本職技能：${entry.occupationSkills}`);
   if (entry.creditRating) lines.push(`信用評級：${entry.creditRating}`);
-  if (includeKp && entry.kpQuickReference) lines.push("", "**KP 快速參考**", entry.kpQuickReference);
+  if (includeKp && entry.kpQuickReference) lines.push("", "**KP 快速參考**", "", formatKpReference(entry.kpQuickReference));
   if (entry.related.length > 0) lines.push("", `想了解可以查：${entry.related.join("、")}`);
   return lines.join("\n");
 }

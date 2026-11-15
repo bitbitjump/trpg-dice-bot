@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
-import { CocHelpIndex, formatPublicHelpEntry, type CocHelpEntry } from "../coc/help.ts";
+import { CocHelpIndex, formatKpReference, formatPublicHelpEntry, type CocHelpEntry } from "../coc/help.ts";
 import { canMarkGrowth, growthSucceeds } from "../coc/check-rules.js";
 import { GaslightTraitIndex, type GaslightTrait } from "../coc/gaslight-traits.ts";
 import { IMMEDIATE_SYMPTOMS, SUMMARY_SYMPTOMS, rollInsanity } from "../coc/insanity.ts";
@@ -409,7 +409,7 @@ export class FeatureInteractions {
       }
       const entry = this.help.get(action.entryKey);
       if (!entry?.kpQuickReference) throw new Error("此詞條沒有完整數值");
-      const chunks = splitDiscordMessage(`**${entry.key}｜完整數值**\n${entry.kpQuickReference}`);
+      const chunks = splitDiscordMessage(`**${entry.key}｜完整數值**\n\n${formatKpReference(entry.kpQuickReference)}`);
       await updateDeferredComponentMessage(this.applicationId, interaction, chunks[0]!, []);
       for (const chunk of chunks.slice(1)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk, true);
       return true;

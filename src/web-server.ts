@@ -5,7 +5,7 @@ import type { ApprovalManager, ManagementSession, OAuthMode } from "./approval-m
 import type { StoredDiceTable, TableStore } from "./tables/table-store.ts";
 import { parseDiceTable } from "./tables/table-parser.ts";
 import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE, COC_SESSION_EXAMPLE } from "./coc/web-guide.ts";
-import type { CocHelpEntry, CocHelpIndex } from "./coc/help.ts";
+import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc/help.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
@@ -576,15 +576,25 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
   const links = (items: string[], param: "q" | "entry" | "category", leafLabels = false) =>
     `<ul class="rules-links">${items.map((item) => `<li>${link(param, item, leafLabels ? item.split("/").at(-1)! : item)}</li>`).join("")}</ul>`;
 
-  function publicBody(text: string): string {
+  function ruleBody(text: string): string {
     return text.split(/^\x60\x60\x60(?:text)?[ \t]*\r?$/mu).map((block, index) => {
       if (index % 2) return `<pre>${escapeHtml(block.trim())}</pre>`;
       return block.trim().split(/\r?\n(?:[ \t]*\r?\n)+/u).filter(Boolean).map((paragraph) => {
         const lines = paragraph.split(/\r?\n/u);
+        if (lines.every((line) => line.startsWith("- "))) {
+          return `<ul class="rule-list">${lines.map((line) => `<li>${escapeHtml(line.slice(2))}</li>`).join("")}</ul>`;
+        }
         if (!lines.every((line, lineIndex) => line.startsWith(`${lineIndex + 1}. `))) return `<p>${escapeHtml(paragraph)}</p>`;
         return `<ol class="rule-steps">${lines.map((line) => `<li>${escapeHtml(line.slice(line.indexOf(". ") + 2))}</li>`).join("")}</ol>`;
       }).join("");
     }).join("");
+  }
+
+  function kpPanel(reference: string | undefined): string {
+    if (!reference) return "";
+    const sections = kpReferenceSections(reference).map(({ title, body }) =>
+      `<section>${title ? `<h3>${escapeHtml(title)}</h3>` : ""}${ruleBody(body)}</section>`);
+    return `<details class="rule-kp"><summary>KP 快速參考</summary><div>${sections.join("")}</div></details>`;
   }
 
   function entryBody(entry: CocHelpEntry): string {
@@ -596,8 +606,9 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
     return `<article class="rule-entry">
       <p class="rules-category">${link("category", entry.category, entry.category.replaceAll("/", " › "))}</p>
       <h2>${escapeHtml(entry.key)}</h2>
-      ${publicBody(entry.publicText)}
+      ${ruleBody(entry.publicText)}
       ${occupation ? `<dl>${occupation}</dl>` : ""}
+      ${kpPanel(entry.kpQuickReference)}
       ${entry.related.length ? `<h3>相關詞條</h3>${links(entry.related, "q")}` : ""}
     </article>`;
   }
@@ -619,7 +630,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
     const parentLink = parent ? link("category", parent, "上一層分類") : `<a href="${escapeHtml(home)}">所有分類</a>`;
     const topic = category ? index.get(category.split("/").at(-1)!) : undefined;
     const overview = topic?.kind === "topic" && (topic.category === parent || topic.category === category && listing.categories.length) ? topic : undefined;
-    const intro = overview ? `<div class="rule-intro">${publicBody(overview.publicText)}</div>` : "";
+    const intro = overview ? `<div class="rule-intro">${ruleBody(overview.publicText)}${kpPanel(overview.kpQuickReference)}</div>` : "";
     const entries = listing.entries.filter((entry) => entry !== overview?.key);
     content = category
       ? `<p class="rules-category">${parentLink}</p><h2>${escapeHtml(category.replaceAll("/", " › "))}</h2>${intro}`
@@ -658,7 +669,7 @@ const RULES_CSS = `
   .rules-category a{color:#bbc5ff}
   .rules-category{margin:.5rem 0;font-size:.92rem;overflow-wrap:anywhere}
   .rule-intro{line-height:1.6}
-  .rule-steps{padding-inline-start:1.5rem}
+  .rule-steps,.rule-list{padding-inline-start:1.5rem}
   .rule-steps li + li{margin-block-start:.65rem}
   .rule-entry{padding:.85rem 1rem;border:1px solid #454a58;border-radius:.65rem;background:#2b2e35;overflow-wrap:anywhere}
   .rule-entry h2{font-size:1.35rem}
@@ -669,6 +680,16 @@ const RULES_CSS = `
   .rule-entry dt{font-weight:700;margin-top:.5rem}
   .rule-entry dd{margin:0}
   .rule-entry .rules-links a{background:#363a48}
+  .rule-kp{margin:1rem 0;border:1px solid #51576b;border-radius:.55rem;background:#23262e}
+  .rule-kp summary{display:flex;align-items:center;justify-content:space-between;min-height:2.75rem;padding:.5rem .75rem;cursor:pointer;font-weight:700;color:#e4e7ff;list-style:none}
+  .rule-kp summary::-webkit-details-marker{display:none}
+  .rule-kp summary::after{content:"+";color:#bbc5ff;font-size:1.1rem}
+  .rule-kp[open] summary::after{content:"−"}
+  .rule-kp[open] summary{border-bottom:1px solid #454a58}
+  .rule-kp > div{padding:.7rem .75rem;line-height:1.65}
+  .rule-kp section + section{margin-top:.8rem;padding-top:.8rem;border-top:1px solid #454a58}
+  .rule-kp section > :first-child{margin-top:0}
+  .rule-kp section > :last-child{margin-bottom:0}
   nav a[aria-current=page]{background:#4655db;color:#fff}
 `;
 
