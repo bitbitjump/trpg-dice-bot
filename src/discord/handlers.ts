@@ -14,6 +14,7 @@ import {
   addThreadMember,
   createPrivateThread,
   discordRequest,
+  listCurrentBotGuilds,
   replyInteraction,
   replyInteractionData,
   replyToChannelMessage,
@@ -207,6 +208,10 @@ export class DiscordHandlers {
     if (this.seenInteractionIds.has(interactionKey)) return;
     this.seenInteractionIds.set(interactionKey, now + 15 * 60_000);
     try {
+      if (interaction.type === 2 && interaction.data?.name === "servers") {
+        await this.handleServers(interaction);
+        return;
+      }
       if (await this.sheetPanel?.handle(interaction)) return;
       if (await this.resources.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.scenes.refresh(interaction.guild_id, interaction.channel_id); return; }
       if (await this.opposed.handle(interaction)) return;
@@ -262,6 +267,20 @@ export class DiscordHandlers {
         // Interaction 可能已被 defer；原始錯誤已以不含內容的型別記錄。
       }
     }
+  }
+
+  private async handleServers(interaction: Interaction): Promise<void> {
+    if (!this.approvals?.isOwner(actorId(interaction))) {
+      await this.reply(interaction, "只有骰塔擁有者可以查看伺服器清單。", true);
+      return;
+    }
+    await this.runDeferred(interaction, true, true, async () => {
+      const guilds = await listCurrentBotGuilds(this.token);
+      if (guilds.length === 0) return "骰塔目前沒有加入任何伺服器。";
+      guilds.sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
+      return [`**【骰塔已加入的伺服器｜${guilds.length} 個】**`, ...guilds.map(({ id, name }) =>
+        `- ${escapeMarkdown(name.replace(/\s+/gu, " "))}（\`${id}\`）`)].join("\n");
+    });
   }
 
   private async handleRoll(interaction: Interaction, secret: boolean): Promise<void> {

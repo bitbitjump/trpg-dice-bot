@@ -257,6 +257,60 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，KP 參考可展開且保留
   assert.equal(wakes, 0);
 });
 
+
+test("安裝申請用一個選單送出指定伺服器，畫面不顯示登入 ID", async (context) => {
+  const submitted: string[] = [];
+  const approvals = {
+    exchangeOAuth: async (code: string) => ({
+      mode: "install" as const,
+      user: { id: "987654321012345678", username: "friend", global_name: "迷霧 & 旅人" },
+      guilds: code === "empty" ? [] : [
+        { id: "100", name: "七號桌" },
+        { id: "200", name: "月光 <倉庫>" },
+      ].slice(0, code === "single" ? 1 : 2),
+    }),
+    requestToken: (_user: unknown, guild: { id: string }) => `signed-${guild.id}`,
+    createRequest: async (token: string) => { submitted.push(token); return "request-status"; },
+  } as unknown as ApprovalManager;
+  const server = startWebServer({
+    port: 0, applicationId: "123456789", displayName: "骰塔",
+    getGatewayStatus: () => ({ gatewayReady: false }), approvals,
+  });
+  context.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const base = `http://127.0.0.1:${address.port}`;
+  const callback = async (code: string) => {
+    const response = await fetch(`${base}/oauth/callback?code=${code}&state=signed-state`, {
+      headers: { Cookie: "oauth_state=signed-state" },
+    });
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+
+  const html = await callback("multiple");
+  assert.match(html, /<h1>申請安裝骰塔<\/h1>/u);
+  assert.match(html, /迷霧 &amp; 旅人/u);
+  assert.doesNotMatch(html, /987654321012345678/u);
+  assert.equal(html.match(/action="\/request-access"/gu)?.length, 1);
+  assert.match(html, /<select id="install-guild" name="request_token" required>/u);
+  assert.match(html, /<option value="" disabled selected>/u);
+  assert.match(html, /<option value="signed-200">月光 &lt;倉庫&gt;<\/option>/u);
+  assert.doesNotMatch(await callback("single"), /<option value="" disabled selected>/u);
+  const empty = await callback("empty");
+  assert.doesNotMatch(empty, /action="\/request-access"/u);
+  assert.match(empty, /找不到你有「管理伺服器」權限的伺服器/u);
+  assert.deepEqual(submitted, []);
+
+  const response = await fetch(`${base}/request-access`, {
+    method: "POST", body: new URLSearchParams({ request_token: "signed-200" }), redirect: "manual",
+  });
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get("location"), "/status?request=request-status");
+  assert.deepEqual(submitted, ["signed-200"]);
+});
+
 test("管理 OAuth 回呼使用 Lax Cookie 與短效代碼，手機不收 Cookie 仍可進入管理頁", async (context) => {
   const approvals = {
     oauthStartUrl: () => "https://discord.test/oauth?state=signed-state",

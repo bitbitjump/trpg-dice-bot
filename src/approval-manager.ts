@@ -378,6 +378,10 @@ export class ApprovalManager {
     return true;
   }
 
+  isOwner(userId: string): boolean {
+    return userId === this.ownerUserId;
+  }
+
   async isGuildApproved(guildId: string): Promise<boolean> {
     if (!this.approvalRecordsLoaded && Date.now() - this.lastInitializationAttemptAt >= 30_000) {
       await this.initialize();

@@ -388,18 +388,47 @@ function renderGuildPicker(
   guilds: Array<{ id: string; name: string }>,
   approvals: ApprovalManager,
 ): string {
-  const choices = guilds.length === 0
-    ? "<p>找不到你擁有「管理伺服器」權限的伺服器。</p>"
-    : guilds.map((guild) => `<form method="post" action="/request-access">
-        <input type="hidden" name="request_token" value="${escapeHtml(approvals.requestToken(user, guild))}">
-        <button class="invite" type="submit">申請加入 ${escapeHtml(guild.name)}</button>
-      </form>`).join("\n");
-  return page(displayName, `
-    <h1>選擇伺服器</h1>
-    <p>登入身分：${escapeHtml(user.global_name || user.username)}（<code>${escapeHtml(user.id)}</code>）</p>
-    <p class="help">只列出你有權管理的伺服器。送出後，機器人會私訊擁有者審核。</p>
-    ${choices}`);
+  const account = escapeHtml(user.global_name || user.username);
+  const options = guilds.map((guild) =>
+    `<option value="${escapeHtml(approvals.requestToken(user, guild))}">${escapeHtml(guild.name)}</option>`,
+  ).join("");
+  const picker = guilds.length
+    ? `<form class="install-picker" method="post" action="/request-access">
+        <label for="install-guild">伺服器</label>
+        <select id="install-guild" name="request_token" required>
+          ${guilds.length > 1 ? '<option value="" disabled selected>選擇伺服器</option>' : ""}
+          ${options}
+        </select>
+        <p>送出後，${escapeHtml(displayName)}會私訊擁有者審核。</p>
+        <button class="button" type="submit">送出申請</button>
+      </form>`
+    : `<p class="install-empty">找不到你有「管理伺服器」權限的伺服器。請確認登入的是有管理權限的 Discord 帳號。</p>`;
+  return page(`${displayName}｜申請安裝`, `
+    <h1>申請安裝${escapeHtml(displayName)}</h1>
+    <p class="install-account">已使用 <strong>${account}</strong> 登入</p>
+    ${picker}`, INSTALL_PICKER_CSS);
 }
+
+const INSTALL_PICKER_CSS = `
+  body{min-height:100svh}
+  main{width:min(35rem,100%);padding:clamp(1rem,4vw,1.5rem)}
+  main>h1{font-size:clamp(1.45rem,5vw,1.8rem);margin-bottom:.4rem}
+  .install-account{margin:0 0 1.1rem;color:#c2c6d1;overflow-wrap:anywhere}
+  .install-account strong{color:#edf0ff;font-weight:650}
+  .install-picker,.install-empty{padding:1rem;border:1px solid #4a4e60;border-radius:.75rem;background:#292c35}
+  .install-picker label{display:block;margin-bottom:.45rem;font-weight:650}
+  .install-picker select{width:100%;min-height:2.85rem;background:#191b22;color:#f5f5f5;border:1px solid #646a80;border-radius:.5rem;padding:.5rem .65rem;font:inherit}
+  .install-picker select:invalid{color:#c2c6d1}
+  .install-picker p{font-size:.9rem;line-height:1.5;color:#c2c6d1;margin:.65rem 0 1rem}
+  .install-picker .button{width:auto;min-height:2.75rem;margin:0 0 0 auto;padding-inline:1.15rem;font:inherit;font-weight:700}
+  .install-picker :focus-visible{outline:2px solid #aeb8ff;outline-offset:2px}
+  .install-empty{line-height:1.55;margin:0}
+  @media(max-width:28rem){
+    nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
+    nav a{font-size:clamp(.68rem,3.5vw,.86rem);padding:.45rem .1rem;text-align:center;white-space:nowrap}
+    .install-picker .button{width:100%}
+  }
+`;
 
 function renderStatusPage(displayName: string, token: string): string {
   const encoded = JSON.stringify(token).replace(/</gu, "\\u003c");
@@ -524,6 +553,7 @@ function renderCommandsPage(displayName: string): string {
       ["/r", "公開擲骰；支援多次擲骰、精簡／完整顯示與註解"],
       ["/sr", "暗骰；只有使用者本人看得到結果"],
       ["/privacy", "查看資料保存與隱私說明"],
+      ["/servers", "擁有者私密查看骰塔目前加入的伺服器"],
       ["/table import", "從下一則多行訊息匯入或明確覆寫骰表"],
       ["/table roll", "擲指定的伺服器骰表"],
       ["/table list", "列出目前伺服器的骰表"],

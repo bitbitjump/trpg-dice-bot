@@ -212,6 +212,7 @@ export const COMMANDS = [
     ],
   },
   { name: "privacy", description: "查看機器人的資料保存與隱私說明" },
+  { name: "servers", description: "查看骰塔目前加入的伺服器（限擁有者）" },
 ];
 
 function rollOptions(): unknown[] {

@@ -318,6 +318,21 @@ export async function listDiscordMessages<T>(token: string, channelId: string, l
   return discordRequest(`/channels/${channelId}/messages?${params}`, { token });
 }
 
+export async function listCurrentBotGuilds(token: string): Promise<Array<{ id: string; name: string }>> {
+  const guilds: Array<{ id: string; name: string }> = [];
+  const pageSize = 200;
+  const query = new URLSearchParams({ limit: String(pageSize) });
+  for (;;) {
+    const page = await discordRequest<typeof guilds>(`/users/@me/guilds?${query}`, { token });
+    guilds.push(...page);
+    if (page.length < pageSize) return guilds;
+    const next = page.reduce((latest, { id }) => BigInt(id) > latest ? BigInt(id) : latest, 0n);
+    const previous = query.get("after");
+    if (next === 0n || previous && next <= BigInt(previous)) throw new Error("Discord 伺服器清單分頁未前進");
+    query.set("after", next.toString());
+  }
+}
+
 export async function leaveGuild(token: string, guildId: string): Promise<void> {
   await discordRequest(`/users/@me/guilds/${guildId}`, { token, method: "DELETE" });
 }
