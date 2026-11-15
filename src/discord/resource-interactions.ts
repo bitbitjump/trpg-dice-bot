@@ -3,7 +3,7 @@ import { splitDiscordMessage } from "../engine.ts";
 import type { TrpgService } from "../trpg/service.ts";
 import type { CocPlayerState, TrpgSession } from "../trpg/types.ts";
 import type { FeatureInteraction } from "./feature-interactions.ts";
-import { deferComponentUpdate, deferInteractionResponse, discordRequest, editDiscordMessage, replyInteraction, sendInteractionFollowup, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
+import { deferComponentUpdate, deferInteractionResponse, discordRequest, editDiscordMessage, replyInteraction, sendInteractionFollowup, showComponentWarning, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
 
 const PAGE_SIZE = 4;
 
@@ -110,7 +110,8 @@ export class ResourceInteractions {
       return true;
     }
     const privateReply = action.kind !== "page";
-    if (interaction.type === 3 && action.kind === "page") await deferComponentUpdate(interaction);
+    const editsPersonal = Boolean(interaction.message) && ["light", "init"].includes(action.kind);
+    if (editsPersonal || interaction.type === 3 && action.kind === "page") await deferComponentUpdate(interaction);
     else await deferInteractionResponse(interaction, privateReply);
     if (!this.actions.has(id) || this.busy.has(id)) { await sendInteractionFollowup(this.applicationId, interaction.token, "此操作正在處理或已完成，請使用最新面板。", true); return true; }
     this.busy.add(id);
@@ -174,11 +175,20 @@ export class ResourceInteractions {
         this.actions.delete(id);
         await this.refresh(action.guildId, action.scopeId);
       }
-      await this.respond(interaction, content, components, privateReply);
+      if (editsPersonal) {
+        const live = await this.trpg.getSession(action.guildId, action.scopeId);
+        if (!live || live.sessionId !== action.sessionId) throw new Error("團務已變更");
+        const status = await this.trpg.formatStatus(action.guildId, action.scopeId, target, actor);
+        const firstPage = splitDiscordMessage(status, 1850)[0] ?? status;
+        await updateDeferredComponentMessage(this.applicationId, interaction, `${firstPage}\n\n${content}`, this.personalComponents(action, target, live));
+      } else await this.respond(interaction, content, components, privateReply);
       if (action.kind === "con" || action.kind === "recovery" || action.kind === "treatment") {
         await discordRequest(`/webhooks/${this.applicationId}/${interaction.token}`, { method: "POST", body: { content: `<@${target}>\n${content}`, allowed_mentions: { parse: [] } } });
       }
-    } catch (error) { await updateDeferredComponentMessage(this.applicationId, interaction, errorMessage(error), []); }
+    } catch (error) {
+      if (editsPersonal) await showComponentWarning(this.applicationId, interaction, errorMessage(error));
+      else await updateDeferredComponentMessage(this.applicationId, interaction, errorMessage(error), []);
+    }
     finally { this.busy.delete(id); }
     return true;
   }

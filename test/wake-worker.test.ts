@@ -26,7 +26,7 @@ test("wake worker 拒絕偽造請求", async () => {
 test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", async () => {
   const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const publicKey = await crypto.subtle.exportKey("raw", keys.publicKey);
-  const queued: Array<{ requestedAt: number }> = [];
+  const queued: Array<{ requestedAt: number; replyToken?: string }> = [];
   const env: WakeWorkerEnv = {
     DISCORD_APPLICATION_ID: "123", RENDER_INTERACTIONS_URL: "https://example.com/api/interactions",
     DISCORD_PUBLIC_KEY: hex(publicKey),
@@ -35,11 +35,15 @@ test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", asyn
   };
   const pending: Promise<unknown>[] = [];
   const originalFetch = globalThis.fetch;
-  let wakeRequest: Request | undefined;
+  const requests: Request[] = [];
   globalThis.fetch = async (input, init) => {
     assert.equal(init?.redirect, "manual", "Cloudflare Workers rejects redirect:error before any request is sent");
-    wakeRequest = new Request(input, init);
-    return new Response('{"ok":true}', { status: 202 });
+    const request = new Request(input, init);
+    requests.push(request);
+    if (request.method === "GET") return Response.json({ ok: true, gateway_ready: requests.length === 3 });
+    if (request.method === "POST") return Response.json({ ok: true }, { status: 202 });
+    assert.match((await request.json()).content, /骰塔已上線/u);
+    return Response.json({ id: "1" });
   };
 
   try {
@@ -53,13 +57,15 @@ test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", asyn
     assert.equal(payload.data.flags, 64);
     assert.match(payload.data.content, /約一分鐘/u);
     await Promise.all(pending);
-    assert.equal(wakeRequest, undefined);
+    assert.equal(requests.length, 0);
     assert.equal(queued.length, 1);
     let acknowledged = false;
-    await wakeWorker.queue({ messages: [{ body: queued[0]!, ack: () => { acknowledged = true; }, retry: () => assert.fail("unexpected retry") }] }, env);
+    await wakeWorker.queue({ messages: [{ body: queued[0]!, attempts: 1, ack: () => { acknowledged = true; }, retry: () => assert.fail("unexpected retry") }] }, env);
     assert.equal(acknowledged, true);
-    assert.equal(wakeRequest?.url, env.RENDER_WAKE_URL);
-    assert.equal(wakeRequest?.method, "POST");
+    assert.deepEqual(requests.map((request) => [request.method, request.url]), [
+      ["GET", "https://example.com/healthz"], ["POST", env.RENDER_WAKE_URL], ["GET", "https://example.com/healthz"],
+      ["PATCH", "https://discord.com/api/v10/webhooks/123/test-token/messages/@original"],
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -72,13 +78,13 @@ test("喚醒 Queue 對逾期請求不敲門，Render 失敗有限退避", async 
   let retries = 0;
   globalThis.fetch = async () => { requests++; return new Response("Render loading", { status: 503 }); };
   const env: WakeWorkerEnv = { DISCORD_APPLICATION_ID: "123", RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", DISCORD_PUBLIC_KEY: "", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => undefined } };
-  const message = (requestedAt: number) => ({ body: { requestedAt }, ack: () => { acknowledgements++; }, retry: (options: { delaySeconds: number }) => { assert.equal(options.delaySeconds, 60); retries++; } });
+  const message = (requestedAt: number) => ({ body: { requestedAt }, attempts: 1, ack: () => { acknowledgements++; }, retry: (options: { delaySeconds: number }) => { assert.equal(options.delaySeconds, 20); retries++; } });
   try {
     await wakeWorker.queue({ messages: [message(Date.now() - 6 * 60_000)] }, env);
     assert.equal(requests, 0);
     assert.equal(acknowledgements, 1);
     await wakeWorker.queue({ messages: [message(Date.now()), message(Date.now())] }, env);
-    assert.equal(requests, 1);
+    assert.equal(requests, 2);
     assert.equal(retries, 2);
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -161,14 +167,24 @@ test("Queue 無法接受時仍即時 ACK，不謊稱已送出，也不洩漏失�
   const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const env = { DISCORD_APPLICATION_ID: "123", DISCORD_PUBLIC_KEY: hex(await crypto.subtle.exportKey("raw", keys.publicKey)), RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => { throw new Error("quota"); } } };
   const pending: Promise<unknown>[] = [];
-  const response = await wakeWorker.fetch(await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "private", data: { name: "wake" } }), keys.privateKey), env, { waitUntil: (promise) => pending.push(promise) });
-  const payload = await response.json() as any;
-  assert.match(payload.data.content, /不代表已送達或已上線/u);
-  assert.doesNotMatch(payload.data.content, /quota|private/u);
-  await Promise.all(pending);
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (String(input).startsWith("https://example.com/")) throw new Error("cold boot");
+    const content = JSON.parse(String(init?.body)).content;
+    assert.match(content, /骰塔還沒上線/u);
+    assert.doesNotMatch(content, /quota|private|cold boot/u);
+    return new Response(null, { status: 204 });
+  };
+  try {
+    const response = await wakeWorker.fetch(await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "private", data: { name: "wake" } }), keys.privateKey), env, { waitUntil: (promise) => pending.push(promise) });
+    const payload = await response.json() as any;
+    assert.match(payload.data.content, /正在喚醒/u);
+    assert.doesNotMatch(payload.data.content, /quota|private/u);
+    await Promise.all(pending);
+  } finally { globalThis.fetch = original; }
 });
 
-test("/wake ACK 完全不等待慢速 Queue；背景僅保留時間戳而非互動權杖", async () => {
+test("/wake ACK 完全不等待慢速 Queue；只排喚醒時間和編輯本則訊息的短效權杖", async () => {
   const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   let release!: () => void;
   const blocked = new Promise<void>((resolve) => { release = resolve; });
@@ -191,7 +207,7 @@ test("/wake ACK 完全不等待慢速 Queue；背景僅保留時間戳而非互�
     release();
     await Promise.all(pending);
     assert.equal(queued.length, 1);
-    assert.deepEqual(Object.keys(queued[0] as object), ["requestedAt"]);
+    assert.deepEqual(Object.keys(queued[0] as object), ["requestedAt", "replyToken"]);
   } finally { clearTimeout(timer); release(); }
 });
 
@@ -210,7 +226,7 @@ test("Workers runtime redirect contract: wake/interaction never follow 3xx to an
     return new Response(null, { status: 302, headers: { Location: "https://untrusted.example/" } });
   };
   try {
-    await wakeWorker.queue({ messages: [{ body: { requestedAt: Date.now() }, ack: () => assert.fail("redirect must not count as accepted"), retry: () => { retries++; } }] }, env);
+    await wakeWorker.queue({ messages: [{ body: { requestedAt: Date.now() }, attempts: 1, ack: () => assert.fail("redirect must not count as accepted"), retry: () => { retries++; } }] }, env);
     assert.equal(calls, 1);
     assert.equal(retries, 1);
     const response = await wakeWorker.fetch(await signedRequest(JSON.stringify({ type: 2, application_id: "123", id: snowflake(), token: "private", data: { name: "r" } }), keys.privateKey), env, context());

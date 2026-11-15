@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { CocScenes, actorLabel, isRangedWeapon, type ChaseActor, type CombatActor, type CombatRules, type QuickWeapon, type SceneResult } from "../coc/scenes.ts";
+import { findMonsterPreset, searchMonsterPresets } from "../coc/monster-presets.ts";
 import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "../coc/weapon-presets.js";
 import { splitDiscordMessage } from "../engine.ts";
 import type { TrpgService } from "../trpg/service.ts";
 import type { TrpgSession } from "../trpg/types.ts";
 import type { FeatureInteraction } from "./feature-interactions.ts";
-import { deferComponentUpdate, deferInteractionResponse, discordRequest, editDiscordMessage, replyInteraction, sendInteractionFollowup, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
+import { deferComponentUpdate, deferInteractionResponse, discordRequest, editDiscordMessage, replyInteraction, sendInteractionFollowup, showComponentWarning, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
 
 type Kind = "combat" | "chase";
 type ScenePanel = { content: string; components: unknown[] };
@@ -17,7 +18,7 @@ class MissingCombatPanel extends Error {
   }
 }
 type Action = { guild: string; scope: string; channel: string; session: string | undefined; revision: number; scene: Kind;
-  kind: string; owner?: string; target?: string; actorFingerprint?: string; combatId?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; preset?: string; expires: number };
+  kind: string; owner?: string; target?: string; actorFingerprint?: string; combatId?: string; victim?: string; slot?: number; page?: number; verb?: string; name?: string; preset?: string; text?: string; expires: number };
 
 /** All player actions are re-authorized against live guild/session state, not the visible button. */
 export class SceneInteractions {
@@ -39,22 +40,26 @@ export class SceneInteractions {
     const players = visible.map((id) => `<@${id}>`).join("、") || "尚未有人加入";
     return {
       content: `**【CoC 團務】**\nKP：<@${session.kpUserId}>\n玩家（${session.playerUserIds.length}）：${players}${visible.length < session.playerUserIds.length ? "、…" : ""}\n要參團的人請按「加入團務」。`,
-      components: [row({ type: 2, style: 1, label: "加入團務", custom_id: `trpgjoin:${session.sessionId}` })],
+      components: [row(
+        { type: 2, style: 1, label: "加入團務", custom_id: `trpgjoin:${session.sessionId}` },
+        { type: 2, style: 2, label: "退出團務", custom_id: `trpgleave:${session.sessionId}` },
+      )],
     };
   }
 
-  private async joinSession(interaction: FeatureInteraction, sessionId: string): Promise<boolean> {
+  private async joinSession(interaction: FeatureInteraction, sessionId: string, join: boolean): Promise<boolean> {
     if (interaction.type !== 3) return false;
     const { guild, channel, actor } = context(interaction);
     if (!interaction.member?.user || !interaction.message) return false;
     await deferComponentUpdate(interaction);
     await this.serial(`${guild}:${channel}`, async () => {
       try {
-        const session = await this.trpg.joinSession(guild, channel, sessionId, actor);
+        const session = await this.trpg.joinSession(guild, channel, sessionId, actor, join);
         const panel = this.sessionSignupPanel(session);
         await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components);
+        if (!join && (session.combat || session.chase)) await this.refresh(guild, channel);
       } catch (error) {
-        await sendInteractionFollowup(this.applicationId, interaction.token, error instanceof Error ? error.message : "加入團務失敗", true);
+        await sendInteractionFollowup(this.applicationId, interaction.token, error instanceof Error ? error.message : "更新報名名單失敗", true);
       }
     });
     return true;
@@ -134,20 +139,39 @@ export class SceneInteractions {
   }
 
   private async showRoundOptions(interaction: FeatureInteraction, action: Omit<Action, "expires" | "kind">, session: TrpgSession, actor: string): Promise<void> {
-    if (actor !== session.kpUserId) throw new Error("只有 KP 能推進回合或新增怪物");
+    await this.showMonsterOptions(interaction, action, session, actor, "round");
+  }
+
+  private async showMonsterOptions(interaction: FeatureInteraction, action: Omit<Action, "expires" | "kind">, session: TrpgSession, actor: string, mode: string, query = "", page = 0): Promise<void> {
+    if (actor !== session.kpUserId) throw new Error("只有 KP 能準備怪物或推進回合");
     const combat = session.combat;
-    if (combat?.phase !== "running" || !combat.active) throw new Error("目前沒有進行中的戰鬥");
+    const round = mode === "round";
+    if (!combat?.active || combat.phase !== (round ? "running" : "preparing")) throw new Error("目前的戰鬥階段已變更");
     if (combat.pending) throw new Error("請先完成待回應攻防");
-    const bound = { ...action, owner: actor, revision: combat.revision ?? 0 };
+    const bound = { ...action, owner: actor, revision: combat.revision ?? 0, verb: mode, name: query };
     const queued = combat.reinforcements ?? [];
-    const message = queued.length
+    const message = !round ? "選擇怪物範本或手動新增。確認資料後，怪物會加入戰鬥準備名單。"
+      : queued.length
       ? `已有 ${queued.length} 隻怪物等待加入：${queued.slice(0, 6).map((item) => safe(item.name)).join("、")}${queued.length > 6 ? "、…" : ""}。可以繼續新增，再一起加入下一輪。`
       : "下一輪要新增怪物嗎？";
-    await updateDeferredComponentMessage(this.applicationId, interaction, message, [row(
-      this.button(bound, "round-advance", queued.length ? "帶入怪物並開始下一輪" : "不新增，開始下一輪", {}, 1),
+    const matches = searchMonsterPresets(query);
+    const pages = Math.max(1, Math.ceil(matches.length / 25));
+    page = Math.min(Math.max(page, 0), pages - 1);
+    const controls = [row(
+      ...(round ? [this.button(bound, "round-advance", queued.length ? "帶入怪物並開始下一輪" : "不新增，開始下一輪", {}, 1)] : []),
       this.button(bound, "round-monster", queued.length ? "再新增怪物" : "新增怪物"),
-      ...(queued.length ? [this.button(bound, "round-discard", "不帶入，開始下一輪")] : []),
-    )]);
+      ...(round && queued.length ? [this.button(bound, "round-discard", "不帶入，開始下一輪")] : []),
+    )];
+    const shown = matches.slice(page * 25, (page + 1) * 25);
+    if (shown.length) controls.push(select(this.id({ ...bound, kind: "round-monster" }), "選擇怪物範本", shown.map((preset) => ({ label: preset.name, value: preset.id }))));
+    controls.push(row(
+      this.button(bound, "monster-search", "搜尋怪物範本"),
+      ...(query ? [this.button(bound, "monster-page", "清除搜尋", { page: 0, name: "" })] : []),
+      ...(page > 0 ? [this.button(bound, "monster-page", "上一頁", { page: page - 1 })] : []),
+      ...(page + 1 < pages ? [this.button(bound, "monster-page", "下一頁", { page: page + 1 })] : []),
+    ));
+    const searchStatus = query ? `\n搜尋「${safe(query.slice(0, 80))}」：${matches.length} 筆。` : "";
+    await updateDeferredComponentMessage(this.applicationId, interaction, message + searchStatus + (pages > 1 ? `\n範本第 ${page + 1}/${pages} 頁。` : ""), controls);
   }
 
   async npc(interaction: FeatureInteraction, name: string): Promise<void> {
@@ -202,13 +226,13 @@ export class SceneInteractions {
 
   async handle(interaction: FeatureInteraction): Promise<boolean> {
     const custom = interaction.data?.custom_id;
-    if (custom?.startsWith("trpgjoin:")) return this.joinSession(interaction, custom.slice("trpgjoin:".length));
+    if (custom?.startsWith("trpgjoin:") || custom?.startsWith("trpgleave:")) return this.joinSession(interaction, custom.split(":")[1]!, custom.startsWith("trpgjoin:"));
     if (![3, 5].includes(interaction.type) || !custom?.startsWith("cocscene:")) return false;
     const id = custom.slice(9), action = this.actions.get(id), actor = interaction.member?.user?.id ?? interaction.user?.id;
     if (!action || action.expires < Date.now() || !actor || action.guild !== interaction.guild_id || action.channel !== interaction.channel_id || action.owner && action.owner !== actor) {
       await replyInteraction(this.applicationId, interaction, ["面板已過期、位置不符或不是你的操作；請重新開啟場景面板。"], true); return true;
     }
-    const modalKinds = ["config", "weapon", "attack", "defense", "locations", "obstacle", "chase-config", "chase-obstacle", "chase-other", "npc-edit", "round-monster"];
+    const modalKinds = ["config", "weapon", "attack", "defense", "locations", "obstacle", "chase-config", "chase-obstacle", "chase-other", "npc-edit", "round-monster", "monster-search"];
     if (interaction.type === 3 && modalKinds.includes(action.kind)) {
       const bound = { ...action, ...(action.kind === "npc-edit" ? { target: interaction.data?.values?.[0] ?? action.target } : {}), owner: actor, kind: `${action.kind}-submit` };
       if (action.kind === "weapon") {
@@ -217,15 +241,20 @@ export class SceneInteractions {
           await replyInteraction(this.applicationId, interaction, ["找不到武器範本，請重新開啟準備面板。"], true); return true;
         }
       }
-      await showInteractionModal(interaction, this.id(bound), modalTitle(action.kind), this.modalFields({ ...action, preset: bound.preset }));
+      if (action.kind === "round-monster") bound.preset = interaction.data?.values?.[0];
+      const title = action.kind === "round-monster" ? action.verb === "round" ? "新增下一輪怪物" : "準備戰鬥怪物" : modalTitle(action.kind);
+      await showInteractionModal(interaction, this.id(bound), title, this.modalFields({ ...action, preset: bound.preset }));
       return true;
     }
     const editsCombat = action.scene === "combat" && [
       "page", "combat-join", "combat-leave", "attack-target", "clear-target", "start", "end", "done", "aim", "reload", "delay",
       "attack-submit", "defense-submit",
     ].includes(action.kind);
-    const editsRoundOptions = ["round-advance", "round-discard", "round-monster-submit"].includes(action.kind);
-    if (editsCombat || editsRoundOptions) await deferComponentUpdate(interaction);
+    const personalPreparation = ["weapon-menu", "weapon-back", "config-submit", "weapon-submit", "slot", "ready", "modify"].includes(action.kind);
+    const editsPrivate = Boolean(interaction.message) && (personalPreparation || [
+      "round-advance", "round-discard", "round-monster-submit", "monster-search-submit", "monster-page", "surprise", "private-result",
+    ].includes(action.kind) || action.kind === "npc-edit-submit" && action.scene === "combat");
+    if (editsCombat || editsPrivate) await deferComponentUpdate(interaction);
     else await deferInteractionResponse(interaction, true);
     await this.serial(`${action.guild}:${action.scope}`, async () => {
       try {
@@ -233,19 +262,19 @@ export class SceneInteractions {
         const session = await this.requireSession(action.guild, action.scope);
         if (session.sessionId !== action.session) throw new Error("團務已結束或變更");
         if (action.scene === "combat" && action.kind !== "npc" && session.combat?.id !== action.combatId) throw new Error("戰鬥已變更，請使用最新面板");
-        const personalPreparation = ["config-submit", "weapon-submit", "slot", "ready", "modify", "npc-edit-submit"].includes(action.kind) && action.actorFingerprint;
-        if (personalPreparation) {
+        if ((personalPreparation || action.kind === "npc-edit-submit") && action.actorFingerprint) {
           const participant = session.combat?.actors?.find((item) => item.id === action.target);
           if (!participant || JSON.stringify(participant) !== action.actorFingerprint) throw new Error("你的準備資料已更新，請開啟最新個人面板");
-        } else if (!["page", "self", "npc-select", "combat-details", "combat-join", "combat-leave"].includes(action.kind) && action.kind !== "npc" && (session[action.scene]?.revision ?? 0) !== action.revision) throw new Error("場景已更新，請使用最新面板，尚未擲骰或修改資料");
+        } else if (!["page", "self", "npc-select", "combat-details", "combat-join", "combat-leave", "private-result"].includes(action.kind) && action.kind !== "npc" && (session[action.scene]?.revision ?? 0) !== action.revision) throw new Error("場景已更新，請使用最新面板，尚未擲骰或修改資料");
         if (editsCombat && session.combat?.panel && interaction.message && interaction.message.id !== session.combat.panel.messageId) {
           throw new Error("請用最新的戰鬥面板或重新輸入 /cc combat");
         }
         const target = action.target ?? actor;
-        if (["self", "npc-select", "config-submit", "weapon-menu", "weapon-submit", "slot", "ready", "modify", "chase-config-submit"].includes(action.kind)) this.authorize(session, actor, target);
+        if (personalPreparation || action.kind === "chase-config-submit") this.authorize(session, actor, target);
         const args = [action.guild, action.scope, actor] as const;
         let result: SceneResult | undefined;
         if (action.kind === "combat-join" || action.kind === "combat-leave") {
+          if (actor === session.kpUserId) return;
           await this.engine.setCombatParticipation(...args, action.kind === "combat-join");
           await this.refresh(action.guild, action.scope);
           return;
@@ -254,33 +283,42 @@ export class SceneInteractions {
           await this.showRoundOptions(interaction, action, session, actor);
           return;
         }
+        if (action.kind === "monster-menu" || action.kind === "monster-search-submit" || action.kind === "monster-page") {
+          const query = action.kind === "monster-search-submit" ? value(interaction, "query") : action.name;
+          await this.showMonsterOptions(interaction, action, session, actor, action.verb ?? "prepare", query, action.page);
+          return;
+        }
         if (action.kind === "round-monster-submit") {
-          const hp = value(interaction, "hp").split("/").map(strictInteger);
+          const hp = value(interaction, "hp").split(/[/／]/u).map(strictInteger);
           if (hp.length !== 2) throw new Error("HP 請填目前／最大，例如 8/8");
+          const [build, attacks, ...extra] = value(interaction, "build").split(/[/／]/u).map((part) => part.trim());
+          if (extra.length) throw new Error("體格與攻擊次數請填 Build／次數，例如 1/3");
           const attack = value(interaction, "monster_attack");
           const parts = attack.split(/[：:]/u).map((part) => part.trim());
           if (attack && parts.length !== 3) throw new Error("攻擊請填名稱:技能值:傷害，例如 爪擊:55:1D6");
           const [name, skill, damage] = parts;
-          await this.engine.queueReinforcement(...args, {
+          const nextRound = action.verb === "round";
+          await this.engine.prepareMonster(...args, {
             name: value(interaction, "name"), hpCurrent: hp[0]!, hpMax: hp[1]!, dex: integer(interaction, "dex"),
-            build: optionalInteger(interaction, "build"), weapon: attack ? { name: name!, skillValue: strictInteger(skill!), damage: damage! } : undefined,
-          });
+            build: build ? strictInteger(build) : undefined, attacks: attacks ? strictInteger(attacks) : undefined,
+            weapon: attack ? { name: name!, skillValue: strictInteger(skill!), damage: damage! } : undefined,
+          }, nextRound);
           this.actions.delete(id);
-          await this.showRoundOptions(interaction, action, await this.requireSession(action.guild, action.scope), actor);
+          if (!nextRound) await this.refresh(action.guild, action.scope);
+          await this.showMonsterOptions(interaction, action, await this.requireSession(action.guild, action.scope), actor, action.verb ?? "prepare", action.name);
           return;
         }
         if (action.kind === "round-advance" || action.kind === "round-discard") {
           result = await this.engine.nextRound(...args, "combat", action.kind === "round-discard");
           this.actions.delete(id);
           await this.refresh(action.guild, action.scope);
-          await updateDeferredComponentMessage(this.applicationId, interaction, "已更新戰鬥面板。", []);
-          if (result.privateText) await this.privateResult(interaction, result.privateText);
+          const roundResult = ["已更新戰鬥面板。", result.privateText].filter(Boolean).join("\n\n");
+          await this.showPrivateResult(interaction, { ...action, owner: actor }, roundResult);
           return;
         }
-        if (action.kind === "combat-details") {
-          const details = session.combat?.lastResult;
-          await updateDeferredComponentMessage(this.applicationId, interaction, details ? splitDiscordMessage(details)[0]! : "目前沒有戰鬥結果。", []);
-          if (details) for (const chunk of splitDiscordMessage(details).slice(1)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk, true);
+        if (action.kind === "combat-details" || action.kind === "private-result") {
+          const details = action.text ?? session.combat?.lastResult ?? "目前沒有戰鬥結果。";
+          await this.showPrivateResult(interaction, { ...action, owner: actor }, details, action.page);
           return;
         }
         if (action.kind === "page") {
@@ -296,6 +334,9 @@ export class SceneInteractions {
           await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components); return;
         }
         if (action.kind === "self" || action.kind === "npc-select") {
+          if (action.scene === "combat" && action.kind === "self" && actor === session.kpUserId) {
+            await this.showMonsterOptions(interaction, action, session, actor, "prepare"); return;
+          }
           const selected = action.kind === "npc-select" ? interaction.data?.values?.[0] : target;
           if (!selected) throw new Error("未選擇 NPC"); this.authorize(session, actor, selected);
           const panel = this.personalPanel({ ...action, target: selected, owner: actor, revision: session[action.scene]?.revision ?? 0 }, session);
@@ -317,16 +358,23 @@ export class SceneInteractions {
           }));
           await updateDeferredComponentMessage(this.applicationId, interaction, "選擇武器範本。表單會預填欄位，技能值請按自己的角卡調整。", [
             select(this.id({ ...action, kind: "weapon", target, owner: actor, actorFingerprint: JSON.stringify(participant) }), "選擇武器範本", options),
+            row(this.button(action, "weapon-back", "返回個人準備")),
           ]); return;
         }
-        if (action.kind === "surprise-menu") {
+        if (action.kind === "weapon-back") {
+          const panel = this.personalPanel({ ...action, target, owner: actor, revision: session.combat?.revision ?? 0 }, session);
+          await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components); return;
+        }
+        if (action.kind === "surprise-menu" || action.kind === "surprise") {
           if (actor !== session.kpUserId) throw new Error("只有 KP 能標記突襲");
-          const candidates = actorsInOrder(session.combat).slice((action.page ?? 0) * 8, ((action.page ?? 0) + 1) * 8);
-          const npcs = (session.npcs ?? []).filter((npc) => npc.id).slice(0, 25);
-          const controls = [];
-          if (candidates.length) controls.push(select(this.id({ ...action, kind: "surprise" }), "切換本頁角色的突襲標記", candidates.map((item) => ({ label: plainLabel(session, item.id), value: item.id }))));
-          if (npcs.length) controls.push(select(this.id({ ...action, kind: "npc-edit" }), "補充 NPC 未知數值", npcs.map((npc) => ({ label: npc.name.slice(0, 100), value: npc.id! }))));
-          await updateDeferredComponentMessage(this.applicationId, interaction, controls.length ? "選角色切換突襲標記，或補充 NPC 數值。" : "目前沒有可設定的角色。", controls);
+          if (action.kind === "surprise") {
+            const selected = interaction.data?.values?.[0];
+            if (!selected) throw new Error("請選擇角色");
+            await this.engine.surprise(...args, selected, !session.combat?.actors?.find((item) => item.id === selected)?.surprise);
+            this.actions.delete(id);
+            await this.refresh(action.guild, action.scope);
+          }
+          await this.showKpOptions(interaction, action, await this.requireSession(action.guild, action.scope));
           return;
         }
         if (action.kind === "config-submit") {
@@ -360,11 +408,7 @@ export class SceneInteractions {
           if (action.verb === "none" && value(interaction, "confirm") !== "確認") throw new Error("請輸入 確認，尚未擲骰");
           result = await this.engine.defend(...args, action.verb as "fight" | "dodge" | "none", action.verb === "none" ? 0 : integer(interaction, "skill"), optionalInteger(interaction, "build"), value(interaction, "damage") || undefined);
         }
-        else if (action.kind === "surprise") {
-          if (actor !== session.kpUserId) throw new Error("只有 KP 能設定突襲");
-          const selected = interaction.data?.values?.[0]!;
-          await this.engine.surprise(...args, selected, !session.combat?.actors?.find((item) => item.id === selected)?.surprise);
-        } else if (action.kind === "chase-config-submit") {
+        else if (action.kind === "chase-config-submit") {
           const role = value(interaction, "role");
           if (!["pursuer", "escape", "observer"].includes(role)) throw new Error("角色填 pursuer／escape／observer");
           result = await this.engine.configureChase(...args, target, { role: role as "pursuer" | "escape" | "observer", mov: integer(interaction, "mov"), dex: integer(interaction, "dex"), checkValue: integer(interaction, "skill"), vehicle: value(interaction, "vehicle") === "是" });
@@ -392,20 +436,25 @@ export class SceneInteractions {
         await this.refresh(action.guild, action.scope);
         if (editsCombat) {
           if (result?.privateText) await this.privateResult(interaction, result.privateText);
-        } else if (result) {
-          if (action.kind === "npc-edit-submit" && action.scene === "combat") await updateDeferredComponentMessage(this.applicationId, interaction, result.text, []);
-          else { await updateDeferredComponentMessage(this.applicationId, interaction, "操作已完成，結果已公開。", []); await this.result(interaction, result); }
-        }
-        else {
+        } else if (personalPreparation || action.kind === "npc-edit-submit" && action.scene === "combat") {
           const live = await this.requireSession(action.guild, action.scope);
-          if (["config-submit", "weapon-submit", "slot", "ready", "modify"].includes(action.kind)) {
+          if (action.verb === "kp-settings") {
+            await this.showKpOptions(interaction, action, live, result?.text);
+          } else {
             const panel = this.personalPanel({ ...this.base(action.guild, action.channel, live, action.scene), target, owner: actor }, live);
-            await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components);
-          } else await updateDeferredComponentMessage(this.applicationId, interaction, "已更新場景面板。", []);
+            const notice = action.kind === "weapon-submit" ? "已新增武器。可在下方選擇快捷欄。" : result?.text;
+            await updateDeferredComponentMessage(this.applicationId, interaction, [panel.content, notice].filter(Boolean).join("\n"), panel.components);
+          }
+        } else if (result) {
+          await updateDeferredComponentMessage(this.applicationId, interaction, "操作已完成，結果已公開。", []);
+          await this.result(interaction, result);
+        } else {
+          await updateDeferredComponentMessage(this.applicationId, interaction, "已更新場景面板。", []);
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "操作失敗，請重新開啟面板";
-        if (editsCombat || editsRoundOptions) await sendInteractionFollowup(this.applicationId, interaction.token, message, true);
+        if (editsPrivate) await showComponentWarning(this.applicationId, interaction, message);
+        else if (editsCombat) await sendInteractionFollowup(this.applicationId, interaction.token, message, true);
         else await updateDeferredComponentMessage(this.applicationId, interaction, message, []);
       }
     });
@@ -475,10 +524,10 @@ export class SceneInteractions {
     if (scene.phase === "running" && editableNpcs.length && action.scene === "chase") rows.push(select(this.id({ ...action, kind: "npc-edit", owner: session.kpUserId }), "KP：補充 NPC 未知數值", editableNpcs.map((npc) => ({ label: npc.name.slice(0, 100), value: npc.id! }))));
     if (scene.phase === "preparing") {
       rows.unshift(row(
-        ...(action.scene === "combat" ? [this.button(action, "combat-join", "加入戰鬥", {}, 1), this.button(action, "combat-leave", "退出戰鬥")] : []),
         this.button(action, "self", "設定自己的準備"),
         this.button(action, "start", action.scene === "combat" ? "開始戰鬥" : "全員準備後開始", { owner: session.kpUserId }),
       ));
+      if (action.scene === "combat") rows.unshift(row(this.button(action, "combat-join", "加入戰鬥", {}, 1), this.button(action, "combat-leave", "退出戰鬥")));
       const npcs = (session.npcs ?? []).filter((npc) => npc.id).slice(0, 25);
       if (npcs.length) rows.push(select(this.id({ ...action, kind: "npc-select", owner: session.kpUserId }), "KP：設定臨時 NPC", npcs.map((npc) => ({ label: npc.name.slice(0, 100), value: npc.id! }))));
       if (action.scene === "chase") rows.push(row(this.button(action, "locations", "設定地點", { owner: session.kpUserId }), this.button(action, "obstacle", "新增障礙", { owner: session.kpUserId })));
@@ -487,7 +536,10 @@ export class SceneInteractions {
     if (scene.phase === "running" && (action.scene === "chase" || !session.combat?.pending && !session.combat?.selectedTarget)) {
       controls.unshift(this.button(action, action.scene === "combat" ? "round-menu" : "next", "下一回合", { owner: session.kpUserId }));
     }
-    if (action.scene === "combat") controls.push(this.button(action, "surprise-menu", "KP 設定", { owner: session.kpUserId, page }));
+    if (action.scene === "combat") {
+      if (scene.phase === "preparing") controls.push(this.button(action, "monster-menu", "KP 準備怪物", { owner: session.kpUserId }));
+      controls.push(this.button(action, "surprise-menu", "KP 設定", { owner: session.kpUserId, page }));
+    }
     else if (scene.phase === "running") controls.push(this.button(action, "obstacle", "新增障礙", { owner: session.kpUserId }));
     if (action.scene === "combat" && count > 1) controls.push(this.button(action, "page", "切換名單頁", { page: (page + 1) % count }));
     else if (action.scene === "chase") {
@@ -515,7 +567,7 @@ export class SceneInteractions {
     if (session.combat?.phase !== "preparing") throw new Error("目前不是戰鬥準備階段");
     if (!participant) throw new Error("請先在公開面板按「加入戰鬥」");
     action = { ...action, actorFingerprint: JSON.stringify(participant) };
-    const lines = [`**【個人準備】**｜DEX ${participant.dex ?? "未填"}｜${participant.ready ? "已锁定，先按修改才能變更" : "尚未鎖定"}`];
+    const lines = [`**【個人準備】**｜DEX ${participant.dex ?? "未填"}｜${participant.ready ? "已鎖定，先按修改才能變更" : "尚未鎖定"}`];
     const rows: unknown[] = [];
     if (!participant.ready) {
       rows.push(row(this.button(action, "config", "DEX／同值技能"), this.button(action, "weapon-menu", "新增武器資料")));
@@ -554,16 +606,41 @@ export class SceneInteractions {
       case "chase-obstacle": return [field("skill", "障礙技能值"), field("bonus", "額外花費 AP 換獎勵骰 0／1／2", false, "0")];
       case "chase-other": return [field("cost", "花費 AP", true, "1"), field("note", "本次行動說明", false)];
       case "npc-edit": return [field("hp", "首次 HP 目前/最大（已知則留空）", false), field("stats", "DEX/MOV/Build（未知可留空）", false), field("attacks", "每輪攻擊次數（進行中不可重設）", false), field("db", "DB", false), field("note", "備註", false)];
-      case "round-monster": return [
-        field("name", "怪物名稱"), field("hp", "目前 HP／最大 HP，例如 8/8"), field("dex", "DEX（決定行動順序）"),
-        field("build", "體格 Build（選填）", false), field("monster_attack", "近戰攻擊 名稱:技能值:傷害（選填）", false),
-      ];
+      case "monster-search": return [field("query", "怪物名稱或別名", true, action.name)];
+      case "round-monster": {
+        const preset = findMonsterPreset(action.preset);
+        return [
+          field("name", "怪物名稱", true, preset?.name), field("hp", "目前 HP／最大 HP，例如 8/8", true, preset && `${preset.hp}/${preset.hp}`),
+          field("dex", "DEX（決定行動順序）", true, preset && String(preset.dex)),
+          field("build", "體格 Build／每輪攻擊次數（選填）", false, preset && `${preset.build}/${preset.attacks}`),
+          field("monster_attack", "近戰攻擊 名稱:技能值:傷害（選填）", false, preset?.attack),
+        ];
+      }
       default: throw new Error("不支援此表單");
     }
   }
   private authorize(session: TrpgSession, actor: string, target: string): void {
     if (session.playerUserIds.includes(target)) { if (actor !== target) throw new Error("只能設定自己的準備資料"); }
     else if (actor !== session.kpUserId || !session.npcs?.some((npc) => npc.id === target)) throw new Error("只能由 KP 設定本次 NPC");
+  }
+  private async showKpOptions(interaction: FeatureInteraction, action: Omit<Action, "expires" | "kind">, session: TrpgSession, notice?: string): Promise<void> {
+    const candidates = actorsInOrder(session.combat).slice((action.page ?? 0) * 8, ((action.page ?? 0) + 1) * 8);
+    const npcs = (session.npcs ?? []).filter((npc) => npc.id).slice(0, 25);
+    const bound = { ...action, owner: session.kpUserId, revision: session.combat?.revision ?? 0, verb: "kp-settings" };
+    const controls = [];
+    if (candidates.length) controls.push(select(this.id({ ...bound, kind: "surprise" }), "切換本頁角色的突襲標記", candidates.map((item) => ({ label: plainLabel(session, item.id), value: item.id, description: item.surprise ? "已標記突襲" : "未標記突襲" }))));
+    if (npcs.length) controls.push(select(this.id({ ...bound, kind: "npc-edit" }), "補充 NPC 未知數值", npcs.map((npc) => ({ label: npc.name.slice(0, 100), value: npc.id! }))));
+    const prompt = controls.length ? "選角色切換突襲標記，或補充 NPC 數值。" : "目前沒有可設定的角色。";
+    await updateDeferredComponentMessage(this.applicationId, interaction, [prompt, notice].filter(Boolean).join("\n"), controls);
+  }
+  private async showPrivateResult(interaction: FeatureInteraction, action: Omit<Action, "expires" | "kind">, content: string, page = 0): Promise<void> {
+    const chunks = splitDiscordMessage(content, 1920);
+    const bound = { ...action, text: content };
+    const buttons = [
+      ...(page > 0 ? [this.button(bound, "private-result", "上一頁", { page: page - 1 })] : []),
+      ...(page + 1 < chunks.length ? [this.button(bound, "private-result", "下一頁", { page: page + 1 })] : []),
+    ];
+    await updateDeferredComponentMessage(this.applicationId, interaction, chunks[page] ?? content, buttons.length ? [row(...buttons)] : []);
   }
   private async requireSession(guild: string, scope: string): Promise<TrpgSession> { const session = await this.trpg.getSession(guild, scope); if (!session) throw new Error("目前沒有進行中的團務"); return session; }
   private base(guild: string, channel: string, session: TrpgSession, scene: Kind): Omit<Action, "kind" | "expires"> { return { guild, scope: session.scopeId, channel, session: session.sessionId, revision: session[scene]?.revision ?? 0, scene, combatId: scene === "combat" ? session.combat?.id : undefined }; }
@@ -611,4 +688,4 @@ function missingDiscordMessage(error: unknown): boolean {
   return error instanceof Error && /^Discord API 404\b/u.test(error.message);
 }
 function safe(text: string): string { return text.replace(/([\\`*_{}\[\]()#+\-.!|>])/gu, "\\$1").replace(/@/gu, "＠"); }
-function modalTitle(kind: string): string { return ({ config: "戰鬥準備資料", weapon: "快捷武器資料", attack: "宣告攻擊／戰技", defense: "回應攻防", locations: "追逐地點", obstacle: "追逐障礙", "chase-config": "本次追逐速度資料", "chase-obstacle": "處理障礙", "chase-other": "其他追逐行動", "round-monster": "新增下一輪怪物" } as Record<string, string>)[kind] ?? "場景操作"; }
+function modalTitle(kind: string): string { return ({ config: "戰鬥準備資料", weapon: "快捷武器資料", attack: "宣告攻擊／戰技", defense: "回應攻防", locations: "追逐地點", obstacle: "追逐障礙", "chase-config": "本次追逐速度資料", "chase-obstacle": "處理障礙", "chase-other": "其他追逐行動", "monster-search": "搜尋怪物範本" } as Record<string, string>)[kind] ?? "場景操作"; }

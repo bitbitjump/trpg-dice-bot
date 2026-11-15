@@ -35,7 +35,8 @@ test("開團可自行報名，戰鬥只等待選擇參戰的玩家", async () =>
   const trpg = new TrpgService(new MemoryGuildDataStore());
   const session = await trpg.startSession("1", "2", "3", []);
   const controller = new SceneInteractions("fake", "bot", trpg);
-  const signup = (controller.sessionSignupPanel(session).components as any[])[0].components[0];
+  const [signup, withdraw] = (controller.sessionSignupPanel(session).components as any[])[0].components;
+  assert.equal(withdraw.label, "退出團務");
   const original = globalThis.fetch;
   let response: any;
   globalThis.fetch = async (_url, options) => {
@@ -51,6 +52,11 @@ test("開團可自行報名，戰鬥只等待選擇參戰的玩家", async () =>
     await click("repeat", "4", signup.custom_id);
     await click("join2", "5", signup.custom_id);
     assert.match(response.content, /玩家（2）/u);
+    await trpg.initializeResources("1", "2", "5", "5", { hpCurrent: 9, hpMax: 12 });
+    await click("withdraw", "5", withdraw.custom_id);
+    assert.match(response.content, /玩家（1）/u);
+    await click("rejoin", "5", signup.custom_id);
+    assert.equal((await trpg.getSession("1", "2"))!.players.find((player) => player.userId === "5")?.hpCurrent, 9);
     const scenes = new CocScenes(trpg);
     await scenes.open("1", "2", "3", "combat");
     const live = (await trpg.getSession("1", "2"))!;
@@ -242,7 +248,7 @@ test("武器範本顯示可編輯預填值，保存使用者改寫的武器欄�
   const panel = (controller as any).personalPanel({ ...base, target: "4", owner: "4" }, session);
   const calls: any[] = [], original = globalThis.fetch;
   globalThis.fetch = async (_url, options) => { calls.push(JSON.parse(String(options?.body))); return new Response("{}", { status: 200 }); };
-  const interaction = { id: "weapon", token: "test", type: 3, guild_id: "1", channel_id: "2", member: { user: { id: "4" } } };
+  const interaction = { id: "weapon", token: "test", type: 3, guild_id: "1", channel_id: "2", member: { user: { id: "4" } }, message: { id: "personal", content: panel.content } };
   try {
     await controller.handle({ ...interaction, data: { custom_id: panel.components[0].components[1].custom_id } });
     const menu = calls.at(-1).components[0].components[0];
@@ -264,6 +270,46 @@ test("武器範本顯示可編輯預填值，保存使用者改寫的武器欄�
     assert.equal(weapon.name, "我的弓");
     assert.equal(weapon.damage, "1d8+半DB");
     assert.equal(weapon.fault, 98);
+    assert.deepEqual(calls.filter((body) => body.type && body.type !== 9).map((body) => body.type), [6, 6]);
+    assert.match(calls.at(-1).content, /個人準備[\s\S]+已新增武器/u);
+  } finally { globalThis.fetch = original; }
+});
+
+test("KP 在開戰前搜尋怪物，以預填表單修改數值後原地加入", async () => {
+  const { trpg, scenes } = await setup();
+  await scenes.open("1", "2", "3", "combat");
+  const controller = new SceneInteractions("fake", "bot", trpg);
+  const current = (await trpg.getSession("1", "2"))!;
+  const action = (controller as any).base("1", "2", current, "combat");
+  const panel = (controller as any).publicPanel(action, current);
+  assert.deepEqual(panel.components[0].components.map(({ label }: any) => label), ["加入戰鬥", "退出戰鬥"]);
+  const prepare = panel.components.flatMap((row: any) => row.components).find((button: any) => button.label === "KP 準備怪物");
+  const calls: any[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => { calls.push(JSON.parse(String(options?.body))); return new Response("{}"); };
+  const fields = (data: Record<string, string>) => Object.entries(data).map(([custom_id, value]) => ({ components: [{ custom_id, value }] }));
+  const handle = (type: number, data: any) => controller.handle({
+    id: "user-action", token: "fake", guild_id: "1", channel_id: "2", type, member: { user: { id: "3" } }, message: { id: "panel", content: "" }, data,
+  });
+  try {
+    await handle(3, { custom_id: prepare.custom_id });
+    const search = calls.at(-1).components.flatMap((row: any) => row.components).find((button: any) => button.label === "搜尋怪物範本");
+    await handle(3, { custom_id: search.custom_id });
+    await handle(5, { custom_id: calls.at(-1).data.custom_id, components: fields({ query: "ghoul" }) });
+    const select = calls.at(-1).components.flatMap((row: any) => row.components).find((control: any) => control.type === 3);
+    assert.deepEqual(select.options.map(({ value }: any) => value), ["ghoul"]);
+    await handle(3, { custom_id: select.custom_id, values: ["ghoul"] });
+    const modal = calls.at(-1).data;
+    assert.equal(modal.components[3].components[0].value, "1/3");
+    await handle(5, { custom_id: modal.custom_id, components: fields({
+      name: "墓穴守衛", hp: "15/13", dex: "65", build: "1/3", monster_attack: "爪擊:42:1D6+1D4",
+    }) });
+    const live = (await trpg.getSession("1", "2"))!;
+    assert.equal(live.npcs?.[0]?.hpCurrent, 15);
+    assert.equal(live.combat!.actors?.[0]?.attacks, 3);
+    assert.equal(live.combat!.actors?.[0]?.weapons[0]?.name, "爪擊");
+    assert.equal(live.combat!.actors?.[0]?.ready, true);
+    assert.deepEqual(calls.filter((body) => body.type && body.type !== 9).map((body) => body.type), [5, 6, 6]);
   } finally { globalThis.fetch = original; }
 });
 

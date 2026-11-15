@@ -13,6 +13,7 @@ import type { TrpgService } from "../trpg/service.ts";
 import {
   addThreadMember,
   createPrivateThread,
+  discordRequest,
   replyInteraction,
   replyInteractionData,
   replyToChannelMessage,
@@ -571,6 +572,10 @@ export class DiscordHandlers {
       const session = await this.trpg.startSession(context.guildId, context.channelId, context.userId, players);
       const panel = this.scenes.sessionSignupPanel(session);
       await this.replyWithComponents(interaction, panel.content, panel.components);
+      const message = await discordRequest<{ id: string }>(`/webhooks/${this.applicationId}/${interaction.token}/messages/@original`);
+      await this.trpg.mutateSession(context.guildId, context.channelId, (current) => {
+        if (current.sessionId === session.sessionId) current.signupPanel = { channelId: context.channelId, messageId: message.id };
+      });
       if (session.combat) await this.scenes.refresh(context.guildId, context.channelId);
       return;
     }
@@ -588,6 +593,7 @@ export class DiscordHandlers {
           "會保留：recap 白板、玩家持有物、已由 /save 產生的備份附件。",
           "若要保留目前狀態快照，請先取消並使用 /save。",
         ].join("\n"),
+        flags: 64,
         components: this.features.sessionEndComponents(context.guildId, context.channelId, context.userId),
       });
       return;

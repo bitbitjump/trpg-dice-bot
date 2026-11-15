@@ -50,13 +50,34 @@ export class TrpgService {
     return data.sessions.find((session) => session.scopeId === scopeId && session.active);
   }
 
-  async joinSession(guildId: string, scopeId: string, sessionId: string, userId: string): Promise<TrpgSession> {
+  async joinSession(guildId: string, scopeId: string, sessionId: string, userId: string, join = true): Promise<TrpgSession> {
     return this.mutateSession(guildId, scopeId, (session) => {
       if (session.combatOnly || session.sessionId !== sessionId) throw new Error("這張報名面板已失效");
-      if (session.kpUserId === userId) throw new Error("你已經是這團的 KP");
-      if (!session.playerUserIds.includes(userId)) {
+      if (session.kpUserId === userId) return structuredClone(session);
+      const joined = session.playerUserIds.includes(userId);
+      if (join && !joined) {
+        const saved = session.withdrawnPlayers?.find((player) => player.userId === userId);
+        if (saved) session.withdrawnPlayers = session.withdrawnPlayers!.filter((player) => player.userId !== userId);
         session.playerUserIds.push(userId);
-        session.players.push({ userId });
+        session.players.push(saved ?? { userId });
+      } else if (!join && joined) {
+        const combat = session.combat;
+        const inCombat = combat?.actors?.some((actor) => actor.id === userId);
+        if (inCombat && combat?.phase === "running" || session.chase?.phase === "running" && session.chase.actors?.some((actor) => actor.id === userId)) {
+          throw new Error("請等你參與的戰鬥或追逐結束後，再退出團務。");
+        }
+        const player = session.players.find((item) => item.userId === userId);
+        if (player) (session.withdrawnPlayers ??= []).push(player);
+        session.playerUserIds = session.playerUserIds.filter((id) => id !== userId);
+        session.players = session.players.filter((item) => item.userId !== userId);
+        if (combat && inCombat) {
+          combat.actors = combat.actors!.filter((actor) => actor.id !== userId);
+          combat.revision = (combat.revision ?? 0) + 1;
+        }
+        if (session.chase?.phase === "preparing" && session.chase.actors?.some((actor) => actor.id === userId)) {
+          session.chase.actors = session.chase.actors.filter((actor) => actor.id !== userId);
+          session.chase.revision = (session.chase.revision ?? 0) + 1;
+        }
       }
       return structuredClone(session);
     });
@@ -195,8 +216,8 @@ export class TrpgService {
     return session.kpUserId === userId || !session.playerUserIds.includes(userId);
   }
 
-  async endSession(guildId: string, scopeId: string, actorId: string): Promise<void> {
-    await this.store.update(guildId, (data) => {
+  async endSession(guildId: string, scopeId: string, actorId: string): Promise<TrpgSession> {
+    return this.store.update(guildId, (data) => {
       const index = data.sessions.findIndex((session) => session.scopeId === scopeId && session.active);
       if (index < 0) throw new Error("目前此範圍沒有進行中的團務");
       const session = data.sessions[index]!;
@@ -204,6 +225,7 @@ export class TrpgService {
       if (session.kpUserId !== actorId) throw new Error("只有目前團務 KP 可以結束團務");
       data.sessions.splice(index, 1);
       for (const thread of data.threads.filter((item) => item.originScopeId === scopeId)) thread.active = false;
+      return structuredClone(session);
     });
   }
 

@@ -1,22 +1,29 @@
 import { interactionCreatedAt, verifyDiscordSignature } from "../../src/discord/interaction-signature.ts";
 
+type WakeJob = { requestedAt: number; replyToken?: string };
+const wakePage = "https://dice-tower-bitbitjump.onrender.com/";
+const wakeFailed = `骰塔還沒上線。可用網站繼續喚醒：${wakePage}`;
+const wakeReady = "✅ 骰塔已上線，可以回到聊天室使用其他指令。";
+const wakeJobLifetime = 4 * 60_000;
+const wakeRetryDelay = 20;
+
 export type WakeWorkerEnv = {
   DISCORD_PUBLIC_KEY: string;
   DISCORD_APPLICATION_ID: string;
   RENDER_WAKE_URL: string;
   RENDER_INTERACTIONS_URL: string;
-  WAKE_QUEUE: { send(message: { requestedAt: number }): Promise<unknown> };
+  WAKE_QUEUE: { send(message: WakeJob): Promise<unknown> };
 };
 export type WakeWorkerContext = { waitUntil(promise: Promise<unknown>): void };
 export type WakeBatch = { messages: Array<{
-  body: { requestedAt: number }; ack(): void; retry(options: { delaySeconds: number }): void;
+  body: WakeJob; attempts: number; ack(): void; retry(options: { delaySeconds: number }): void;
 }> };
 type Interaction = { id?: string; application_id?: string; type?: number; token?: string; data?: { name?: string } };
 
 export default {
   async fetch(request: Request, env: WakeWorkerEnv, context: WakeWorkerContext): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/healthz") {
-      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.0.2" });
+      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.1.0" });
     }
     if (request.method !== "POST") return new Response("Discord interaction endpoint", { status: 405, headers: { Allow: "POST" } });
     const receivedAt = Date.now();
@@ -34,11 +41,13 @@ export default {
     if (!Number.isFinite(age) || age < -1_000 || age > 2_000) return new Response(null, { status: 409 });
 
     if (interaction.type === 2 && interaction.data?.name === "wake") {
-      // Never enqueue tokens, IDs, guild data or command content. No permanent Bot credential at the edge.
-      // Discord's ACK must not wait for Queue I/O (even a bounded race spends its deadline).
-      // waitUntil keeps the timestamp-only enqueue alive after this immediate HTTP reply.
-      context.waitUntil(Promise.resolve().then(() => enqueueWake(env)).catch(() => console.error("Wake enqueue failed")));
-      return discordMessage("🌤️ 已收到 /wake，正在背景嘗試送出骰塔喚醒請求。通常需要約一分鐘，偶爾更久；這則回覆不代表已送達或已上線。\n稍候可試其他指令；若仍無法使用，網址喚醒也保留：https://dice-tower-bitbitjump.onrender.com/");
+      const job = { requestedAt: receivedAt, replyToken: interaction.token };
+      // An HTTP Worker must acknowledge Discord before waiting on Render or Queue I/O.
+      context.waitUntil(Promise.resolve().then(() => env.WAKE_QUEUE.send(job)).catch(async () => {
+        const ready = await wakeRender(env, 15_000).catch(() => false);
+        await editWakeReply(env, job, ready ? wakeReady : wakeFailed).catch(() => console.error("Wake status update failed"));
+      }));
+      return discordMessage(`🌤️ 正在喚醒骰塔，通常需要約一分鐘。上線後會更新這則訊息。\n[用網站喚醒](${wakePage})`);
     }
 
     // Do not defer every interaction here: buttons that open modals require their original type-9 ACK.
@@ -58,34 +67,79 @@ export default {
       if (response.status === 202) return new Response(null, { status: 202 });
       // Cold/stale requests are never replayed, even after Render wakes.
     } catch { /* Network failure is ambiguous: never automatically repeat a mutation. */ }
-    context.waitUntil(enqueueWake(env).catch(() => console.error("Wake enqueue failed")));
+    context.waitUntil(Promise.resolve().then(() => env.WAKE_QUEUE.send({ requestedAt: receivedAt })).catch(() => console.error("Wake enqueue failed")));
     if (interaction.type === 4) return Response.json({ type: 8, data: { choices: [] } });
     return discordMessage("骰塔尚未就緒，或這次連線未能確認送達，正在嘗試喚醒。請稍候確認有無結果，再使用指令；修改資料的操作請勿連點。\n也可開啟：https://dice-tower-bitbitjump.onrender.com/");
   },
 
   async queue(batch: WakeBatch, env: WakeWorkerEnv): Promise<void> {
     const active = batch.messages.filter((message) => {
-      const age = Date.now() - message.body.requestedAt;
-      if (!Number.isFinite(age) || age < 0 || age > 5 * 60_000) { message.ack(); return false; }
-      return true;
+      if (wakeJobIsFresh(message.body)) return true;
+      message.ack();
+      return false;
     });
     if (!active.length) return;
-    try {
-      const response = await fetch(httpsUrl(env.RENDER_WAKE_URL), {
-        method: "POST", headers: { "User-Agent": "dice-tower-wake-worker/2.0" },
-        redirect: "manual", signal: AbortSignal.timeout(90_000),
-      });
-      const result = await response.json() as { ok?: boolean };
-      if (response.status !== 202 || result.ok !== true) throw new Error("Wake not accepted");
-      active.forEach((message) => message.ack());
-    } catch {
-      console.error("Render wake request failed");
-      active.forEach((message) => message.retry({ delaySeconds: 60 }));
+    const remainingBatchTime = Math.max(...active.map(({ body }) => body.requestedAt + wakeJobLifetime - Date.now()));
+    const ready = await wakeRender(env, Math.max(1, Math.min(85_000, remainingBatchTime - 5_000))).catch(() => false);
+    // Edit the original replies sequentially. The initial ACK is only a receipt.
+    for (const message of active) {
+      const remaining = message.body.requestedAt + wakeJobLifetime - Date.now();
+      const canRetry = message.attempts < 3 && remaining > (wakeRetryDelay + 5) * 1000;
+      if (!ready && canRetry) {
+        message.retry({ delaySeconds: wakeRetryDelay });
+        continue;
+      }
+      try {
+        await editWakeReply(env, message.body, ready ? wakeReady : wakeFailed);
+        message.ack();
+      } catch {
+        if (canRetry) message.retry({ delaySeconds: wakeRetryDelay });
+        else { console.error("Wake status update failed"); message.ack(); }
+      }
     }
   },
 };
 
-function enqueueWake(env: WakeWorkerEnv): Promise<unknown> { return env.WAKE_QUEUE.send({ requestedAt: Date.now() }); }
+function wakeJobIsFresh(job: WakeJob): boolean {
+  const age = Date.now() - job?.requestedAt;
+  return Number.isFinite(age) && age >= 0 && age < wakeJobLifetime;
+}
+
+async function wakeRender(env: WakeWorkerEnv, timeout: number): Promise<boolean> {
+  const wakeUrl = httpsUrl(env.RENDER_WAKE_URL);
+  const healthUrl = new URL("/healthz", wakeUrl).href;
+  const options = { headers: { Accept: "application/json" }, redirect: "manual" as const, signal: AbortSignal.timeout(timeout) };
+  // Start with a GET, as the wake website does. Dispatch the POST once Render serves the app.
+  const before = await fetch(healthUrl, options);
+  if (await gatewayHealth(before) === true) return true;
+  if (before.status >= 300 && before.status < 400) return false;
+  const response = await fetch(wakeUrl, { ...options, method: "POST" });
+  const accepted = response.status === 202 && response.headers.get("content-type")?.includes("application/json");
+  await response.body?.cancel();
+  if (!accepted) return false;
+  return await gatewayHealth(await fetch(healthUrl, options)) === true;
+}
+
+async function gatewayHealth(response: Response): Promise<boolean> {
+  if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
+    await response.body?.cancel();
+    return false;
+  }
+  const result = await response.json() as { ok?: boolean; gateway_ready?: boolean };
+  return result?.ok === true && result.gateway_ready === true;
+}
+
+async function editWakeReply(env: WakeWorkerEnv, job: WakeJob, content: string): Promise<void> {
+  if (!job.replyToken || !wakeJobIsFresh(job)) return;
+  const resource = `https://discord.com/api/v10/webhooks/${encodeURIComponent(env.DISCORD_APPLICATION_ID)}/${encodeURIComponent(job.replyToken)}/messages/@original`;
+  const response = await fetch(resource, {
+    method: "PATCH", redirect: "manual", signal: AbortSignal.timeout(4_000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+  });
+  await response.body?.cancel();
+  if (!response.ok && response.status !== 401 && response.status !== 404) throw new Error("Wake response edit failed");
+}
 function httpsUrl(value: string): string {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("HTTPS required");

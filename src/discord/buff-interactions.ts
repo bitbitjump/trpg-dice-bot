@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CocBuff, TrpgSession } from "../trpg/types.ts";
 import type { TrpgService } from "../trpg/service.ts";
 import type { FeatureInteraction } from "./feature-interactions.ts";
-import { deferInteractionResponse, replyInteraction, sendInteractionFollowup, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
+import { deferComponentUpdate, deferInteractionResponse, replyInteraction, showComponentWarning, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
 
 type Action = { guild: string; scope: string; channel: string; session?: string; owner: string; kind: "create" | "create-submit" | "list" | "select" | "edit" | "edit-submit" | "remove" | "reveal"; hidden: boolean; expression?: string; target?: string; buff?: string; preset?: CocBuff; page?: number; expires: number };
 export class BuffInteractions {
@@ -29,8 +29,9 @@ export class BuffInteractions {
         field("target", "玩家 Discord ID（省略為自己）", false, action.target), field("expression", "效果骰式", true, action.expression), field("resource", "作用資源 HP／MP／SAN／Luck／none", true, action.preset?.resource ?? "none"), field("note", "效果名稱／備註", false, action.preset?.note), field("every", "每幾輪觸發", true, String(action.preset?.everyRounds ?? 1)),
       ]); return true;
     }
-    await deferInteractionResponse(interaction, true);
-    if (!this.actions.has(id) || this.busy.has(id)) { await updateDeferredComponentMessage(this.applicationId, interaction, "這個操作正在處理或已完成。", []); return true; }
+    if (interaction.message) await deferComponentUpdate(interaction);
+    else await deferInteractionResponse(interaction, true);
+    if (!this.actions.has(id) || this.busy.has(id)) return true;
     this.busy.add(id);
     try {
       const session = await this.trpg.getSession(action.guild, action.scope);
@@ -39,9 +40,9 @@ export class BuffInteractions {
       else if (action.kind === "select") {
         const chosen = this.entries(action, session).find((item) => item.buff.id === interaction.data?.values?.[0]); if (!chosen) throw new Error("效果不在你可管理的清單");
         const bound = { ...action, target: chosen.target, buff: chosen.buff.id, expression: chosen.buff.expression, hidden: chosen.buff.hidden, preset: chosen.buff };
-        await updateDeferredComponentMessage(this.applicationId, interaction, `效果：${safe(chosen.buff.note || "未命名")}\n${safe(chosen.buff.expression)}｜${chosen.buff.resource ?? "無"}｜每 ${chosen.buff.everyRounds} 輪`, [row(button("修改", this.id({ ...bound, kind: "edit" })), button("刪除", this.id({ ...bound, kind: "remove" }), 4), ...(chosen.buff.hidden ? [button("轉為公開", this.id({ ...bound, kind: "reveal" }), 3)] : []))]);
+        await updateDeferredComponentMessage(this.applicationId, interaction, `效果：${safe(chosen.buff.note || "未命名")}\n${safe(chosen.buff.expression)}｜${chosen.buff.resource ?? "無"}｜每 ${chosen.buff.everyRounds} 輪`, [row(button("修改", this.id({ ...bound, kind: "edit" })), button("刪除", this.id({ ...bound, kind: "remove" }), 4), ...(chosen.buff.hidden ? [button("轉為公開", this.id({ ...bound, kind: "reveal" }), 3)] : []), button("返回清單", this.id({ ...action, kind: "list" })))]);
       } else {
-        let publicText: string | undefined;
+        let notice: string;
         if (action.kind === "create-submit" || action.kind === "edit-submit") {
           const resource = value(interaction, "resource"); if (!["HP", "MP", "SAN", "Luck", "none"].includes(resource)) throw new Error("資源不合法");
           const raw = value(interaction, "every"); if (!/^\d+$/u.test(raw)) throw new Error("頻率需為正整數");
@@ -50,17 +51,22 @@ export class BuffInteractions {
           const input = { expression: value(interaction, "expression"), resource: resource === "none" ? undefined : resource as CocBuff["resource"], note: value(interaction, "note"), everyRounds: Number(raw), hidden: action.hidden };
           if (action.kind === "create-submit") await this.trpg.addBuff(action.guild, action.scope, actor!, target, input);
           else await this.trpg.changeBuff(action.guild, action.scope, actor!, target, action.buff!, "edit", input);
-          if (!action.hidden) publicText = `<@${target}> 效果已${action.kind === "create-submit" ? "建立" : "修改"}：${safe(input.note || "未命名")}｜${safe(input.expression)}｜每 ${input.everyRounds} 輪`;
+          notice = `已${action.kind === "create-submit" ? "建立" : "修改"}「${safe(input.note || "未命名")}」。`;
         } else {
           await this.trpg.changeBuff(action.guild, action.scope, actor!, action.target!, action.buff!, action.kind === "remove" ? "remove" : "reveal");
-          if (action.kind === "reveal") { const live = await this.trpg.getSession(action.guild, action.scope); const buff = live!.players.find((item) => item.userId === action.target)!.buffs!.find((item) => item.id === action.buff)!; publicText = `<@${action.target}> 效果已轉為公開：${safe(buff.note || "未命名")}｜${safe(buff.expression)}`; }
-          else if (!action.hidden) publicText = `<@${action.target}> 的選定公開效果已刪除。`;
+          notice = action.kind === "reveal" ? "效果已轉為公開，可在公開效果列表查看。" : "已刪除選定效果。";
         }
         this.actions.delete(id);
-        await updateDeferredComponentMessage(this.applicationId, interaction, "效果已更新。秘密效果的細節不會公開。", []);
-        if (publicText) await sendInteractionFollowup(this.applicationId, interaction.token, publicText, false);
+        const live = await this.trpg.getSession(action.guild, action.scope);
+        if (!live || live.sessionId !== action.session) throw new Error("團務已變更");
+        const panel = this.list({ ...action, expression: undefined, target: undefined, buff: undefined, preset: undefined }, live);
+        await updateDeferredComponentMessage(this.applicationId, interaction, `${panel.content}\n${notice}`, panel.components);
       }
-    } catch (error) { await updateDeferredComponentMessage(this.applicationId, interaction, error instanceof Error ? error.message : "操作失敗", []); }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "操作失敗";
+      if (interaction.message) await showComponentWarning(this.applicationId, interaction, message);
+      else await updateDeferredComponentMessage(this.applicationId, interaction, message, []);
+    }
     finally { this.busy.delete(id); }
     return true;
   }

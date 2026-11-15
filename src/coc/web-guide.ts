@@ -27,7 +27,7 @@ export const COC_SESSION_EXAMPLE = `<section class="session-example" aria-labell
     </li>
     <li>
       <h3>戰鬥 · 你說「守衛衝進來了」</h3>
-      <p><strong>你（KP）</strong>先用 <code>/cc npc</code> 建守衛，再用 <code>/cc combat</code> 開面板。這場要出手的玩家先按「加入戰鬥」，再填 DEX、選武器並按「準備完成」。你替守衛準備後按「開始戰鬥」。輪到小雨時，他選守衛和武器，你替守衛選閃避並填技能值。骰塔會在原面板結算攻防和傷害。</p>
+      <p><strong>你（KP）</strong>用 <code>/cc combat</code> 開面板後按「KP 準備怪物」，手動新增守衛或搜尋範本。這場要出手的玩家先按「加入戰鬥」，再填 DEX、選武器並按「準備完成」。輪到小雨時，他選守衛和武器，你替守衛選閃避並填技能值。骰塔會在原面板結算攻防和傷害。</p>
     </li>
     <li>
       <h3>收團 · 你說「今天到這裡，可以做成長」</h3>
@@ -150,7 +150,7 @@ export const COC_GUIDE_SECTIONS = [
     title: "開團｜KP 和玩家先做什麼",
     content: `<p class="guide-note">在 Discord 輸入 <code>/</code>，從選單選骰塔的指令，再填出現的欄位。下方的 <code>欄位:值</code> 是填寫範例，像 <code>target:60</code> 就是在 <code>target</code> 欄填 <code>60</code>。看到選單時點中文選項，例如 <code>damage</code> 對應「傷害」。</p>
     <ol>
-      <li><strong>KP 在跑團頻道開團。</strong> 送出 <code>/trpg session start</code>，玩家在同一張面板按「加入團務」。也可在選填的 <code>players</code> 欄預先登記玩家的 Discord @提及或 ID，多人用空格隔開。</li>
+      <li><strong>KP 在跑團頻道開團。</strong> 送出 <code>/trpg session start</code>，玩家在同一張面板按「加入團務」或「退出團務」，名單直接更新。也可在選填的 <code>players</code> 欄預先登記玩家的 Discord @提及或 ID，多人用空格隔開。</li>
       <li><strong>玩家可以綁定角卡。</strong> 用 <code>/cc login url:</code> 貼入可公開檢視的支援模板連結。<code>/cc sheet</code> 可私下查自己的技能和屬性。試算表有改過時，用 <code>/cc sheet-sync</code> 重新讀取。</li>
       <li><strong>玩家登記這場用的血量。</strong> 在 <code>/cc status</code> 面板按「查看自己的詳細狀態」→「初始化未知資源」。下方有實際填法。</li>
     </ol>`,
@@ -219,7 +219,7 @@ export const COC_GUIDE_SECTIONS = [
     id: "combat",
     title: "戰鬥輪｜準備、攻防、下一輪",
     content: `<ol>
-      <li><strong>用 <code>/cc combat</code> 開面板。</strong> 已開團時由團務 KP 操作。未開團時，發出指令的人是本場 KP，玩家直接按「加入戰鬥」。整場預設要用 Pulp 時用 <code>/cc combat rules:pulp</code>。面板開好後，KP 可用 <code>/cc npc name:守衛</code> 新增敵人，再從面板替敵人準備。</li>
+      <li><strong>用 <code>/cc combat</code> 開面板。</strong> 已開團時由團務 KP 操作。未開團時，發出指令的人是本場 KP，玩家直接按「加入戰鬥」。整場預設要用 Pulp 時用 <code>/cc combat rules:pulp</code>。開戰前按「KP 準備怪物」，可搜尋中英文範本並修改預填值，也可手動新增。</li>
       <li><strong>玩家在開戰前新增武器。</strong> 按「設定自己的準備」→「新增武器資料」→選範本。骰塔會預填名稱、基礎技能值、傷害、類型及可用的容量與故障值。請按角卡修改技能值，其餘欄位也可編輯。送出後在「武器欄 1」選放入的武器。準備期間若已鎖定，先按「修改」。</li>
       <li><strong>這場要出手的人按「加入戰鬥」。</strong> 在個人面板填「DEX／同值技能」並按「準備完成」。相同 DEX 的角色需要填相關戰鬥技能值才能排序。KP 只等已入列的角色準備完成，再按「開始戰鬥」。開打前可按「退出戰鬥」。</li>
       <li><strong>輪到誰，就由誰選攻擊。</strong> 在固定的公開面板選目標，同一則訊息就會顯示已設定的武器按鈕。按武器後送出攻擊表單。獎懲骰填 <code>-2</code> 到 <code>2</code>，<code>0</code> 表示無修正。槍械可填本次發數與故障值，例如 <code>1/96</code>。</li>

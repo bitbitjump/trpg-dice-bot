@@ -439,9 +439,13 @@ export class FeatureInteractions {
     }
     if (action.kind === "session-end") {
       await deferComponentUpdate(interaction);
-      await this.trpg.endSession(action.guildId, action.scopeId, actorId);
+      const ended = await this.trpg.endSession(action.guildId, action.scopeId, actorId);
       this.actions.delete(id);
       await updateDeferredComponentMessage(this.applicationId, interaction, "團務已結束。狀態、戰鬥／追逐、近期資源紀錄與成長標記已清除；團務筆記、持有物及既有備份仍保留。", []);
+      if (ended.signupPanel) {
+        await editDiscordMessage(this.token, ended.signupPanel.channelId, ended.signupPanel.messageId, { content: "**【CoC 團務已結束】**", components: [], allowed_mentions: { parse: [] } })
+          .catch(() => console.warn("團務報名面板未能關閉"));
+      }
       return true;
     }
     if (action.kind === "note") {

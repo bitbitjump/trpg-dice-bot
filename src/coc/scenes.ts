@@ -23,7 +23,7 @@ export type CombatActor = {
 };
 export type CombatRules = "coc" | "pulp";
 type Reinforcement = {
-  name: string; hpCurrent: number; hpMax: number; dex: number; build?: number;
+  name: string; hpCurrent: number; hpMax: number; dex: number; build?: number; attacks?: number;
   weapon?: { name: string; skillValue: number; damage: string };
 };
 export type CombatState = {
@@ -395,25 +395,31 @@ export class CocScenes {
     });
   }
 
-  async queueReinforcement(guild: string, scope: string, actor: string, input: Reinforcement): Promise<void> {
+  async prepareMonster(guild: string, scope: string, actor: string, input: Reinforcement, nextRound = false): Promise<void> {
     await this.trpg.mutateSession(guild, scope, (session) => {
       kp(session, actor);
-      const combat = requireCombat(session, "running");
+      const combat = requireCombat(session, nextRound ? "running" : "preparing");
       if (combat.pending) throw new Error("請先完成待回應攻防");
       if (!input.name.trim() || input.name.length > 100) throw new Error("怪物名稱不合法");
       number(input.hpCurrent, "目前 HP");
       number(input.hpMax, "最大 HP", 1);
       number(input.dex, "DEX");
       if (input.build !== undefined) number(input.build, "體格", -100);
+      if (input.attacks !== undefined) number(input.attacks, "每輪攻擊次數", 1);
       if (input.weapon) {
         if (!input.weapon.name.trim()) throw new Error("請填攻擊名稱");
         number(input.weapon.skillValue, "攻擊技能值");
         validateDamage(input.weapon.damage);
         if (/DB/iu.test(input.weapon.damage)) throw new Error("怪物的傷害請填完整骰式，例如 1D6+1D4");
       }
-      (combat.reinforcements ??= []).push(input);
+      if (nextRound) (combat.reinforcements ??= []).push(input);
+      else addCombatMonster(session, combat, input);
       combat.revision = (combat.revision ?? 0) + 1;
     });
+  }
+
+  async queueReinforcement(guild: string, scope: string, actor: string, input: Reinforcement): Promise<void> {
+    await this.prepareMonster(guild, scope, actor, input, true);
   }
 
   async nextRound(guild: string, scope: string, actor: string, kind: "combat" | "chase", discardReinforcements = false): Promise<SceneResult> {
@@ -427,18 +433,8 @@ export class CocScenes {
       if (combat?.phase === "running") {
         // 推進追逐時也會推進並行的戰鬥，但只有 KP 確認戰鬥選項才會帶入候補。
         if (kind === "combat") {
-          for (const { weapon, ...monster } of discardReinforcements ? [] : combat.reinforcements ?? []) {
-            const id = `npc-${randomUUID()}`;
-            (session.npcs ??= []).push({ ...monster, id, buildValue: monster.build });
-            const participant = combatActor(id, monster.dex);
-            participant.ready = true;
-            if (weapon) {
-              const weaponId = randomUUID();
-              participant.tieSkill = weapon.skillValue;
-              participant.weapons.push({ ...weapon, id: weaponId, type: "melee", skillName: "格鬥", prepared: false, shots: 0 });
-              participant.slots[0] = weaponId;
-            }
-            combat.actors!.push(participant);
+          for (const monster of discardReinforcements ? [] : combat.reinforcements ?? []) {
+            addCombatMonster(session, combat, monster);
             arrivals.push(monster.name);
           }
           combat.reinforcements = undefined;
@@ -555,6 +551,20 @@ export function resourcePlayer(session: TrpgSession, id: string): CocPlayerState
   return npc as unknown as CocPlayerState;
 }
 export function currentCombat(combat: CombatState): CombatActor { const current = combat.order?.map((id) => findCombat(combat, id)).find((item) => !item.done); if (!current) throw new Error("本輪全員已完成，請 KP 推進下一回合"); return current; }
+function addCombatMonster(session: TrpgSession, combat: CombatState, { weapon, ...monster }: Reinforcement): void {
+  const id = `npc-${randomUUID()}`;
+  (session.npcs ??= []).push({ ...monster, id, buildValue: monster.build });
+  const participant = combatActor(id, monster.dex, monster.attacks);
+  participant.ready = true;
+  if (weapon) {
+    const weaponId = randomUUID();
+    participant.tieSkill = weapon.skillValue;
+    participant.weapons.push({ ...weapon, id: weaponId, type: "melee", skillName: "格鬥", prepared: false, shots: 0 });
+    participant.slots[0] = weaponId;
+  }
+  combat.actors!.push(participant);
+}
+
 function combatActor(id: string, dex?: number, attacks = 1): CombatActor { return { id, dex, ready: false, done: false, slots: [null, null, null], weapons: [], attacks: Math.max(1, attacks), remaining: Math.max(1, attacks) }; }
 function findCombat(combat: CombatState, id: string): CombatActor { const found = combat.actors?.find((item) => item.id === id); if (!found) throw new Error("角色不在目前戰鬥"); return found; }
 function slotWeapon(actor: CombatActor, slot: number): QuickWeapon { const weapon = actor.weapons.find((item) => item.id === actor.slots[slot]); if (!weapon) throw new Error("此快捷欄是無，請設定武器；未登記武器仍可用其他骰子指令"); return weapon; }

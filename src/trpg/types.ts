@@ -87,7 +87,9 @@ export type TrpgSession = {
   active: boolean;
   gameElapsedMinutes: number;
   statusPanel?: { channelId: string; messageId: string };
+  signupPanel?: { channelId: string; messageId: string };
   players: CocPlayerState[];
+  withdrawnPlayers?: CocPlayerState[];
   combat?: import("../coc/scenes.ts").CombatState;
   chase?: import("../coc/scenes.ts").ChaseState;
   npcs?: Array<{ id?: string; name: string; hpCurrent?: number; hpMax?: number; dex?: number; mov?: number; build?: number; buildValue?: number; damageBonus?: string; skillName?: string; skillValue?: number; damageExpression?: string; attacks?: number; note?: string; hpMajorWound?: boolean; hpDying?: boolean; hpUnconscious?: boolean; hpDead?: boolean }>;

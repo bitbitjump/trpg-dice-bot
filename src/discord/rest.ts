@@ -414,6 +414,18 @@ export async function updateDeferredComponentMessage(
   });
 }
 
+export async function showComponentWarning(
+  applicationId: string,
+  interaction: { token: string; message?: { content?: string } },
+  message: string,
+): Promise<void> {
+  const content = interaction.message?.content?.split("\n\n⚠️ ")[0] ?? "";
+  await discordRequest(`/webhooks/${applicationId}/${interaction.token}/messages/@original`, {
+    method: "PATCH",
+    body: { content: `${content.slice(0, 1600)}\n\n⚠️ ${message.slice(0, 350)}`.trim(), allowed_mentions: { parse: [] } },
+  });
+}
+
 function messageData(content: string, ephemeral: boolean): Record<string, unknown> {
   return {
     content,

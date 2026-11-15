@@ -4,12 +4,12 @@
 
 ## 行為
 
-- `/wake`：驗證 Discord Ed25519 簽章、Application ID 與新鮮度後立即私密回覆；不得等待 Queue I/O 或 Render。以 `waitUntil` 在背景排入只有 `requestedAt` 的 Queue，consumer POST 原 Render `/api/wake`。回覆明確區分「收到指令」與「成功送達／已上線」，並保留網址作為備援。等待約一分鐘、可能更久後再使用其他指令。
+- `/wake`：驗證 Discord Ed25519 簽章、Application ID 與新鮮度後立即私密回覆。Queue consumer 先請求 `GET /healthz` 觸發 Render 冷啟動，再呼叫 `POST /api/wake` 啟動 Gateway。只在 `/healthz` 回報 `gateway_ready: true` 時編輯原回覆為「骰塔已上線」。重試後仍未確認就編輯原回覆並保留網站喚醒。
 - 其他 Slash Commands、按鈕、選單、modal submit：帶原簽章及短送達期限轉送 `/api/interactions`。Render 重新驗證並立即回空 202，沿用既有 REST callback，所以私密回覆、defer 與 type-9 modal 不變。
 - Render 冷啟動造成送達逾期：不執行、不排隊重播原操作，只排喚醒；網路錯誤回覆提醒先確認是否有結果，禁止自動重試修改。
-- 所有 Worker 對外 fetch 明確使用 `redirect: "manual"`，並只接受預期的 202；不得自動跟隨 3xx 把互動內容傳到另一個站台。Cloudflare Workers 不支援 Node fetch 可接受的 `redirect: "error"`；測試須包含此執行環境差異，不能只測 Node mock。
-- 無 cron、無定時輪詢、無保活。Queue 一批敲門一次；HTTP 90 秒、失敗最多重試 2 次、間隔 60 秒，超過 5 分鐘丟棄。
-- 不放 Bot Token／OAuth Client Secret 到 Worker；不記錄 payload、角卡、玩家或短效 interaction token。關閉 Worker logs，普通互動不入 Queue。
+- 所有對外 fetch 使用 `redirect: "manual"`。互動轉送及 `POST /api/wake` 須回傳預期的 202，Gateway 是否就緒取自 `/healthz` JSON。
+- 無 cron 或保活。Queue 每批共用喚醒及查驗流程，最長 85 秒，最多退避重試 2 次，間隔 20 秒，工作超過 4 分鐘就停止處理。入列失敗時，背景只嘗試一次短時喚醒並更新回覆。
+- Queue 暫存請求時間與 `/wake` 的短效回覆權杖，處理後移除。普通互動只入列喚醒時間。Worker logs 停用，無永久 Bot Token／OAuth Client Secret、玩家名單、角卡或聊天入列。
 
 ## 部署順序
 
