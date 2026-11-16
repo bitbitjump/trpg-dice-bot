@@ -39,6 +39,9 @@ type ComponentInteraction = {
   message?: ApprovalMessage;
 };
 
+type InstallRequest = { userId: string; userName: string; userHandle: string; guildId: string; guildName: string };
+type RequestMessage = { messageId: string; status: ApprovalStatus };
+
 type SignedPayload = Record<string, unknown> & { exp: number; kind: string };
 
 export class ApprovalManager {
@@ -46,6 +49,8 @@ export class ApprovalManager {
   private readonly approvedGuilds = new Set<string>();
   private readonly persistedGuilds = new Set<string>();
   private readonly decisionsThisProcess = new Set<string>();
+  private readonly requestMessages = new Map<string, RequestMessage>();
+  private readonly openingRequests = new Map<string, Promise<string>>();
   private readonly token: string;
   private readonly applicationId: string;
   private readonly clientSecret: string;
@@ -81,13 +86,17 @@ export class ApprovalManager {
         const channel = await createDm(this.token, this.ownerUserId);
         this.dmChannelId = channel.id;
         const decisions = new Map<string, "approved" | "denied">();
+        const requestMessages = new Map<string, RequestMessage>();
         let before: string | undefined;
         for (;;) {
           const messages = await listDiscordMessages<ApprovalMessage[]>(this.token, channel.id, 100, before);
           for (const message of messages) {
             if (message.author?.id !== this.applicationId) continue;
             const record = parseRecord(message.content);
-            if (record && record.status !== "pending" && !decisions.has(record.guildId)) {
+            if (!record) continue;
+            const key = `${record.userId}:${record.guildId}`;
+            if (!requestMessages.has(key)) requestMessages.set(key, { messageId: message.id, status: record.status });
+            if (record.status !== "pending" && !decisions.has(record.guildId)) {
               decisions.set(record.guildId, record.status);
             }
           }
@@ -100,6 +109,9 @@ export class ApprovalManager {
           if (status !== "approved" || this.decisionsThisProcess.has(guildId)) continue;
           this.approvedGuilds.add(guildId);
           this.persistedGuilds.add(guildId);
+        }
+        for (const [key, ref] of requestMessages) {
+          if (!this.requestMessages.has(key)) this.requestMessages.set(key, ref);
         }
         this.approvalRecordsLoaded = true;
       } catch (error) {
@@ -114,7 +126,7 @@ export class ApprovalManager {
   }
 
   async persistedGuildSnapshot(): Promise<string[] | undefined> {
-    if (!this.approvalRecordsLoaded && Date.now() - this.lastInitializationAttemptAt >= 30_000) {
+    if (!this.approvalRecordsLoaded && (this.initialization || Date.now() - this.lastInitializationAttemptAt >= 30_000)) {
       await this.initialize();
     }
     if (this.approvalRecordsLoaded) return [...this.persistedGuilds].sort();
@@ -258,9 +270,7 @@ export class ApprovalManager {
   }
 
   async createRequest(token: string): Promise<string> {
-    const request = this.verify(token, "request") as SignedPayload & {
-      userId: string; userName: string; userHandle: string; guildId: string; guildName: string;
-    };
+    const request = this.verify(token, "request") as SignedPayload & InstallRequest;
     if (request.userId === this.ownerUserId) {
       this.approvedGuilds.add(request.guildId);
       return this.sign({
@@ -271,7 +281,24 @@ export class ApprovalManager {
         guildId: request.guildId,
       });
     }
+    const key = `${request.userId}:${request.guildId}`;
+    const opening = this.openingRequests.get(key);
+    if (opening) return opening;
+    const operation = this.openInstallRequest(request, key);
+    this.openingRequests.set(key, operation);
+    try { return await operation; }
+    finally { this.openingRequests.delete(key); }
+  }
+
+  private async openInstallRequest(request: InstallRequest, key: string): Promise<string> {
+    const approved = await this.persistedGuildSnapshot();
+    if (!approved) throw new Error("暫時無法讀取安裝申請，請稍候再登入查看");
+    const status = { kind: "status", exp: Date.now() + 48 * 60 * 60_000, userId: request.userId, guildId: request.guildId };
+    if (this.persistedGuilds.has(request.guildId)) return this.sign({ ...status, guildApproved: true });
+
     const channelId = await this.ensureDmChannel();
+    const existing = this.requestMessages.get(key);
+    if (existing?.status === "pending") return this.sign({ ...status, channelId, messageId: existing.messageId });
     const content = [
       "🔐 **新的骰子機器人加入申請**",
       `申請人：${safe(request.userName)}（@${safe(request.userHandle)}）`,
@@ -293,27 +320,30 @@ export class ApprovalManager {
       }],
       allowed_mentions: { parse: [] },
     });
-    return this.sign({
-      kind: "status",
-      exp: Date.now() + 48 * 60 * 60_000,
-      channelId,
-      messageId: message.id,
-      userId: request.userId,
-      guildId: request.guildId,
-    });
+    this.requestMessages.set(key, { messageId: message.id, status: "pending" });
+    return this.sign({ ...status, channelId, messageId: message.id });
   }
 
-  async getStatus(token: string): Promise<{ status: ApprovalStatus; installUrl?: string }> {
-    const request = this.verify(token, "status") as SignedPayload & {
-      channelId?: string; messageId?: string; userId: string; guildId: string; autoApproved?: boolean;
+  async getStatus(token: string): Promise<{ status: ApprovalStatus | "unavailable"; installUrl?: string }> {
+    let request: SignedPayload & {
+      channelId?: string; messageId?: string; userId: string; guildId: string; autoApproved?: boolean; guildApproved?: boolean;
     };
+    try { request = this.verify(token, "status") as typeof request; }
+    catch { return { status: "unavailable" }; }
+    if (request.guildApproved) {
+      if (!await this.persistedGuildSnapshot()) throw new Error("暫時無法讀取安裝申請");
+      if (this.persistedGuilds.has(request.guildId)) {
+        return { status: "approved", installUrl: this.installUrl(request.guildId) };
+      }
+      return { status: "unavailable" };
+    }
     if (request.autoApproved && request.userId === this.ownerUserId && this.approvedGuilds.has(request.guildId)) {
       return { status: "approved", installUrl: this.installUrl(request.guildId) };
     }
     if (!request.channelId || !request.messageId) throw new Error("申請狀態資料不完整");
     const message = await getDiscordMessage<ApprovalMessage>(this.token, request.channelId, request.messageId);
     const record = parseRecord(message.content);
-    if (!record || record.userId !== request.userId || record.guildId !== request.guildId) {
+    if (!record || message.author?.id !== this.applicationId || record.userId !== request.userId || record.guildId !== request.guildId) {
       throw new Error("此申請資料無效或已被移除");
     }
     if (record.status !== "approved") return { status: record.status };
@@ -366,6 +396,11 @@ export class ApprovalManager {
         },
       ],
     }]);
+    const key = `${parsed.userId}:${parsed.guildId}`;
+    const existing = this.requestMessages.get(key);
+    if (!existing || existing.messageId === message.id) {
+      this.requestMessages.set(key, { messageId: message.id, status });
+    }
     this.decisionsThisProcess.add(parsed.guildId);
     if (status === "approved") {
       this.approvedGuilds.add(parsed.guildId);

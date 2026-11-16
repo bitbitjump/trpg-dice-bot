@@ -404,8 +404,8 @@ function renderGuildPicker(
           ${guilds.length > 1 ? '<option value="" disabled selected>選擇伺服器</option>' : ""}
           ${options}
         </select>
-        <p>送出後，${escapeHtml(displayName)}會私訊擁有者審核。</p>
-        <button class="button" type="submit">送出申請</button>
+        <p>首次申請會私訊擁有者。待審或已同意的伺服器會開啟原進度。</p>
+        <button class="button" type="submit">申請或查看進度</button>
       </form>`
     : `<p class="install-empty">找不到你有「管理伺服器」權限的伺服器。請確認登入的是有管理權限的 Discord 帳號。</p>`;
   return page(`${displayName}｜申請安裝`, `
@@ -438,25 +438,35 @@ const INSTALL_PICKER_CSS = `
 function renderStatusPage(displayName: string, token: string): string {
   const encoded = JSON.stringify(token).replace(/</gu, "\\u003c");
   return page(displayName, `
-    <h1>等待擁有者核准</h1>
-    <p id="state" class="waiting">申請已送出，請保持此頁面開啟。</p>
+    <h1>安裝申請進度</h1>
+    <p id="state" class="waiting" role="status">正在讀取申請進度……</p>
     <div id="install"></div>
+    <p class="help">可以先關掉這頁。稍後用同一個 Discord 帳號登入，選原本的伺服器即可接著看進度。</p>
+    <a class="back" href="/oauth/start?mode=install">返回安裝申請</a>
     <script>
       const request=${encoded};
       const state=document.querySelector('#state');const install=document.querySelector('#install');
+      let timer, pending=false, finished=false;
       async function check(){
+        if(pending||finished||document.hidden)return;
+        clearTimeout(timer);pending=true;
         try{
           const response=await fetch('/api/status?request='+encodeURIComponent(request),{cache:'no-store'});
+          if(!response.ok)throw new Error();
           const data=await response.json();
           if(data.status==='approved'){
-            state.textContent='申請已通過！';state.className='ready';
+            finished=true;
+            state.textContent='已同意。請到 Discord 按「授權」完成安裝。';state.className='ready';
             const link=document.createElement('a');link.className='invite';link.href=data.installUrl;link.textContent='完成安裝機器人';install.replaceChildren(link);return;
           }
-          if(data.status==='denied'){state.textContent='申請未獲同意，無法安裝機器人。';state.className='denied';return}
-          state.textContent='仍在等待擁有者決定……';
-        }catch(_){state.textContent='暫時無法讀取狀態，稍後會自動重試。'}
-        setTimeout(check,3000)
-      }check();
+          if(data.status==='denied'){finished=true;state.textContent='申請未獲同意。';state.className='denied';return}
+          if(data.status==='unavailable'){finished=true;state.textContent='請返回安裝申請，用原 Discord 帳號查看進度。';return}
+          state.textContent='申請已送出，等待擁有者審核。';
+        }catch(_){state.textContent='暫時無法讀取進度，稍後會再試。'}
+        finally{pending=false;if(!finished&&!document.hidden)timer=setTimeout(check,15000);}
+      }
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else check();});
+      check();
     </script>`);
 }
 

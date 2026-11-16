@@ -334,6 +334,12 @@ test("安裝申請用一個選單送出指定伺服器，畫面不顯示登入 I
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("location"), "/status?request=request-status");
   assert.deepEqual(submitted, ["signed-200"]);
+  const statusPage = await fetch(`${base}${response.headers.get("location")}`);
+  assert.equal(statusPage.status, 200);
+  const statusHtml = await statusPage.text();
+  assert.match(statusHtml, /可以先關掉這頁/u);
+  assert.match(statusHtml, /完成安裝機器人/u);
+  assert.match(statusHtml, /href="\/oauth\/start\?mode=install">返回安裝申請/u);
 });
 
 test("管理 OAuth 回呼使用 Lax Cookie 與短效代碼，手機不收 Cookie 仍可進入管理頁", async (context) => {
