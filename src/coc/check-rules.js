@@ -17,6 +17,26 @@ export function classifyCocCheck(value, roll) {
   return { value, roll, regular: value, hard, extreme, level };
 }
 
+/**
+ * @param {number} value
+ * @param {number} bonus
+ * @param {{ integer(min: number, max: number): number }} random
+ */
+export function rollCocPercentile(value, bonus, random) {
+  if (!Number.isSafeInteger(bonus) || Math.abs(bonus) > 2) throw new Error("獎懲骰請選普通、1 顆或 2 顆");
+  if (!bonus) {
+    const result = classifyCocCheck(value, random.integer(1, 100));
+    return { result, text: `1D100 = ${result.roll}` };
+  }
+  const units = random.integer(0, 9);
+  const tens = Array.from({ length: 1 + Math.abs(bonus) }, () => random.integer(0, 9));
+  const values = tens.map((digit) => (digit * 10 + units) || 100);
+  const roll = bonus > 0 ? Math.min(...values) : Math.max(...values);
+  const label = bonus > 0 ? "獎勵骰" : "懲罰骰";
+  return { result: classifyCocCheck(value, roll),
+    text: `個位[${units}]｜十位[${tens.join(",")}]｜${label} ${Math.abs(bonus)} 顆｜候選[${values.join(",")}] = ${roll}` };
+}
+
 /** @param {CocCheckResult} check */
 export function successful(check) {
   return check.level !== "失敗" && check.level !== "大失敗";
@@ -40,8 +60,8 @@ export function growthSucceeds(value, roll) {
   return roll > value || roll >= 96;
 }
 
-/** @param {{ level: string, attributeName?: string, luckSpent?: number, skillName?: string }} event */
-export function canMarkGrowth({ level, attributeName, luckSpent, skillName }) {
-  return level !== "失敗" && level !== "大失敗" && !attributeName && !luckSpent
+/** @param {{ level: string, attributeName?: string, luckSpent?: number, skillName?: string, bonus?: number }} event */
+export function canMarkGrowth({ level, attributeName, luckSpent, skillName, bonus = 0 }) {
+  return level !== "失敗" && level !== "大失敗" && !attributeName && !luckSpent && bonus <= 0
     && !["克蘇魯神話", "信用評級", "信用等級", "信譽"].includes(skillName?.normalize("NFKC").trim());
 }

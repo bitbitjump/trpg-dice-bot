@@ -2,13 +2,17 @@ import { rollExpression } from "../engine.ts";
 import { parseDiceExpression } from "../parser.ts";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
 import type { AstNode } from "../types.ts";
-import { classifyCocCheck, type CocCheckResult } from "./check-rules.js";
+import { classifyCocCheck, rollCocPercentile, type CocCheckResult } from "./check-rules.js";
 export { classifyCocCheck, type CocCheckLevel, type CocCheckResult } from "./check-rules.js";
 
 export function runCocCheck(value: number, random: RandomSource = new CryptoRandomSource()): CocCheckResult {
   const rolled = rollExpression({ expression: "1d100" }, random).results[0]?.value;
   if (typeof rolled !== "number") throw new Error("百分骰未產生數字");
   return classifyCocCheck(value, rolled);
+}
+
+export function runCocPercentileCheck(value: number, bonus: number, random: RandomSource = new CryptoRandomSource()) {
+  return rollCocPercentile(value, bonus, random);
 }
 
 export type SanCheckResult = {

@@ -65,6 +65,7 @@ export type CocCheckEvent = {
   occurredAt: string;
   targetValue: number;
   roll: number;
+  bonus?: number;
   level: string;
   source: "manual" | "sheet";
   skillName?: string;

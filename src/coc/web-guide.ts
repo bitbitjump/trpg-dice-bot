@@ -199,6 +199,7 @@ export const COC_GUIDE_SECTIONS = [
     <ul>
       <li><strong>已綁角卡：</strong> <code>/cc check target:偵查 note:翻書桌</code>。技能名稱要對應自己的角卡；忘記名稱可以先用 <code>/cc sheet</code> 查。</li>
       <li><strong>手動輸入：</strong> <code>/cc check target:60 skill:偵查 note:翻書桌</code>。骰塔會擲 1D100，列出成功等級和門檻。技能 60 的一般／困難／極難門檻是 60／30／12，困難用技能 ÷ 2，極難用技能 ÷ 5，都捨去小數。KP 說這次要困難成功時，就用 30 判斷。</li>
+      <li><strong>獎勵骰／懲罰骰：</strong> KP 說「加一顆獎勵骰」時，把 <code>bonus</code> 選「獎勵骰 1 顆」。獎懲骰共用同一顆個位骰，只多擲十位骰。獎勵採較低結果，懲罰採較高結果。</li>
       <li><strong>SAN 檢定：</strong> <code>/cc sc san:55 loss:0/1d6</code>。填目前 SAN，以及成功、失敗各會損失多少。骰塔會擲並顯示剩餘 SAN。</li>
       <li><strong>只要骰點數：</strong> 聊天室直接打 <code>2d6</code>，或用 <code>/r expression:1d100</code>。這兩種只回骰值；要留下 CoC 技能檢定紀錄，請用 <code>/cc check</code>。</li>
     </ul>`,

@@ -35,17 +35,18 @@ COC_規則詞條.csv
 ```text
 /cc check 65
 /cc check target:65 skill:搜查 note:找書桌抽屜
+/cc check target:65 skill:搜查 bonus:獎勵骰 1 顆
 /cc check 搜查
 /cc check 70 躲避落石
 ```
 
-Discord Slash Command 的 `target` 是必填字串，`note` 和 `skill` 是選填字串。在 Discord 選 `/cc check` 後分欄填寫：`target` 可填 `65` 或已綁定角卡的 `搜查`；手填數值時可在 `skill` 填技能名，並在 `note` 填備註。
+Discord Slash Command 的 `target` 是必填字串，`note` 和 `skill` 是選填字串。在 Discord 選 `/cc check` 後分欄填寫：`target` 可填 `65` 或已綁定角卡的 `搜查`；手填數值時可在 `skill` 填技能名，並在 `note` 填備註。`bonus` 選填普通、1／2 顆獎勵骰或 1／2 顆懲罰骰。
 
 解析順序（不得憑空猜測）：
 
 1. `target.trim()` 若符合 `^[0-9]+$`，解析為手動數值 `V`，不需要綁定角卡；若有 `skill`，一併記下玩家所填的技能名稱。數字超出範圍時回數值錯誤。
 2. 否則 `target` 當成技能或屬性名稱，按第 17 節查詢**目前 Discord 使用者**的角卡快取。未綁定、欄位不存在、同名有歧義或來源資料無效時拒絕檢定並給 ephemeral 說明，不得以 0、技能初始值或其他人的資料替代。
-   依角卡名稱檢定時只填 `target` 和選填的 `note`；技能名稱由角卡提供。
+   依角卡名稱檢定時填 `target`，並可選填 `note` 和 `bonus`。技能名稱由角卡提供。
 3. `note` 在兩種輸入方式都是可選的純顯示備註，不參與數值查詢或判定；不傳入則省略備註。對 `target=搜查`、`note=尋找腳印`，顯示來源技能「搜查」及備註「尋找腳印」。
 4. 名稱查詢必須先正規化全半形／大小寫／首尾空白及已定義的技能別名，但**不能模糊命中錯誤技能**；查到多個候選時回明確選擇提示。未經核對的別名不得自動拼湊。
 5. 成功解析後全數共用第 2.2～2.3 節既有 CoC 成功等級、擲骰、成長標記及 Luck 流程；角卡查詢**不回寫**試算表或團務狀態。檢定結果必須包含採用的 `V` 與來源名稱（如有）。
@@ -86,6 +87,10 @@ type CocCheckResolvedInput = {
 - 本次成功門檻 `< 50`：`96–100` 為大失敗。
 - `/cc check` 是一般難度，因此此處成功門檻預設就是輸入值 `V`。
 
+### 2.3 獎勵骰與懲罰骰
+
+普通檢定擲 1D100。選擇獎懲骰時，共用一顆個位骰，每顆獎懲骰多擲一顆十位骰。每組的十位與個位皆為 0 時算 100。獎勵取最低候選，懲罰取最高候選。公開結果列出各顆骰、候選和採用值，團務紀錄保存採用值及獎懲骰數。獎勵骰成功仍保留檢定紀錄，依既有規格不開放標記技能成長。
+
 ### 2.4 本次跑團檢定紀錄（供第 7 節成長面板查閱）
 
 每筆**已完成**的 `/cc check`（手動數值或角卡名稱查詢）均須產生一筆獨立檢定事件，成功和失敗都記錄，**即使只有 `/cc check 30`、未指定技能名也不能漏記**。所有事件從最終判定結果寫入，不得由訊息文字反向解析。每筆至少包含：
@@ -103,7 +108,8 @@ type CocCheckEvent = {
   attribute_name?: string;       // 屬性檢定獨立記錄，不能冒充技能
   note?: string;                 // 例如「試試」或「躲避落石」
   target_value: number;          // 本次採用值的快照
-  roll: number;                  // 實際 D100
+  roll: number;                  // 最後採用的 D100
+  bonus?: number;                // 正值獎勵骰，負值懲罰骰，省略為普通
   outcome: 'critical' | 'extreme' | 'hard' | 'regular' | 'failure' | 'fumble';
   final_success: boolean;        // 納入符合規則的 Luck 後續修正
   growth_eligible: boolean;      // 不等於已標記；只有可判定時才標 true
@@ -2145,7 +2151,7 @@ type CocHelpEntry = {
 ## 15. 驗收
 
 - `/cc check 70 外貌` 能正確判斷一般／困難／極難／大成功／失敗／大失敗。
-- `/cc check` 的 `target` 是必填字串，`note` 和手填數值時的 `skill` 是選填字串；驗證有名紀錄可直接標記，無名紀錄只補名稱，以及屬性／Luck 改判不進成長成功清單。
+- `/cc check` 的 `target` 是必填字串，`note` 和手填數值時的 `skill` 是選填字串，`bonus` 為選填獎懲骰；驗證有名紀錄可直接標記，無名紀錄只補名稱，以及屬性／Luck 改判不進成長成功清單。
 - `/cc help <詞條>` 的資料只來自 `COC_規則詞條.csv`。
 - `/help`、`/help robot`、`/cc help robot` 與 `/cc help <詞條>` 各自遵守全域、系統入口、CoC 指令及 CoC 規則四層分工。
 - 單一詞條的 `[公開這條規則]` 會立即送出不含 KP 私密內容的頻道訊息，不得靜默失敗。
@@ -2281,7 +2287,7 @@ type GaslightTrait = {
 | `/cc sheet` | `/cc sheet`，無必填選項 | 開啟自己的私密角卡查詢選單，顯示角色、模板、同步時間，分頁查看屬性與技能；不公布完整 URL。 |
 | `/cc sheet-sync` | `/cc sheet-sync`，無必填選項 | 重新從已綁定來源讀取並驗證，成功後原子替換快取。 |
 | `/cc logout` | `/cc logout`，無必填選項 | 清除自己的角卡 URL、快取、範本識別與綁定；不刪除遠端試算表，不改動團務狀態。 |
-| `/cc check <target> [note] [skill]` | 依 2.1，`target: STRING`、`note?: STRING`、`skill?: STRING` | 手動數值時可記技能名稱；角卡模式從本人的綁定資料查技能或屬性。 |
+| `/cc check <target> [note] [skill] [bonus]` | 依 2.1，`target: STRING`、`note?: STRING`、`skill?: STRING`、`bonus?: INTEGER` | 手動數值時可記技能名稱；角卡模式從本人的綁定資料查技能或屬性。 |
 
 Discord Slash 不可把已能直接執行的 `/cc sheet` 同時註冊為擁有 `sync` 子指令的群組；**因此同步路由固定為 `/cc sheet-sync`**，不得照文字說明自行註冊 `/cc sheet sync`。所有 login、sheet、sync、logout 的成功／失敗訊息使用 ephemeral；一般 `/cc check` 的公開檢定維持第2節原有政策。`login` 連結在互動紀錄、程式日誌與公開頻道中不得回顯；Discord 使用者輸入的 slash 參數仍受 Discord 平台本身的傳送與權限限制。
 

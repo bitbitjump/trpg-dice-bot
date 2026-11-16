@@ -1,4 +1,4 @@
-import { canMarkGrowth, classifyCocCheck, growthSucceeds, meleeWinner, rank, successful } from "./check-rules.js";
+import { canMarkGrowth, classifyCocCheck, growthSucceeds, meleeWinner, rank, rollCocPercentile, successful } from "./check-rules.js";
 import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "./weapon-presets.js";
 
 const practice = document.querySelector("#coc-practice");
@@ -274,7 +274,7 @@ function afterSearch() {
 }
 
 function recordLabel(record) {
-  return (record.skillName || "未命名檢定") + " " + record.value + "｜1D100 = " + record.roll + " → " + record.level;
+  return (record.skillName || "未命名檢定") + " " + record.value + "｜" + record.dice + " → " + record.level;
 }
 
 function markRecord() {
@@ -330,11 +330,15 @@ const steps = {
   },
   check: {
     actor: "小雨", command: "/cc check", prompt: "KP 說「翻書桌，擲偵查」。target 填數值，skill 填名稱，成長面板會沿用兩欄。",
-    fields: [["target", "例如 60"], ["note", "例如 翻書桌", undefined, true], ["skill", "例如 偵查", undefined, true]],
+    fields: [["target", "例如 60"], ["note", "例如 翻書桌", undefined, true], ["skill", "例如 偵查", undefined, true],
+      ["bonus", "", [["0", "普通"], ["1", "獎勵骰 1 顆"], ["2", "獎勵骰 2 顆"], ["-1", "懲罰骰 1 顆"], ["-2", "懲罰骰 2 顆"]], true, "0"]],
     demo: { target: "60", note: "翻書桌", skill: "偵查" },
     run(data) {
-      const roll = check(integer(data.target.trim()));
-      const record = { ...roll, skillName: data.skill.normalize("NFKC").trim(), marked: false };
+      const bonus = Number(data.bonus ?? 0);
+      const { result: roll, text: dice } = rollCocPercentile(integer(data.target.trim()), bonus, {
+        integer: (min, max) => min - 1 + die(max - min + 1),
+      });
+      const record = { ...roll, bonus, dice, skillName: data.skill.normalize("NFKC").trim(), marked: false };
       if (canMarkGrowth(record)) state.successes.push(record);
       say("骰塔", recordLabel(record) + "\n一般 " + roll.regular + "｜困難 " + roll.hard + "｜極難 " + roll.extreme + "。這筆檢定已記錄。");
       return successful(roll) ? "success" : "failed";

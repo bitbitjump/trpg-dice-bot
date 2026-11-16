@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rollExpression } from "../engine.ts";
 import { parseDiceExpression } from "../parser.ts";
-import { classifyCocCheck, runCocCheck, type CocCheckResult } from "./checks.ts";
+import { runCocCheck, runCocPercentileCheck as percentile } from "./checks.ts";
 import { meleeWinner, rank, successful } from "./check-rules.js";
 import { applyHpDamage, applyHpHealing, applyMpSpend, addResourceEvent, usesPulpCombat } from "./resources.ts";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
@@ -620,14 +620,7 @@ export class CocScenes {
   }
 }
 
-export function percentile(value: number, bonus: number, random: RandomSource): { result: CocCheckResult; text: string } {
-  number(value, "檢定值");
-  if (!bonus) { const result = runCocCheck(value, random); return { result, text: `1D100 = ${result.roll}` }; }
-  const units = random.integer(0, 9), tens = Array.from({ length: 1 + Math.abs(bonus) }, () => random.integer(0, 9));
-  const values = tens.map((digit) => digit === 0 && units === 0 ? 100 : digit * 10 + units);
-  const roll = bonus > 0 ? Math.min(...values) : Math.max(...values);
-  return { result: classifyCocCheck(value, roll), text: `個位[${units}]｜十位[${tens.join(",")}]｜${bonus > 0 ? "獎勵" : "懲罰"} ${Math.abs(bonus)} 骰｜候選[${values.join(",")}] = ${roll}` };
-}
+export { percentile };
 
 export function resourceDelta(player: CocPlayerState, resource: "HP" | "MP" | "SAN" | "Luck", delta: number, pulp = false): string {
   if (!Number.isSafeInteger(delta)) throw new Error("效果數值必須是安全整數");

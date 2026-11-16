@@ -151,7 +151,8 @@ export class TrpgService {
       event.luckSpent = cost; event.adjustedRoll = threshold; event.finalSuccess = true; event.growthEligible = false; event.growthMarked = false;
       const summary = `Luck ${old} → ${player.luckCurrent}｜花費 ${cost}`;
       addEvent(player, { resource: "Luck", oldValue: old, newValue: player.luckCurrent, summary });
-      return `原始骰值：1D100 = ${event.roll}（保留，不重骰）\n${summary}\n調整結果：${threshold} → ${{ regular: "一般成功", hard: "困難成功", extreme: "極難成功" }[difficulty]}（不因調整為 1 而成為大成功）\n使用 Luck，不取得技能成長標記。`;
+      const originalRoll = event.bonus ? `原骰採用值：${event.roll}` : `原始骰值：1D100 = ${event.roll}`;
+      return `${originalRoll}（保留，不重骰）\n${summary}\n調整結果：${threshold} → ${{ regular: "一般成功", hard: "困難成功", extreme: "極難成功" }[difficulty]}（不因調整為 1 而成為大成功）\n使用 Luck，不取得技能成長標記。`;
     });
   }
 

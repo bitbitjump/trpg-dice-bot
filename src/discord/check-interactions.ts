@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { runCocCheck } from "../coc/checks.ts";
+import { runCocPercentileCheck } from "../coc/checks.ts";
 import { canMarkGrowth } from "../coc/check-rules.js";
 import type { TrpgService } from "../trpg/service.ts";
 import type { FeatureInteraction } from "./feature-interactions.ts";
@@ -13,16 +13,18 @@ export class CheckInteractions {
   constructor(token: string, applicationId: string, trpg: TrpgService) { this.token = token; this.applicationId = applicationId; this.trpg = trpg; }
 
   // Caller has deferred before reading a sheet or the guild data attachment.
-  async check(interaction: FeatureInteraction, target: number, note?: string, sourceName?: string, sourceKind?: "attribute" | "skill", manualSkill?: string): Promise<void> {
+  async check(interaction: FeatureInteraction, target: number, bonus: number, note?: string, sourceName?: string, sourceKind?: "attribute" | "skill", manualSkill?: string): Promise<void> {
     const actor = interaction.member?.user?.id ?? interaction.user?.id;
     if (!actor || !interaction.guild_id || !interaction.channel_id) throw new Error("請在伺服器使用");
-    const result = runCocCheck(target), event = randomUUID();
+    const { result, text } = runCocPercentileCheck(target, bonus);
+    const event = randomUUID();
     const skill = sourceKind === "skill" ? sourceName : manualSkill?.normalize("NFKC").trim() || undefined;
     const attributeName = sourceKind === "attribute" ? sourceName : undefined;
-    const eligible = canMarkGrowth({ level: result.level, attributeName, skillName: skill });
-    const recorded = await this.trpg.recordCocCheck(interaction.guild_id, interaction.channel_id, { userId: actor, targetValue: target, roll: result.roll, level: result.level, source: sourceName ? "sheet" : "manual", skillName: skill, attributeName, note, growthEligible: Boolean(skill) && eligible }, event);
+    const eligible = canMarkGrowth({ level: result.level, attributeName, skillName: skill, bonus });
+    const recorded = await this.trpg.recordCocCheck(interaction.guild_id, interaction.channel_id, { userId: actor, targetValue: target, roll: result.roll, level: result.level, ...(bonus ? { bonus } : {}), source: sourceName ? "sheet" : "manual", skillName: skill, attributeName, note, growthEligible: Boolean(skill) && eligible }, event);
     const label = sourceName ?? skill;
-    const content = [`**${safe(label ?? note ?? "檢定")} ${target}**`, ...(label && note ? [`備註：${safe(note)}`] : []), `1D100 = ${String(result.roll).padStart(2, "0")}`, `**${result.level}**`, `一般：${result.regular}｜困難（÷2）：${result.hard}｜極難（÷5）：${result.extreme}`, ...(!recorded ? ["目前未開團，本次檢定不計入場次紀錄。"] : [])].join("\n");
+    const dice = bonus ? text : `1D100 = ${String(result.roll).padStart(2, "0")}`;
+    const content = [`**${safe(label ?? note ?? "檢定")} ${target}**`, ...(label && note ? [`備註：${safe(note)}`] : []), dice, `**${result.level}**`, `一般：${result.regular}｜困難（÷2）：${result.hard}｜極難（÷5）：${result.extreme}`, ...(!recorded ? ["目前未開團，本次檢定不計入場次紀錄。"] : [])].join("\n");
     await updateDeferredComponentMessage(this.applicationId, interaction, content, []);
     if (!recorded) return;
     const session = await this.trpg.getSession(interaction.guild_id, interaction.channel_id);
