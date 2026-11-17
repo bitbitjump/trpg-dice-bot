@@ -16,10 +16,9 @@ export class Dx3CombatService {
 
   constructor(trpg: TrpgService) { this.trpg = trpg; }
 
-  async getSession(guildId: string, scopeId: string): Promise<TrpgSession> {
+  async getSession(guildId: string, scopeId: string): Promise<TrpgSession | undefined> {
     const session = await this.trpg.getSession(guildId, scopeId);
-    if (!session) throw new Error("目前此範圍沒有進行中的團務");
-    requireDx3(session);
+    if (session) requireDx3(session);
     return session;
   }
 
@@ -32,7 +31,7 @@ export class Dx3CombatService {
         id: randomUUID(), active: true, phase: "preparing", round: 1, revision: 0, actors: [], order: [],
       };
       return structuredClone(state.combat);
-    });
+    }, { hostId: actorId, system: "dx3" });
   }
 
   async bindPanel(guildId: string, scopeId: string, combatId: string, channelId: string, messageId: string): Promise<void> {
@@ -45,8 +44,14 @@ export class Dx3CombatService {
   async join(guildId: string, scopeId: string, actorId: string, join: boolean): Promise<void> {
     await this.trpg.mutateSession(guildId, scopeId, (session) => {
       requireDx3(session);
-      player(session, actorId);
       const combat = requireCombat(session, undefined, "preparing");
+      if (session.combatOnly) {
+        if (join && !session.playerUserIds.includes(actorId)) session.playerUserIds.push(actorId);
+        if (!join) {
+          session.playerUserIds = session.playerUserIds.filter((id) => id !== actorId);
+          session.dx3!.players = session.dx3!.players.filter((item) => item.userId !== actorId);
+        }
+      } else player(session, actorId);
       const found = combat.actors.find((item) => item.id === actorId);
       if (join && !found) {
         const state = ensurePlayer(session, actorId);
@@ -218,12 +223,12 @@ export class Dx3CombatService {
   }
 
   async end(guildId: string, scopeId: string, actorId: string): Promise<Dx3CombatState> {
-    return this.trpg.mutateSession(guildId, scopeId, (session) => {
+    return this.trpg.mutateSession(guildId, scopeId, (session, data) => {
       requireDx3(session);
       gm(session, actorId);
-      const state = session.dx3!;
       const combat = requireCombat(session);
-      delete state.combat;
+      if (session.combatOnly) data.sessions.splice(data.sessions.indexOf(session), 1);
+      else delete session.dx3!.combat;
       return structuredClone(combat);
     });
   }
@@ -243,7 +248,7 @@ function resetRound(combat: Dx3CombatState): void {
 }
 
 function requireDx3(session: TrpgSession): void {
-  if (session.system !== "dx3") throw new Error("目前團務不是 DX3；請以 /trpg session start system:Double Cross 3rd 開團");
+  if (session.system !== "dx3") throw new Error("目前團務不是 DX3；請在其他頻道或討論串開啟 DX3 戰鬥");
 }
 
 function requireCombat(session: TrpgSession, id?: string, phase?: Dx3CombatState["phase"]): Dx3CombatState {

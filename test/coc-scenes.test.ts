@@ -386,11 +386,11 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
     await controller.handle(interaction("wrong", "5", { custom_id: target.custom_id, values: ["5"] }, 3));
     assert.equal(requests.at(-1)!.body.data.flags, 64);
     await controller.handle(interaction("select", "4", { custom_id: target.custom_id, values: ["5"] }, 3));
-    assert.match(getPanel().content, /目標：\*\* <@5>/u);
+    assert.match(getPanel().embeds[0].description, /目標：\*\* <@5>/u);
     const weapon = controls().find((button: any) => button.label === "1｜武器");
     await controller.handle(interaction("attack", "4", { custom_id: weapon.custom_id }, 3));
     assert.equal(requests.find(({ url }) => url.includes("/interactions/attack/"))!.body.type, 6);
-    assert.match(getPanel().content, /待回應/u);
+    assert.match(getPanel().embeds[0].description, /待回應/u);
     const dodge = controls().find((button: any) => button.label === "閃避");
     await controller.handle(interaction("dodge", "5", { custom_id: dodge.custom_id }, 3));
     const defenseModal = requests.at(-1)!.body.data;
@@ -399,8 +399,9 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
     assert.match(defenseModal.components[0].description, /÷ 2/u);
     const defense = defenseModal.custom_id;
     await controller.handle(interaction("resolve", "5", { custom_id: defense, components: [{ components: [{ custom_id: "skill", value: "50" }] }] }, 5));
-    assert.match(getPanel().content, /\*\*【最近結果】\*\*[\s\S]*HP 12 → 10/u);
-    assert.match(getPanel().content, /目前行動：<@5>/u);
+    assert.equal(getPanel().embeds[0].fields[0].name, "最近結果");
+    assert.match(getPanel().embeds[0].fields[0].value, /HP 12 → 10/u);
+    assert.match(getPanel().embeds[0].description, /目前行動：<@5>/u);
     assert.equal(requests.filter(({ url, method, body }) => url.includes("/webhooks/") && method === "POST" && !body.flags).length, 0);
 
     const next = controls().find((button: any) => button.label === "下一回合");
@@ -428,8 +429,8 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
     assert.deepEqual(queued.reinforcements!.map((item) => item.name), ["食屍鬼", "守衛"]);
     await assert.rejects(scenes.removeCombatMonster("1", "2", "3", "1", true, queued.revision! - 1), /名單已更新/u);
     await controller.handle(interaction("next", "3", { custom_id: option("帶入怪物並開始下一輪") }, 3));
-    assert.match(getPanel().content, /第 2 輪/u);
-    assert.match(getPanel().content, /目前行動：食屍鬼/u);
+    assert.match(getPanel().embeds[0].title, /第 2 輪/u);
+    assert.match(getPanel().embeds[0].description, /目前行動：食屍鬼/u);
     const live = (await trpg.getSession("1", "2"))!;
     assert.equal(live.combat!.actors!.length, 4);
     assert.equal(live.combat!.actors!.find((item) => item.id === live.combat!.order![0])!.weapons[0]!.name, "爪擊");
@@ -437,11 +438,11 @@ test("固定戰鬥面板重用訊息，攻防同頁結算，關閉時移除按�
     assert.match(requests.at(-1)!.body.content, /下一輪要新增怪物/u);
     await addMonster("新增怪物", "不帶入的怪物", "85");
     await controller.handle(interaction("skip", "3", { custom_id: option("不帶入，開始下一輪") }, 3));
-    assert.match(getPanel().content, /第 3 輪/u);
+    assert.match(getPanel().embeds[0].title, /第 3 輪/u);
     assert.equal((await trpg.getSession("1", "2"))!.combat!.actors!.length, 4);
 
     await controller.open(interaction("end", "3"), "combat", "end");
-    assert.match(getPanel().content, /戰鬥已結束/u);
+    assert.match(getPanel().embeds[0].title, /戰鬥已結束/u);
     assert.deepEqual(getPanel().components, []);
   } finally { globalThis.fetch = original; }
 });
@@ -562,7 +563,7 @@ test("未開團也可建立面板、加入與結束獨立戰鬥", async () => {
   try {
     await assert.rejects(controller.open(slash, "combat", "next"), /沒有進行中的戰鬥/u);
     await controller.open(slash, "combat");
-    const panel = calls.find((body) => body.content?.includes("獨立戰鬥"));
+    const panel = calls.find((body) => body.embeds?.[0].description?.includes("獨立戰鬥"));
     const join = panel.components[0].components.find((button: any) => button.label === "加入戰鬥");
     await controller.handle({
       ...slash, id: "join", token: "join", type: 3, member: { user: { id: "4" } },
@@ -575,7 +576,7 @@ test("未開團也可建立面板、加入與結束獨立戰鬥", async () => {
     const click = (id: string, owner: string, custom_id: string) => controller.handle({
       ...slash, id, token: id, type: 3, member: { user: { id: owner } }, data: { custom_id }, message: { id: "42", content: "" },
     });
-    const publicPanel = () => calls.findLast((body) => body.content?.includes("獨立戰鬥"));
+    const publicPanel = () => calls.findLast((body) => body.embeds?.[0].description?.includes("獨立戰鬥"));
     assert.equal(buttonIn(panel, "開始戰鬥").disabled, true);
     assert.equal(buttonIn(publicPanel(), "開始戰鬥").disabled, true);
     await click("self", "4", buttonIn(panel, "設定自己的準備").custom_id);
@@ -595,7 +596,7 @@ test("未開團也可建立面板、加入與結束獨立戰鬥", async () => {
     assert.equal(buttonIn(publicPanel(), "開始戰鬥").disabled, true);
     const updatedSelf = calls.findLast((body) => body.content?.includes("個人準備"));
     await click("ready", "4", buttonIn(updatedSelf, "準備完成").custom_id);
-    assert.match(publicPanel().content, /準備完成 1\/1/u);
+    assert.match(publicPanel().embeds[0].description, /準備完成 1\/1/u);
     assert.equal(buttonIn(publicPanel(), "開始戰鬥").disabled, undefined);
     await click("start", "3", buttonIn(publicPanel(), "開始戰鬥").custom_id);
     assert.equal((await trpg.getSession("1", "2"))!.combat!.phase, "running");

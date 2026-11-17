@@ -10,14 +10,14 @@ export class BuffInteractions {
   private readonly busy = new Set<string>();
   constructor(applicationId: string, trpg: TrpgService) { this.applicationId = applicationId; this.trpg = trpg; }
 
-  async open(interaction: FeatureInteraction, hidden: boolean, expression?: string): Promise<void> {
+  async open(interaction: FeatureInteraction, hidden: boolean): Promise<void> {
     const actor = interaction.member?.user?.id ?? interaction.user?.id;
-    if (!actor || !interaction.guild_id || !interaction.channel_id) throw new Error("請在團務頻道使用");
+    if (!actor || !interaction.guild_id || !interaction.channel_id) throw new Error("請在 CoC 團務或獨立戰鬥的頻道使用");
     const session = await this.trpg.getSession(interaction.guild_id, interaction.channel_id);
-    if (!session || (hidden ? session.kpUserId !== actor : !session.playerUserIds.includes(actor) && session.kpUserId !== actor)) throw new Error("請先加入團務；秘密效果只限本團 KP");
-    const action = { guild: interaction.guild_id, scope: session.scopeId, channel: interaction.channel_id, session: session.sessionId, owner: actor, hidden, expression };
-    if (expression) await updateDeferredComponentMessage(this.applicationId, interaction, "確認對象、作用資源與頻率後才建立效果；備註不會被解析為規則。", [row(button("設定效果", this.id({ ...action, kind: "create" }))) ]);
-    else { const panel = this.list({ ...action, kind: "list", expires: 0 }, session); await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components); }
+    if (!session || (hidden ? session.kpUserId !== actor : !session.playerUserIds.includes(actor) && session.kpUserId !== actor)) throw new Error("請先加入本頻道的 CoC 團務或獨立戰鬥；秘密效果只限 KP");
+    const action = { guild: interaction.guild_id, scope: session.scopeId, channel: interaction.channel_id, session: session.sessionId, owner: actor, hidden };
+    const panel = this.list({ ...action, kind: "list", expires: 0 }, session);
+    await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components);
   }
   async handle(interaction: FeatureInteraction): Promise<boolean> {
     const custom = interaction.data?.custom_id;
@@ -26,7 +26,7 @@ export class BuffInteractions {
     if (!action || action.expires < Date.now() || actor !== action.owner || action.guild !== interaction.guild_id || action.channel !== interaction.channel_id) { await replyInteraction(this.applicationId, interaction, ["此效果面板已過期或不是你的面板。"], true); return true; }
     if (interaction.type === 3 && ["create", "edit"].includes(action.kind)) {
       await showInteractionModal(interaction, this.id({ ...action, kind: action.kind === "create" ? "create-submit" : "edit-submit" }), "設定持續效果", [
-        field("target", "玩家 Discord ID（省略為自己）", false, action.target), field("expression", "效果骰式", true, action.expression), field("resource", "作用資源 HP／MP／SAN／Luck／none", true, action.preset?.resource ?? "none"), field("note", "效果名稱／備註", false, action.preset?.note), field("every", "每幾輪觸發", true, String(action.preset?.everyRounds ?? 1)),
+        field("target", "玩家 @提及或 ID（省略為自己）", false, action.target), field("expression", "效果骰式，例如 -1D4", true, action.expression), resourceField(action.preset?.resource), field("note", "效果名稱／備註", false, action.preset?.note), field("every", "每幾輪觸發", true, String(action.preset?.everyRounds ?? 1)),
       ]); return true;
     }
     if (interaction.message) await deferComponentUpdate(interaction);
@@ -46,7 +46,7 @@ export class BuffInteractions {
         if (action.kind === "create-submit" || action.kind === "edit-submit") {
           const resource = value(interaction, "resource"); if (!["HP", "MP", "SAN", "Luck", "none"].includes(resource)) throw new Error("資源不合法");
           const raw = value(interaction, "every"); if (!/^\d+$/u.test(raw)) throw new Error("頻率需為正整數");
-          const target = value(interaction, "target") || actor!;
+          const target = value(interaction, "target").replace(/^<@!?(\d+)>$/u, "$1") || actor!;
           if (action.kind === "edit-submit" && target !== action.target) throw new Error("修改不可換對象；請刪除後重新建立");
           const input = { expression: value(interaction, "expression"), resource: resource === "none" ? undefined : resource as CocBuff["resource"], note: value(interaction, "note"), everyRounds: Number(raw), hidden: action.hidden };
           if (action.kind === "create-submit") await this.trpg.addBuff(action.guild, action.scope, actor!, target, input);
@@ -76,12 +76,24 @@ export class BuffInteractions {
     const rows: unknown[] = [];
     if (entries.length) rows.push(row({ type: 3, custom_id: this.id({ ...action, kind: "select" }), placeholder: "選擇要修改／刪除的效果", options: entries.slice(page * 20, page * 20 + 20).map((entry) => ({ label: `${entry.target}｜${entry.buff.note || "未命名"}`.slice(0, 100), value: entry.buff.id })) }));
     rows.push(row(button("新增效果", this.id({ ...action, kind: "create" })), ...(page > 0 ? [button("上一頁", this.id({ ...action, kind: "list", page: page - 1 }))] : []), ...(page + 1 < pages ? [button("下一頁", this.id({ ...action, kind: "list", page: page + 1 }))] : [])));
-    return { content: `**【${action.hidden ? "KP 秘密" : "公開"}效果管理】**｜${entries.length} 項｜第 ${page + 1}/${pages} 頁`, components: rows };
+    return { content: `**【${action.hidden ? "KP 秘密" : "公開"}效果管理】**｜${entries.length} 項｜第 ${page + 1}/${pages} 頁\n例如中毒可填 -1D4、資源 HP、每 2 輪。進入第 2、4、6…輪時各擲一次並扣 HP。\n資源選「無」時只提示。戰鬥外可先登記，效果等推進戰鬥回合才觸發。`, components: rows };
   }
   private id(action: Omit<Action, "expires">): string { for (const [id, item] of this.actions) if (item.expires < Date.now()) this.actions.delete(id); const id = randomUUID(); this.actions.set(id, { ...action, expires: Date.now() + 20 * 60_000 }); return `cocbuff:${id}`; }
 }
 function row(...components: unknown[]) { return { type: 1, components }; }
 function button(label: string, custom_id: string, style = 2) { return { type: 2, label, custom_id, style }; }
 function field(custom_id: string, label: string, required = true, preset?: string) { return row({ type: 4, custom_id, label, style: 1, required, max_length: 200, ...(preset ? { value: preset } : {}) }); }
-function value(interaction: FeatureInteraction, id: string): string { for (const row of interaction.data?.components ?? []) for (const field of row.components ?? []) if (field.custom_id === id) return field.value?.trim() ?? ""; return ""; }
+function resourceField(selected: CocBuff["resource"] | "none" = "none") {
+  return { type: 18, label: "作用資源", component: { type: 3, custom_id: "resource", min_values: 1, max_values: 1, required: true,
+    options: ["none", "HP", "MP", "SAN", "Luck"].map((value) => ({ label: value === "none" ? "無（只提示）" : value, value, default: value === selected })),
+  } };
+}
+function value(interaction: FeatureInteraction, id: string): string {
+  for (const row of interaction.data?.components ?? []) {
+    for (const field of row.component ? [row.component] : row.components ?? []) {
+      if (field.custom_id === id) return (field.values?.[0] ?? field.value)?.trim() ?? "";
+    }
+  }
+  return "";
+}
 function safe(text: string): string { return text.replace(/([\\`*_{}\[\]()#+\-.!|>])/gu, "\\$1").replace(/@/gu, "＠"); }

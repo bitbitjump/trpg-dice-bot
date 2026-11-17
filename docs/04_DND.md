@@ -86,9 +86,8 @@ Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 
 網站指令頁新增 D&D 分組與 `/commands/dnd`。指南提供「練習」與「講解」：
 
-- 示範 Discord 中應輸入 `/dd check`。
+- 逐個練習涵蓋 `/dd check`、`/dd damage`、`/dd death` 與 `/dd help`。檢定也提供可反覆調整數字、切換優劣勢與重擲的情境練習。
 - 說明 `ability`、`proficiency`、`other`、`mode` 與 `dc` 的填法。
-- 練習可調整數字、切換優劣勢並在同一面板重擲。
 - 詞條頁可切換 D&D 資料庫並顯示來源基準。
 
 ## 8. 驗收

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
 import { startWebServer } from "../src/web-server.ts";
+import { COMMANDS } from "../src/discord/commands.ts";
 import type { ApprovalManager } from "../src/approval-manager.ts";
 import type { TableStore } from "../src/tables/table-store.ts";
 import { CocHelpIndex } from "../src/coc/help.ts";
@@ -171,6 +172,30 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
     assert.equal(script.status, 200);
     assert.match(script.headers.get("Content-Type") ?? "", /text\/javascript/u);
   }
+
+  const globalPractice = await fetch(`${baseUrl}/commands/global`);
+  assert.equal(globalPractice.status, 200);
+  function commandNames(commands: readonly any[], prefix = ""): string[] {
+    return commands.flatMap(({ name, options = [] }) => {
+      const path = prefix ? prefix + " " + name : "/" + name;
+      return options.some((option: any) => [1, 2].includes(option.type)) ? commandNames(options, path) : [path];
+    });
+  }
+  const exercises = [await globalPractice.text(), guideHtml, dx3Html, dndHtml].flatMap((html) => {
+    const embedded = html.match(/<script type="application\/json" data-practice-data>(.*?)<\/script>/u);
+    assert.ok(embedded);
+    return JSON.parse(embedded[1]);
+  });
+  assert.deepEqual(exercises.map((exercise: any) => exercise.command).sort(), commandNames(COMMANDS).sort());
+  for (const exercise of exercises) {
+    assert.ok(exercise.prompt?.length && exercise.reply?.length);
+    for (const option of exercise.options.filter((option: any) => option.required)) {
+      assert.ok(exercise.sample[option.name], exercise.command + " 缺少 " + option.name + " 練習值");
+    }
+  }
+  const practiceJs = await fetch(`${baseUrl}/commands/command-practice.js`);
+  assert.equal(practiceJs.status, 200);
+  assert.match(await practiceJs.text(), /rollCocPercentile/u);
 
   const guild = await fetch(`${baseUrl}/manage/guild?guild=100`, { headers });
   const guildHtml = await guild.text();

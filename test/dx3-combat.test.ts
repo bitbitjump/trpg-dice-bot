@@ -24,19 +24,19 @@ test("DX3 戰鬥準備、行動值排序、待機與下一回合不套用 CoC �
   const enemy = await combat.addEnemy("100", "200", "300", { name: "False Heart", hpCurrent: 30, hpMax: 30, actionValue: 8 });
   await combat.start("100", "200", "300");
 
-  let state = (await combat.getSession("100", "200")).dx3!.combat!;
+  let state = (await combat.getSession("100", "200"))!.dx3!.combat!;
   assert.deepEqual(state.order, ["400", enemy, "500"]);
   assert.equal(currentActor(state).id, "400");
   await combat.finishTurn("100", "200", "400");
   await combat.wait("100", "200", "300");
-  state = (await combat.getSession("100", "200")).dx3!.combat!;
+  state = (await combat.getSession("100", "200"))!.dx3!.combat!;
   assert.deepEqual(state.order, ["400", "500", enemy]);
   assert.equal(currentActor(state).id, "500");
   await combat.finishTurn("100", "200", "500");
   await combat.finishTurn("100", "200", "300");
   await new Dx3SessionService(trpg).updatePlayer("100", "200", "500", "500", { actionValue: 12 });
   assert.equal(await combat.nextRound("100", "200", "300"), 2);
-  state = (await combat.getSession("100", "200")).dx3!.combat!;
+  state = (await combat.getSession("100", "200"))!.dx3!.combat!;
   assert.deepEqual(state.order, ["500", "400", enemy]);
   assert.equal(state.actors.every((actor) => !actor.done && !actor.waiting), true);
 });
@@ -49,11 +49,28 @@ test("DX3 戰鬥 HP 與團務角色共用，結束只移除戰鬥", async () => 
   await combat.join("100", "200", "400", true);
   await combat.configurePlayer("100", "200", "400", "400", { hpCurrent: 25, hpMax: 25, actionValue: 7 });
   await combat.adjustHp("100", "200", "400", "400", -8);
-  assert.equal((await combat.getSession("100", "200")).dx3!.players[0]!.hpCurrent, 17);
+  assert.equal((await combat.getSession("100", "200"))!.dx3!.players[0]!.hpCurrent, 17);
   await combat.end("100", "200", "300");
-  const session = await combat.getSession("100", "200");
+  const session = (await combat.getSession("100", "200"))!;
   assert.equal(session.dx3!.combat, undefined);
   assert.deepEqual([session.dx3!.players[0]!.hpCurrent, session.dx3!.players[0]!.actionValue], [17, 7]);
+});
+
+test("DX3 獨立戰鬥可由主持人升級為同系統團務，其他頻道互不影響", async () => {
+  const trpg = new TrpgService(new MemoryGuildDataStore());
+  const combat = new Dx3CombatService(trpg);
+  const first = await combat.open("100", "200", "300");
+  await combat.open("100", "250", "350");
+  await combat.join("100", "200", "400", true);
+  await combat.configurePlayer("100", "200", "400", "400", { hpCurrent: 20, hpMax: 25, actionValue: 8 });
+  await assert.rejects(() => trpg.startSession("100", "200", "300", [], "coc"), /相同的系統/u);
+  await assert.rejects(() => trpg.startSession("100", "200", "999", [], "dx3"), /主持|KP/u);
+  const promoted = await trpg.startSession("100", "200", "300", ["401"], "dx3");
+  assert.equal(promoted.combatOnly, undefined);
+  assert.deepEqual(promoted.playerUserIds, ["400", "401"]);
+  assert.equal(promoted.dx3?.combat?.id, first.id);
+  assert.equal(promoted.dx3?.players[0]?.hpCurrent, 20);
+  assert.equal((await trpg.getSession("100", "250"))?.combatOnly, true);
 });
 
 test("DX3 戰鬥 Modal 預填後以 type 6 更新同一面板，重複指令重用面板", async () => {
@@ -63,17 +80,17 @@ test("DX3 戰鬥 Modal 預填後以 type 6 更新同一面板，重複指令重�
     const url = String(input);
     const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
     calls.push({ url, method: init.method ?? "GET", body });
-    if (url.endsWith("/messages/@original") && (init.method ?? "GET") === "GET") {
+    if (url.endsWith("/channels/200/messages") && init.method === "POST") {
       return new Response(JSON.stringify({ id: "panel-1" }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
   };
   try {
     const trpg = new TrpgService(new MemoryGuildDataStore());
-    await trpg.startSession("100", "200", "300", ["400"], "dx3");
     const controller = new Dx3CombatInteractions("token", "app", trpg);
     await controller.open(interaction("open", 2, "300"));
-    let panel = calls.filter((call) => call.method === "PATCH").at(-1)!.body;
+    let panel = calls.find((call) => call.method === "POST" && call.url.endsWith("/channels/200/messages"))!.body;
+    assert.match(panel.embeds[0].description, /獨立戰鬥/u);
     const joinId = componentId(panel.components, "加入戰鬥");
     await controller.handle(interaction("join", 3, "400", { custom_id: joinId }));
     assert.equal(calls.at(-2)!.body.type, 6);
@@ -89,12 +106,19 @@ test("DX3 戰鬥 Modal 預填後以 type 6 更新同一面板，重複指令重�
     }));
     assert.equal(calls.at(-2)!.body.type, 6);
     assert.equal(calls.at(-1)!.method, "PATCH");
-    assert.match(calls.at(-1)!.body.content, /行動 9｜HP 20\/25/u);
+    assert.match(calls.at(-1)!.body.embeds[0].description, /行動 9｜HP 20\/25/u);
 
     const publicPatchesBefore = calls.filter((call) => call.url.includes("/channels/200/messages/panel-1") && call.method === "PATCH").length;
     await controller.open(interaction("view", 2, "400"));
     assert.equal(calls.filter((call) => call.url.includes("/channels/200/messages/panel-1") && call.method === "PATCH").length, publicPatchesBefore + 1);
     assert.match(calls.at(-1)!.body.content, /前往面板/u);
+    assert.equal(calls.filter((call) => call.method === "POST" && call.url.endsWith("/channels/200/messages")).length, 1);
+    assert.equal((await trpg.getSession("100", "200"))?.combatOnly, true);
+    await controller.open(interaction("end", 2, "300"), "end");
+    assert.equal(await trpg.getSession("100", "200"), undefined);
+    const closed = calls.findLast((call) => call.url.endsWith("/channels/200/messages/panel-1"))!.body;
+    assert.match(closed.embeds[0].title, /戰鬥已結束/u);
+    assert.deepEqual(closed.components, []);
   } finally {
     globalThis.fetch = originalFetch;
   }

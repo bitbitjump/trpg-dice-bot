@@ -412,7 +412,7 @@ export class Dx3SessionInteractions {
   private async requireSession(guild: string, scope: string): Promise<TrpgSession> {
     const session = await this.trpg.getSession(guild, scope);
     if (!session) throw new Error("目前此範圍沒有進行中的團務");
-    if (session.system !== "dx3") throw new Error("目前團務不是 DX3；開團時請選 Double Cross 3rd");
+    if (session.system !== "dx3" || session.combatOnly) throw new Error("此功能使用 DX3 團務角色資料；請先正式開團");
     return session;
   }
 

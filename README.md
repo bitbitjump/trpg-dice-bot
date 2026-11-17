@@ -97,7 +97,7 @@ docs/04_DND.md             D&D 版本、指令、資料與驗收規格
 
 ## 免費部署：GitHub + Render
 
-完整步驟與驗收見 [部署規格](docs/00_DEPLOYMENT.md)。CoC、DX3 與 D&D 詞條隨 `main` 一起部署。可用 `/cc help term:年齡調整`、`/dx help term:Critical`、`/dx check expression:10DX+5@8>=20`、`/dd help term:優勢` 與 `/dd check` 驗證；開 DX3 團務則使用 `/trpg session start system:Double Cross 3rd` 後再開 `/dx status` 或 `/dx combat`。詳細內容見 [DX3 規格](docs/03_DX3.md)與 [D&D 規格](docs/04_DND.md)。
+完整步驟與驗收見 [部署規格](docs/00_DEPLOYMENT.md)。CoC、DX3 與 D&D 詞條隨 `main` 一起部署。可用 `/cc help term:年齡調整`、`/dx help term:Critical`、`/dx check expression:10DX+5@8>=20`、`/dd help term:優勢` 與 `/dd check` 驗證；`/dx combat` 可直接開獨立戰鬥。要追蹤整團的 DX3 角色狀態，使用 `/trpg session start system:Double Cross 3rd` 後開 `/dx status`。詳細內容見 [DX3 規格](docs/03_DX3.md)與 [D&D 規格](docs/04_DND.md)。
 
 1. 把本專案提交到一個 GitHub Repo。GitHub 只保存程式碼，不保存任何伺服器或使用者資料。
 2. 在 Render 選擇 **New → Blueprint**，連接該 Repo。Render 會讀取根目錄的 `render.yaml`。

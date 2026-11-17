@@ -3,7 +3,9 @@ import test from "node:test";
 import { applyHpDamage, applyMpSpend } from "../src/coc/resources.ts";
 import { MemoryGuildDataStore } from "../src/trpg/guild-data-store.ts";
 import { TrpgService } from "../src/trpg/service.ts";
-import { SequenceRandomSource } from "../src/rng.ts";
+import { CryptoRandomSource, SequenceRandomSource } from "../src/rng.ts";
+import { DiscordHandlers } from "../src/discord/handlers.ts";
+import { FeatureInteractions } from "../src/discord/feature-interactions.ts";
 import { ResourceInteractions } from "../src/discord/resource-interactions.ts";
 
 test("治療表單只問缺少的數值", async () => {
@@ -84,6 +86,35 @@ test("HP 可超出最大值，回血不會扣掉超出的 HP", async () => {
   assert.equal(player.hpDead, undefined);
   assert.match(await service.healHp("1", "2", "4", "4", 20), /HP 4 → 10｜恢復 6/u);
   await assert.rejects(service.initializeResources("1", "2", "4", "4", { mpCurrent: 15, mpMax: 10 }), /目前 MP/u);
+});
+
+test("/cc sc 無團務和 DX3 頻道都能擲，已登記的 CoC SAN 才會回寫", async (context) => {
+  context.mock.method(CryptoRandomSource.prototype, "integer", () => 90);
+  const replies: any[] = [];
+  context.mock.method(globalThis, "fetch", async (_input, init) => {
+    if (init?.method === "PATCH") replies.push(JSON.parse(String(init.body)));
+    return Response.json({ id: "result-message" });
+  });
+  const trpg = new TrpgService(new MemoryGuildDataStore());
+  const features = new FeatureInteractions("fake", "bot", trpg, {} as never);
+  const handlers = new DiscordHandlers("fake", "bot", {} as never, trpg, {} as never, features);
+  const check = (channel: string) => handlers.dispatch("INTERACTION_CREATE", {
+    id: channel, token: channel, type: 2, guild_id: "1", channel_id: channel, member: { user: { id: "4" } },
+    data: { name: "cc", options: [{ name: "sc", type: 1, options: [
+      { name: "san", type: 4, value: 55 }, { name: "loss", type: 3, value: "0/5" },
+    ] }] },
+  });
+  await trpg.startSession("1", "20", "3", ["4"], "dx3");
+  await trpg.startSession("1", "30", "3", ["4"], "coc");
+  await trpg.initializeResources("1", "30", "4", "4", { sanCurrent: 55 });
+  for (const channel of ["10", "20", "30"]) {
+    await check(channel);
+    assert.match(replies.at(-1).content, /SAN：55 → 50/u);
+    assert.equal(replies.at(-1).components[0].components[0].label, "症狀");
+  }
+  assert.equal(await trpg.getSession("1", "10"), undefined);
+  assert.equal((await trpg.getSession("1", "20"))?.players[0]?.sanCurrent, undefined);
+  assert.equal((await trpg.getSession("1", "30"))?.players[0]?.sanCurrent, 50);
 });
 
 test("SAN 一次性檢定不暗中建立資料；有日基準才判斷 1/5 且只提示一次", async () => {

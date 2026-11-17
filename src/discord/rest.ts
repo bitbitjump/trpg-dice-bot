@@ -418,12 +418,14 @@ export async function updateDeferredComponentMessage(
   interaction: { token: string },
   content: string,
   components: unknown[],
+  embeds?: unknown[],
 ): Promise<void> {
   await discordRequest(`/webhooks/${applicationId}/${interaction.token}/messages/@original`, {
     method: "PATCH",
     body: {
       content,
       components,
+      ...(embeds ? { embeds } : {}),
       allowed_mentions: { parse: [] },
     },
   });

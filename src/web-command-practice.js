@@ -1,0 +1,336 @@
+import { classifyCocCheck, growthSucceeds, rollCocPercentile } from "/commands/coc/check-rules.js";
+import { dndCheckCalculation, dndDeathRequest, rollDndCheck, rollDndDamage, rollDndDeath } from "/commands/dnd/check-rules.js";
+import { dx3Calculation, dx3Request, parseDx3Expression, rollDx3 } from "/commands/dx3/check-rules.js";
+
+for (const practice of document.querySelectorAll("[data-command-practice]")) setup(practice);
+
+function setup(practice) {
+  const find = (selector) => practice.querySelector(selector);
+  const lessons = JSON.parse(find("[data-practice-data]").textContent);
+  const controls = find("[data-practice-controls]");
+  const picker = find("[data-command-picker]");
+  const form = find("[data-practice-command]");
+  const error = find("[data-practice-error]");
+  const response = find("[data-practice-response]");
+  const reply = find("[data-practice-reply]");
+  const stepForm = find("[data-practice-step]");
+  const stepFields = find("[data-step-fields]");
+  const stepButton = find("[data-step-button]");
+  const required = find("[data-command-required]");
+  const optional = find("[data-command-optional]");
+  let lesson;
+  let index = 0;
+  let data = {};
+
+  for (const { command, description } of lessons) picker.add(new Option(command + " · " + description, command));
+
+  function draw() {
+    lesson = lessons.find((item) => item.command === picker.value);
+    response.hidden = error.hidden = true;
+    form.elements.command.value = "";
+    form.elements.command.placeholder = lesson.command;
+    find("[data-practice-prompt]").textContent = lesson.prompt;
+    required.replaceChildren(...lesson.options.filter((item) => item.required).map(renderOption));
+    const extras = lesson.options.filter((item) => !item.required);
+    optional.querySelector("div").replaceChildren(...extras.map(renderOption));
+    optional.hidden = extras.length === 0;
+    optional.open = false;
+    data = {};
+    index = 0;
+  }
+
+  function fill() {
+    form.elements.command.value = lesson.command;
+    for (const [key, value] of Object.entries(lesson.sample)) {
+      const input = form.elements.namedItem(key);
+      if (input) {
+        input.value = value;
+        if (optional.contains(input)) optional.open = true;
+      }
+    }
+    form.elements.command.focus();
+  }
+
+  function run(source, operation) {
+    error.hidden = true;
+    try {
+      const values = Object.fromEntries([...new FormData(source)].filter(([, value]) => value !== ""));
+      operation(values);
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+    }
+  }
+
+  function showNext() {
+    const step = data.finished ? undefined : lesson.steps[index];
+    stepForm.hidden = !step;
+    if (!step) return;
+    stepButton.textContent = step.button;
+    stepFields.replaceChildren(...(step.fields ?? []).map(renderStepField));
+  }
+
+  function show(source) {
+    reply.textContent = source.startsWith("$")
+      ? simulate(source.slice(1), data, lesson.command)
+      : source.replace(/\{(\w+)\}/gu, (_, key) => data[key] ?? "—");
+    if (data.repeatStep) { index--; delete data.repeatStep; }
+    response.hidden = false;
+    showNext();
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    run(form, (values) => {
+      if (values.command?.trim().replace(/\s+/gu, " ").toLowerCase() !== lesson.command) throw new Error("這一題請先輸入 " + lesson.command + "。");
+      data = values;
+      index = 0;
+      show(lesson.reply);
+    });
+  });
+  stepForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    run(stepForm, (values) => {
+      const next = lesson.steps[index];
+      Object.assign(data, values);
+      index++;
+      try { show(next.reply); }
+      catch (error) { index--; throw error; }
+    });
+  });
+  picker.addEventListener("change", draw);
+  find("[data-practice-fill]").addEventListener("click", fill);
+  find("[data-practice-reset]").addEventListener("click", () => { draw(); form.elements.command.focus(); });
+  const selected = new URLSearchParams(location.search).get("command");
+  if (lessons.some(({ command }) => command === selected)) picker.value = selected;
+  draw();
+  controls.hidden = false;
+}
+
+function renderOption(option) {
+  const choices = option.choices ?? (option.type === 5 ? [{ name: "是", value: "true" }, { name: "否", value: "false" }] : undefined);
+  const input = inputFor(option.name, choices);
+  input.required = Boolean(option.required);
+  if (!choices && option.type === 4) {
+    input.type = "number";
+    input.step = "1";
+    if (option.min_value !== undefined) input.min = option.min_value;
+    if (option.max_value !== undefined) input.max = option.max_value;
+  } else if (!choices) input.maxLength = option.max_length ?? 100;
+  if (option.type === 6) input.placeholder = "例如 @小雨";
+  if (option.type === 7) input.placeholder = "例如 #跑團";
+  return labeled(option.name, input, option.description);
+}
+
+function renderStepField(field) {
+  const input = inputFor(field.name, field.choices?.map((value) => ({ name: value, value })), field.multiline);
+  if (field.example) input.value = field.example;
+  input.required = field.required ?? true;
+  return labeled(field.label, input);
+}
+
+function inputFor(name, choices, multiline = false) {
+  const input = document.createElement(choices ? "select" : multiline ? "textarea" : "input");
+  input.name = name;
+  if (choices) {
+    input.add(new Option("請選擇", ""));
+    for (const option of choices) input.add(new Option(option.name, option.value));
+  }
+  return input;
+}
+
+function labeled(text, input, description) {
+  const label = document.createElement("label");
+  label.append(text, input);
+  if (description) {
+    const help = document.createElement("small");
+    help.textContent = description;
+    label.append(help);
+  }
+  return label;
+}
+
+function die(sides) { return 1 + Math.floor(Math.random() * sides); }
+function dice(expression, maximize = false) {
+  const terms = expression.normalize("NFKC").toLowerCase().replace(/\s+/gu, "").match(/[+-]?(?:\d*d\d+|\d+)/gu) ?? [];
+  if (!terms.length || terms.join("") !== expression.normalize("NFKC").toLowerCase().replace(/\s+/gu, "")
+    || terms.slice(1).some((term) => !/^[+-]/u.test(term))) {
+    throw new Error("這題練習基本加減骰式，請用 2D6+1 這類寫法。");
+  }
+  let total = 0;
+  const text = terms.map((term, index) => {
+    const sign = term.startsWith("-") ? -1 : 1;
+    const prefix = sign < 0 ? " − " : index ? " + " : "";
+    const [count, sides] = term.replace(/^[+-]/u, "").split("d");
+    const size = Number(sides);
+    if (!sides) { total += sign * Number(count); return prefix + count; }
+    const rolls = Number(count || "1");
+    if (rolls < 1 || rolls > 1000 || size < 1 || size > 1_000_000) throw new Error("這題請用較小的範例骰式。");
+    const values = Array.from({ length: rolls }, () => maximize ? size : die(size));
+    total += sign * values.reduce((sum, value) => sum + value, 0);
+    return prefix + "[" + values.join("+") + "]";
+  }).join("").trim();
+  if (!Number.isSafeInteger(total)) throw new Error("這題請用較小的範例數值。");
+  return { total, text: text + " = " + total };
+}
+
+function simulate(kind, data, command) {
+  const num = (key, base = 0) => Number(data[key] ?? base);
+  switch (kind) {
+    case "dice": {
+      const times = num("times", 1);
+      if (times > 20) throw new Error("網頁練習請先用較少的擲骰次數。");
+      const lines = Array.from({ length: times }, (_, index) => (times > 1 ? (index + 1) + "# " : "") + dice(data.expression).text);
+      return [command === "/sr" ? "只有你看得到｜暗骰" : "公開擲骰", data.comment, ...lines].filter(Boolean).join("\n");
+    }
+    case "help": return data.topic === "robot" ? "全域指令｜擲骰 /r、暗骰 /sr、骰表 /table、團務 /trpg。" : "骰塔支援 CoC 7 版、Double Cross 3rd 和 D&D 5e。";
+    case "thread": return data.action === "here" ? "已把指定分流資料合併到目前團務。" : "已建立「" + (data.title || "團務分流") + "」，已邀請 " + (data.players || "範例玩家") + "。";
+    case "tableImport": {
+      const lines = data.tableText.trim().split(/\r?\n/u).filter((line) => line.trim());
+      const directive = lines.find((line) => /^@dice\s+/iu.test(line))?.split(/\s+/u)[1];
+      const entries = lines.filter((line) => /^#\s*-?\d+(?:\s*-\s*-?\d+)?\s+.+/u.test(line));
+      if (!directive || !entries.length) throw new Error("請填 @dice 骰式，以及 #1-3 內容 格式的條目。");
+      dice(directive);
+      return "已模擬匯入「" + data.name + "」｜" + directive.toUpperCase() + "｜" + entries.length + " 個條目。";
+    }
+    case "tableDelete": return data.confirm === "true" ? "已刪除「" + data.name + "」。" : "請將 confirm 選為「是」後再送出。";
+    case "cocCheck": {
+      const known = { "偵查": 60, "聆聽": 45, "力量": 55 };
+      const target = /^\d+$/u.test(data.target) ? Number(data.target) : Object.hasOwn(known, data.target) ? known[data.target] : undefined;
+      if (target === undefined) throw new Error("這張練習角卡有偵查、聆聽、力量，也可直接填數值。");
+      const { text, result } = rollCocPercentile(target, num("bonus"), { integer: (min, max) => min - 1 + die(max - min + 1) });
+      return (data.skill || data.target) + "｜" + text + " → " + result.level + "\n一般 " + result.regular + "｜困難 " + result.hard + "｜極難 " + result.extreme;
+    }
+    case "san": {
+      const pair = data.loss.split("/");
+      if (pair.length !== 2 || !pair[0].trim() || !pair[1].trim()) throw new Error("請填成功損失／失敗損失，例如 0/1d6。");
+      const current = num("san");
+      const check = classifyCocCheck(current, die(100));
+      const success = check.roll <= current && check.level !== "大失敗";
+      const loss = dice(pair[success ? 0 : 1], check.level === "大失敗");
+      if (loss.total < 0) throw new Error("SAN 損失必須是非負數。");
+      const final = Math.max(0, current - loss.total);
+      data.finished = final === 0 || loss.total < 5;
+      return "SAN 檢定：1D100 = " + check.roll + " → " + check.level + "\n損失 " + loss.text + "\nSAN " + current + " → " + final
+        + (final === 0 ? "\nSAN 歸零。" : loss.total >= 5 ? "\n已達單次損失門檻，可另外進行 INT 檢定。" : "");
+    }
+    case "sanInt": {
+      const value = num("int");
+      const check = classifyCocCheck(value, die(100));
+      return "INT 檢定：1D100 = " + check.roll + "｜INT " + value + "\n" + (check.roll <= value ? "角色理解了恐怖，進入臨時性瘋狂。" : "角色壓抑了記憶。");
+    }
+    case "hp":
+    case "mp": {
+      const hp = kind === "hp";
+      const current = num("current", hp ? 10 : 7), max = num("max", hp ? 12 : 10);
+      const restore = ["heal", "restore"].includes(data.action);
+      const amount = num("amount");
+      const next = restore ? Math.max(current, Math.min(max, current + amount)) : Math.max(0, current - amount);
+      const surplus = !hp && !restore ? Math.max(0, amount - current) : 0;
+      return kind.toUpperCase() + " " + current + "/" + max + " → " + next + "/" + max + (surplus ? "\nMP 不足的 " + surplus + " 點按 HP 傷害處理。" : "");
+    }
+    case "luck": {
+      const current = num("current", 42);
+      if (data.action === "avoid-death") return "練習角色沒有達到 Pulp 避免死亡的條件。";
+      if (data.action === "spend") {
+        const amount = num("amount");
+        if (amount <= 0 || amount > current) throw new Error("請填正數，並確認有足夠的 Luck 可花費。");
+        return "Luck " + current + " → " + (current - amount);
+      }
+      const roll = die(100);
+      return "Luck 回復檢定 1D100 = " + roll + "｜" + (roll > current ? "Luck 回復到 " + (current + die(10)) : "Luck 維持 " + current);
+    }
+    case "growth": {
+      if (data.value === undefined && !data.name) return "本場成功技能｜偵查 60、聆聽 45。";
+      if (data.value === undefined || !data.name) throw new Error("單項成長需要同時填 value 和 name。");
+      const roll = die(100), value = num("value"), gain = growthSucceeds(value, roll) ? die(10) : 0;
+      data.finished = true;
+      return data.name + "｜1D100 = " + roll + "｜" + value + " → " + (value + gain);
+    }
+    case "heal": {
+      const hp = data.hp.match(/^(\d+)\/(\d+)$/u);
+      if (!hp) throw new Error("HP 請填目前／最大，例如 6/12。");
+      const isMedicine = command.endsWith(" medicine");
+      const value = num("value");
+      const target = isMedicine && (data.late === "是" || data.late === "true") ? Math.floor(value / 2) : value;
+      const roll = die(100);
+      const success = roll <= target && classifyCocCheck(value, roll).level !== "大失敗";
+      if (!success) return "1D100 = " + roll + "｜門檻 " + target + "｜失敗，HP 維持 " + data.hp;
+      const healed = isMedicine ? die(3) : 1;
+      return "1D100 = " + roll + "｜門檻 " + target + "\n回復 " + healed + " HP｜" + data.hp + " → " + Math.min(Number(hp[2]), Number(hp[1]) + healed) + "/" + hp[2];
+    }
+    case "buff": {
+      const every = num("every");
+      if (!Number.isSafeInteger(every) || every <= 0) throw new Error("回合頻率需為正整數。請重新練習並修改。");
+      const round = data.round = (data.round ?? 1) + 1;
+      if (round % every !== 0) {
+        data.repeatStep = true;
+        return "進入第 " + round + " 輪。效果登記為每 " + every + " 輪，本輪未觸發。";
+      }
+      const roll = dice(data.expression);
+      const change = data.resource === "HP"
+        ? "\nHP 8/10 → " + Math.max(0, Math.min(10, 8 + roll.total)) + "/10"
+        : data.resource === "無" ? "\n僅提醒。" : "\n" + data.resource + " 套用變動 " + roll.total;
+      return "進入第 " + round + " 輪。\n" + (command === "/cc hbuff" ? "只有 KP 看得到｜" : "") + data.effectName + "｜" + roll.text + change;
+    }
+    case "opposed": {
+      const a = classifyCocCheck(num("a_value"), die(100)), b = classifyCocCheck(num("b_value"), die(100));
+      return data.a_name + "：" + a.roll + " → " + a.level + "\n" + data.b_name + "：" + b.roll + " → " + b.level;
+    }
+    case "createFirst":
+    case "createSecond":
+    case "createThird": {
+      const [count, formula] = kind === "createFirst" ? [7, "3d6"] : kind === "createSecond" ? [4, "2d6+6"] : [2, "3d6"];
+      const values = Array.from({ length: count }, () => dice(formula));
+      return data.display === "compact" ? values.map(({ total }) => total + "→" + total * 5).join("｜")
+        : values.map(({ total, text }, index) => (index + 1) + "# " + text.split(" = ")[0] + " × 5 = " + total * 5).join("\n");
+    }
+    case "trait": return data.name ? "只有你看得到｜搜尋特徵「" + data.name + "」。" : "只有你看得到｜特徵面板：擲骰、瀏覽與搜尋。";
+    case "ccCombat":
+    case "dxCombat": {
+      const system = kind === "ccCombat" ? "CoC" : "DX3";
+      if (data.action === "end" || data.action === "next") {
+        data.finished = true;
+        return data.action === "end" ? system + "｜已結束戰鬥。" : system + "｜已請主持人處理下一回合。";
+      }
+      return system + "｜獨立戰鬥準備\n參戰名單目前為空。玩家可先按加入戰鬥。";
+    }
+    case "dxCheck": {
+      const request = data.expression ? parseDx3Expression(data.expression) : dx3Request();
+      const result = rollDx3(request, () => die(10));
+      const details = result.rounds.slice(0, 12).map((round, index) => "第 " + (index + 1) + " 輪 [" + round.values.join(", ") + "]｜Critical " + round.criticals);
+      return [...details, "達成值 " + dx3Calculation(result) + (request.target === undefined ? "" : "｜目標 " + request.target + "｜" + (result.success ? "成功" : "失敗"))].join("\n");
+    }
+    case "dxDamage": {
+      const count = Math.floor(num("achieved") / 10) + 1;
+      if (count > 1000) throw new Error("這題請用較小的範例達成值。");
+      const values = Array.from({ length: count }, () => die(10));
+      return count + "D10 [" + values.join("+") + "] + 攻擊力 " + num("attack") + " = " + (values.reduce((sum, value) => sum + value, 0) + num("attack"));
+    }
+    case "backtrack": {
+      const count = data.method === "倍振" ? 8 : 4;
+      const rolled = dice(count + "d10");
+      return count + "D10 " + rolled.text + "\n侵蝕率 115% → " + Math.max(0, 115 - rolled.total) + "%";
+    }
+    case "dndCheck": {
+      const result = rollDndCheck({ kind: data.kind, mode: data.mode, ability: num("ability"), proficiency: num("proficiency"), other: num("other"),
+        dc: data.dc === undefined ? undefined : num("dc"), version: data.version }, () => die(20));
+      return "D20 [" + result.values.join(", ") + "]｜採用 " + result.selected + "\n" + dndCheckCalculation(result)
+        + (result.success === undefined ? "" : result.success ? " → 成功" : " → 失敗");
+    }
+    case "dndDamage": {
+      const result = rollDndDamage({ dice: data.dice, critical: data.critical === "true", ability: num("ability"), magic: num("magic"), other: num("other"), version: data.version }, die);
+      return "[" + result.values.join("+") + "]｜屬性 " + result.request.ability + "｜魔法 " + result.request.magic + "｜其他 " + result.request.other + "\n總傷害 " + result.total;
+    }
+    case "dndDeath": {
+      const request = dndDeathRequest({ successes: num("successes"), failures: num("failures"), mode: data.mode, version: data.version });
+      const result = rollDndDeath(request, () => die(20));
+      data.successes = result.successes;
+      data.failures = result.failures;
+      data.finished = ["revive", "stable", "dead"].includes(result.outcome);
+      const outcome = { revive: "恢復 1 HP", stable: "穩定", dead: "死亡" }[result.outcome];
+      return "D20 [" + result.values.join(", ") + "]｜採用 " + result.selected + "\n成功 " + result.successes + "/3｜失敗 " + result.failures + "/3" + (outcome ? "｜" + outcome : "");
+    }
+    default: throw new Error("這個練習目前無法執行。");
+  }
+}

@@ -1,4 +1,3 @@
-import { parseDiceExpression } from "../parser.ts";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
 import { DiceEvaluationError } from "../errors.ts";
 import { parseTextRoll, rollTextDice } from "./text-roll.ts";
@@ -314,10 +313,11 @@ export class DiscordHandlers {
   }
 
   private async handleCc(interaction: Interaction): Promise<void> {
-    const context = guildContext(interaction);
     const sub = interaction.data?.options?.[0];
     if (!sub) throw new Error("缺少 cc 子指令");
-    if (["check", "sc", "status", "hp", "mp", "luck", "item", "growth", "opposed", "buff", "hbuff", "time", "heal", "combat", "chase", "npc"].includes(sub.name)) {
+    if (sub.name === "sc") { await this.handleSc(interaction, sub); return; }
+    const context = guildContext(interaction);
+    if (["status", "hp", "mp", "luck", "buff", "hbuff", "time", "heal", "combat", "chase", "npc"].includes(sub.name)) {
       const session = await this.trpg.getSession(context.guildId, context.channelId);
       if (session?.system === "dx3") throw new Error("目前團務是 DX3；請使用 /dx 指令");
     }
@@ -341,10 +341,6 @@ export class DiscordHandlers {
       }
       case "help": {
         await this.handleCocHelp(interaction, requiredNested<string>(sub, "term"));
-        return;
-      }
-      case "sc": {
-        await this.handleSc(interaction, sub);
         return;
       }
       case "status": {
@@ -404,8 +400,6 @@ export class DiscordHandlers {
         return;
       }
       case "item": {
-        const session = await this.trpg.getSession(context.guildId, context.channelId);
-        if (!session?.playerUserIds.includes(context.userId)) throw new Error("你必須先登記為目前團務玩家");
         await this.features.showItemModal(interaction, context.guildId, context.channelId, context.userId, requiredNested<string>(sub, "name"));
         return;
       }
@@ -482,20 +476,7 @@ export class DiscordHandlers {
       }
       case "buff":
       case "hbuff": {
-        const expression = nestedOption<string>(sub, "expression");
-        const target = nestedOption<string>(sub, "player");
-        if (!expression || !target) { await this.buffs.open(interaction, sub.name === "hbuff", expression); return; }
-        parseDiceExpression(expression);
-        const resourceValue = nestedOption<string>(sub, "resource");
-        const buff = await this.trpg.addBuff(context.guildId, context.channelId, context.userId, target, {
-          expression,
-          resource: resourceValue && resourceValue !== "none" ? resourceValue as "HP" | "MP" | "SAN" | "Luck" : undefined,
-          note: nestedOption<string>(sub, "note") ?? "",
-          everyRounds: nestedOption<number>(sub, "every") ?? 1,
-          hidden: sub.name === "hbuff",
-        });
-        await this.reply(interaction, "效果已建立。", true);
-        if (sub.name !== "hbuff") await sendInteractionFollowup(this.applicationId, interaction.token, `已為 <@${target}> 建立效果：${escapeMarkdown(buff.note || "未命名")}｜${escapeMarkdown(buff.expression)}｜每 ${buff.everyRounds} 回合`, false);
+        await this.buffs.open(interaction, sub.name === "hbuff");
         return;
       }
       case "opposed": {
@@ -744,8 +725,11 @@ export class DiscordHandlers {
     const san = requiredNested<number>(subcommand, "san");
     const pair = requiredNested<string>(subcommand, "loss");
     const [successLoss, failureLoss] = validateSanLossPair(pair);
-    const initialSession = interaction.guild_id && interaction.channel_id ? await this.trpg.getSession(interaction.guild_id, interaction.channel_id) : undefined;
-    const trackedSan = initialSession?.players.find((player) => player.userId === actorId(interaction))?.sanCurrent;
+    const { guild_id: guild, channel_id: channel } = interaction;
+    const userId = actorId(interaction);
+    const session = guild && channel ? await this.trpg.getSession(guild, channel) : undefined;
+    const coc = session?.system === "coc" && session.playerUserIds.includes(userId) ? session : undefined;
+    const trackedSan = coc?.players.find((player) => player.userId === userId)?.sanCurrent;
     if (trackedSan !== undefined && trackedSan !== san) throw new Error("目前 SAN 已變更，請用最新值重新檢定；尚未擲骰");
     const result = runSanCheck(san, successLoss, failureLoss);
     const lines = [
@@ -757,16 +741,16 @@ export class DiscordHandlers {
     ];
     if (result.temporaryInsanityThreshold) lines.push("單次損失 5 點以上，已達臨時性瘋狂判定門檻；仍需進行 INT 檢定。");
     if (result.permanentInsanity) lines.push("SAN 已歸零：永久性瘋狂。");
-    const userId = actorId(interaction);
-    if (interaction.guild_id && interaction.channel_id) {
-      const notice = await this.trpg.applySanResult(interaction.guild_id, interaction.channel_id, userId, san, result.remainingSan, result.loss);
+    if (guild && channel && coc && trackedSan !== undefined) {
+      const notice = await this.trpg.applySanResult(guild, channel, userId, san, result.remainingSan, result.loss, coc.sessionId);
       if (notice) lines.push(notice);
     }
-    if (result.temporaryInsanityThreshold && interaction.channel_id) {
-      await this.replyWithComponents(interaction, lines.join("\n"), this.features.sanSymptomComponents(userId, interaction.channel_id, interaction.guild_id, initialSession?.sessionId, initialSession?.scopeId));
+    if (result.temporaryInsanityThreshold && channel) {
+      await this.replyWithComponents(interaction, lines.join("\n"), this.features.sanSymptomComponents(userId, channel, coc ? guild : undefined, coc?.sessionId, coc?.scopeId));
     } else {
       await this.reply(interaction, lines.join("\n"), false);
     }
+    if (guild && channel && coc && trackedSan !== undefined) await this.resources.refresh(guild, channel);
   }
 
   private async handleHelp(interaction: Interaction): Promise<void> {
@@ -836,12 +820,13 @@ export class DiscordHandlers {
         if (current.sessionId === session.sessionId) current.signupPanel = { channelId: context.channelId, messageId: message.id };
       });
       if (session.combat) await this.scenes.refresh(context.guildId, context.channelId);
+      if (session.dx3?.combat) await this.dx3Combat.refresh(context.guildId, context.channelId, true);
       return;
     }
     if (group.name === "session" && sub.name === "end") {
       const session = await this.trpg.getSession(context.guildId, context.channelId);
       if (!session) throw new Error("目前此範圍沒有進行中的團務");
-      if (session.combatOnly) throw new Error("目前只有獨立戰鬥，請用 /cc combat action:end 結束");
+      if (session.combatOnly) throw new Error(`目前只有獨立戰鬥，請從 /${session.system === "dx3" ? "dx" : "cc"} combat 面板結束`);
       if (session.kpUserId !== context.userId) throw new Error("只有目前團務 KP 可以結束團務");
       const pending = await this.trpg.sessionPendingSummary(context.guildId, context.channelId);
       const deleting = session.system === "dx3"

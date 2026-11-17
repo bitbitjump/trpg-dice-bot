@@ -35,6 +35,7 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   const ccHelp = cc.options.find((item: any) => item.name === "help");
   assert.equal(ccHelp.options[0].name, "term");
   assert.equal(ccHelp.options[0].required, true);
+  for (const name of ["buff", "hbuff"]) assert.equal(cc.options.find((item: any) => item.name === name).options, undefined);
   const ccCheck = cc.options.find((item: any) => item.name === "check");
   assert.deepEqual(ccCheck.options.map((item: any) => [item.name, item.type, item.required]), [["target", 3, true], ["note", 3, false], ["skill", 3, false], ["bonus", 4, false]]);
   assert.deepEqual(ccCheck.options.find((item: any) => item.name === "bonus").choices.map((choice: any) => choice.value), [0, 1, 2, -1, -2]);
@@ -63,7 +64,7 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
 
   const dx3 = COMMANDS.find((command) => command.name === "dx")! as any;
   assert.deepEqual(dx3.options.map((item: any) => item.name), ["check", "status", "combo", "lois", "backtrack", "combat", "damage", "help"]);
-  assert.deepEqual(dx3.options[0].options.map((item: any) => item.name), ["expression", "dice", "critical", "modifier", "target", "note"]);
+  assert.deepEqual(dx3.options[0].options.map((item: any) => item.name), ["expression"]);
   assert.deepEqual(dx3.options.find((item: any) => item.name === "combat").options[0].choices.map((item: any) => item.value), ["start", "next", "end"]);
   assert.deepEqual(dx3.options.find((item: any) => item.name === "damage").options.map((item: any) => [item.name, item.required]), [["achieved", true], ["attack", false], ["note", false]]);
   assert.equal(dx3.options.find((item: any) => item.name === "help").options[0].required, false);

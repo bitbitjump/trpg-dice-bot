@@ -24,7 +24,7 @@ export class CheckInteractions {
     const recorded = await this.trpg.recordCocCheck(interaction.guild_id, interaction.channel_id, { userId: actor, targetValue: target, roll: result.roll, level: result.level, ...(bonus ? { bonus } : {}), source: sourceName ? "sheet" : "manual", skillName: skill, attributeName, note, growthEligible: Boolean(skill) && eligible }, event);
     const label = sourceName ?? skill;
     const dice = bonus ? text : `1D100 = ${String(result.roll).padStart(2, "0")}`;
-    const content = [`**${safe(label ?? note ?? "檢定")} ${target}**`, ...(label && note ? [`備註：${safe(note)}`] : []), dice, `**${result.level}**`, `一般：${result.regular}｜困難（÷2）：${result.hard}｜極難（÷5）：${result.extreme}`, ...(!recorded ? ["目前未開團，本次檢定不計入場次紀錄。"] : [])].join("\n");
+    const content = [`**${safe(label ?? note ?? "檢定")} ${target}**`, ...(label && note ? [`備註：${safe(note)}`] : []), dice, `**${result.level}**`, `一般：${result.regular}｜困難（÷2）：${result.hard}｜極難（÷5）：${result.extreme}`, ...(!recorded ? ["本次未寫入 CoC 場次紀錄。"] : [])].join("\n");
     await updateDeferredComponentMessage(this.applicationId, interaction, content, []);
     if (!recorded) return;
     const session = await this.trpg.getSession(interaction.guild_id, interaction.channel_id);
