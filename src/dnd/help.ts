@@ -1,5 +1,7 @@
 import type { CocHelpIndex } from "../coc/help.ts";
 import { CocHelpIndex as SharedHelpIndex } from "../coc/help.ts";
+import { normalizeHelpTerm } from "../coc/help.ts";
+import { loadSrdHelpEntries } from "./srd-help.ts";
 
 export const DND_HELP_FILES = [
   "dnd_規則詞條.csv",
@@ -14,5 +16,32 @@ export const DND_HELP_FILES = [
 ] as const;
 
 export function loadDndHelp(): Promise<CocHelpIndex> {
-  return SharedHelpIndex.loadMany(DND_HELP_FILES.map((name) => new URL(`../../data/${name}`, import.meta.url)));
+  return loadDetailedDndHelp();
+}
+
+async function loadDetailedDndHelp(): Promise<CocHelpIndex> {
+  const base = await SharedHelpIndex.loadMany(DND_HELP_FILES.map((name) => new URL(`../../data/${name}`, import.meta.url)));
+  const detailed = await loadSrdHelpEntries();
+  const replaceableKinds = new Set(["spell", "feat", "class", "species", "background"]);
+  const withoutEdition = (term: string) => normalizeHelpTerm(term).replace(/(?:（?2024）?|新版)$/u, "");
+  for (const generated of detailed.entries.filter((entry) => entry.sourceBasis.includes("5.2.1"))) {
+    const generatedTerms = new Set([generated.key, ...generated.aliases].map(withoutEdition));
+    const summary = base.allEntries().find((entry) => entry.kind === generated.kind
+      && [entry.key, ...entry.aliases].some((term) => generatedTerms.has(withoutEdition(term))));
+    if (summary) generated.publicText = `中文摘要：${summary.publicText}\n\n${generated.publicText}`;
+  }
+  const retained = base.allEntries().filter((entry) => !replaceableKinds.has(entry.kind)
+    || ![entry.key, ...entry.aliases].some((term) => detailed.replacedTerms.has(normalizeHelpTerm(term))));
+  const usedTerms = new Map<string, string>();
+  for (const entry of retained) for (const term of [entry.key, ...entry.aliases]) usedTerms.set(normalizeHelpTerm(term), entry.key);
+  for (const entry of detailed.entries) {
+    entry.aliases = entry.aliases.map((alias) => {
+      const normalized = normalizeHelpTerm(alias);
+      if (!usedTerms.has(normalized) || usedTerms.get(normalized) === entry.key) return alias;
+      const suffix = entry.kind === "spell" ? " Spell" : ` ${entry.kind}`;
+      return alias.endsWith(suffix) ? alias : alias + suffix;
+    });
+    for (const term of [entry.key, ...entry.aliases]) usedTerms.set(normalizeHelpTerm(term), entry.key);
+  }
+  return SharedHelpIndex.fromEntries([...retained, ...detailed.entries]);
 }

@@ -371,8 +371,9 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       ['/dd check','開啟 D&D 5e 檢定、豁免、攻擊或先攻面板。'],
       ['/dd death','在同一面板追蹤 D&D 死亡豁免。'],
       ['/dd login／sheet','綁定並私密瀏覽 D&D Google 試算表角卡。'],
-      ['/dd build','依職業、等級、種族與背景列出 2024 角色能力。'],
-      ['/dd spell／feat','依名稱、職業、環級、學派或分類查法術與專長。'],
+      ['/dd build','依職業、分支、等級、種族、背景與版次列出角色能力。'],
+      ['/dd spell／feat','2014 預設、2024 並存；單項顯示完整 SRD 資料卡。'],
+      ['/dd class／species／background','查完整職業、分支、種族、亞種與背景資料。'],
       ['/dd choose','把法術、專長、技能、特性或分支保存到 Discord 角色設定。'],
       ['/privacy','查看骰塔的資料保存與隱私說明。']
     ];
@@ -629,11 +630,16 @@ function renderCommandsPage(displayName: string): string {
       ["/dd damage dice:1d8 ability:3", "列出每顆傷害骰、各修正來源與總傷害"],
       ["/dd death", "在原訊息追蹤死亡豁免成功與失敗"],
       ["/dd login url:<Google 試算表>", "唯讀匯入 D&D 角卡；再用 /dd sheet 私密瀏覽"],
-      ["/dd build class:法師 level:5", "列出截至目前等級取得的職業能力；綁定角卡後可預填"],
-      ["/dd spell class:法師 level:3 school:塑能", "按職業、環級與學派列出法術"],
-      ["/dd feat category:起源", "按起源、一般、戰鬥風格或史詩恩惠分類列出專長"],
+      ["/dd build class:法師 level:5 version:2014", "列出截至目前等級取得的舊版職業與分支能力；綁定角卡後可預填"],
+      ["/dd spell term:人類定身術 version:2014", "顯示環階、學派、施法時間、射程、構材、持續時間、效果、升環、職業與來源"],
+      ["/dd spell class:法師 level:3 school:塑能", "按職業、環級、學派與版次列出法術；預設 2014"],
+      ["/dd feat category:起源 version:2024", "按版次與專長分類列出或展開完整內容"],
+      ["/dd class term:法師", "查看完整核心職業、職業表欄位與逐級能力"],
+      ["/dd class term:塑能學派", "查看完整職業分支與取得等級"],
+      ["/dd species term:人類", "查看種族／亞種及所有特性"],
+      ["/dd background term:侍僧", "查看背景提供的技能、工具、裝備與特性"],
       ["/dd choose kind:法術 name:火球術", "把角色選擇保存到 Discord；不回寫 Google Sheet"],
-      ["/dd help", "瀏覽 D&D 規則分類；預設 2024 新版"],
+      ["/dd help", "瀏覽 D&D 規則分類；預設 2014 舊版，2024 新版並存"],
       ["/dd help term:優勢", "查詢規則、職業、背景、法術、專長、生物、工具或世界觀"],
     ]],
   ] as const;
@@ -696,9 +702,10 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
       ["本職技能", entry.occupationSkills],
       ["信用評級", entry.creditRating],
     ].flatMap(([label, value]) => value ? [`<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`] : []).join("");
-    return `<article class="rule-entry">
+    const englishAlias = selected.id === "dnd" ? entry.aliases.find((alias) => /[A-Za-z]/u.test(alias))?.replace(/[ \t]+(?:2014|2024)$/u, "") : undefined;
+    return `<article class="rule-entry${selected.id === "dnd" ? " dnd-rule-card" : ""}">
       <p class="rules-category">${link("category", entry.category, entry.category.replaceAll("/", " › "))}</p>
-      <h2>${escapeHtml(entry.key)}</h2>
+      <h2>${escapeHtml(entry.key)}${englishAlias ? ` <small>${escapeHtml(englishAlias)}</small>` : ""}</h2>
       ${ruleBody(entry.publicText)}
       ${occupation ? `<dl>${occupation}</dl>` : ""}
       ${kpPanel(entry.kpQuickReference)}
@@ -769,6 +776,9 @@ const RULES_CSS = `
   .rule-steps li + li{margin-block-start:.65rem}
   .rule-entry{padding:.85rem 1rem;border:1px solid #454a58;border-radius:.65rem;background:#2b2e35;overflow-wrap:anywhere}
   .rule-entry h2{font-size:1.35rem}
+  .dnd-rule-card h2{color:#e7a12a;border-bottom:2px solid #d89012;padding-bottom:.55rem}
+  .dnd-rule-card h2 small{color:#d6b46f;font-family:Georgia,serif;font-size:.78em;font-weight:500}
+  .dnd-rule-card .rules-category{color:#84bff3}
   .rule-entry h3{font-size:1rem;margin-bottom:.4rem}
   .rule-entry p{line-height:1.65;white-space:pre-line}
   .rule-entry pre{max-width:100%;overflow:auto;padding:.65rem;background:#191c22;border-radius:.5rem}

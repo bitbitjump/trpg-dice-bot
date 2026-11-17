@@ -117,6 +117,34 @@ test("D&D 死亡豁免在原面板累積並可重設", async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("D&D 詳細查詢使用私人分頁並在原訊息切換", async () => {
+  const calls: Array<{ url: string; body: any }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    calls.push({ url: String(input), body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const controller = new DndInteractions("app");
+    const base = { guild_id: "guild", channel_id: "channel", member: { user: { id: "user" } } };
+    await controller.openCatalog(interaction("catalog", 2, base), `${"第一頁內容。".repeat(260)}\n${"第二頁內容。".repeat(260)}`);
+    const opened = calls.at(-1)!.body;
+    assert.equal(opened.data.flags, 64);
+    assert.match(opened.data.content, /第 1／[23] 頁/u);
+    const nextId = componentId(opened.data.components, "下一頁");
+    await controller.handle(interaction("catalog-next", 3, { ...base, data: { custom_id: nextId } }));
+    assert.equal(calls.at(-2)!.body.type, 6);
+    const updated = calls.at(-1)!;
+    assert.match(updated.url, /\/messages\/@original$/u);
+    assert.match(updated.body.content, /第 2／[23] 頁/u);
+
+    const stale = await controller.handle(interaction("catalog-stale", 3, { ...base, data: { custom_id: nextId } }));
+    assert.equal(stale, true);
+    assert.match(calls.at(-1)!.body.data.content, /面板已經更新/u);
+    assert.equal(calls.at(-1)!.body.data.flags, 64);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 function interaction(id: string, type: number, extra: Partial<FeatureInteraction>): FeatureInteraction { return { id, token: `token-${id}`, type, ...extra }; }
 function componentId(rows: any[], label: string): string { for (const row of rows) for (const component of row.components ?? []) if (component.label === label) return component.custom_id; throw new Error(`找不到按鈕 ${label}`); }
 function modalValues(values: Record<string, string>): any[] { return Object.entries(values).map(([custom_id, value]) => ({ type: 1, components: [{ type: 4, custom_id, value }] })); }

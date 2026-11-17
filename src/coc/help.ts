@@ -70,6 +70,14 @@ export class CocHelpIndex {
     return new CocHelpIndex(entries);
   }
 
+  static fromEntries(entries: readonly CocHelpEntry[]): CocHelpIndex {
+    return new CocHelpIndex(entries.map((entry) => ({
+      ...entry,
+      aliases: [...entry.aliases],
+      related: [...entry.related],
+    })));
+  }
+
   search(term?: string, { partial = false } = {}): CocHelpResult {
     if (!term?.trim()) {
       return { type: "home", categories: this.topCategories() };

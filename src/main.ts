@@ -111,8 +111,8 @@ const webServer = startWebServer({
     { id: "pulp", label: "Pulp Cthulhu", index: pulpHelp, example: "英雄原型、幸運、避免死亡",
       description: "CoC 7 版的擴充規則。共用規則可切回 CoC 7 版查詢。" },
     { id: "dx3", label: "Double Cross 3rd", index: dx3Help, example: "判定、Critical、侵蝕率" },
-    { id: "dnd", label: "D&D 5e（2024／2014）", index: dndHelp, example: "優勢、死亡豁免、戰士、長劍",
-      description: "預設以 2024 新版（SRD 5.2.1）解釋；2014 相容詞條會明確標示。" },
+    { id: "dnd", label: "D&D 5e（2014／2024）", index: dndHelp, example: "人類定身術、法師、塑能學派、人類",
+      description: "預設顯示 2014 舊版（SRD 5.1）；2024 新版（SRD 5.2.1）以版次分類與名稱後綴並存。" },
   ],
   handleHttpInteraction: config.discordPublicKey ? createHttpInteractionHandler({
     publicKey: config.discordPublicKey,

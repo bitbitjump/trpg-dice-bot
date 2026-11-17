@@ -8,6 +8,10 @@ data/*
 !data/dnd_職業.csv
 !data/dnd_工具.csv
 !data/dnd_世界觀.csv
+!data/dnd_srd_2024.json
+!data/dnd_srd_2014.json
+!data/dnd_zh_names.json
+!data/DND_SRD_LICENSE.md
 !data/coc_gaslight_traits.json
 !data/coc_insanity_tables.json
 *.log
