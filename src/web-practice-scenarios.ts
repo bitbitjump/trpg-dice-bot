@@ -118,11 +118,13 @@ export const PRACTICE_STORIES: Record<string, Story[]> = {
       stage("/dd class", "你要做 2014 規則的戰士。先查戰士職業和分支。", { sample: { term: "戰士" }, fields: ["term"] }),
       stage("/dd species", "角色是矮人。核對種族特性。", { sample: { term: "矮人" }, fields: ["term"] }),
       stage("/dd background", "角色當過士兵。查背景和熟練項目。", { sample: { term: "士兵" }, fields: ["term"] }),
-      stage("/dd build", "把戰士第 3 級、矮人和士兵合在一起，確認這個等級能取得什麼。", { sample: { class: "戰士", level: "3", species: "矮人", background: "士兵" }, fields: ["class", "level", "species", "background"], reply: "只有你看得到｜{class} {level} 級｜{species}｜{background}\n實際面板會列出截至該等級的職業特性與取得等級。" }),
+      stage("/dd growth", "把戰士、職業分支、矮人、士兵與升到的等級填進面板，確認這一級新獲得什麼、還要選什麼。", { sample: { class: "戰士", level: "3", subclass: "勇士", species: "矮人", background: "士兵" }, fields: ["class", "level", "subclass", "species", "background"], reply: "只有你看得到｜{class}升到 {level} 級｜{species}｜{background}\n實際面板只列本級新能力、進程變化與必選項目，並可原地查看法術、專長和分支。" }),
+      stage("/dd build", "如果要回顧角色從 1 級累積到目前的全部能力，再使用相容的 build 查詢。", { sample: { class: "戰士", level: "3", species: "矮人", background: "士兵" }, fields: ["class", "level", "species", "background"] }),
       stage("/dd login", "你已填好範例角色卡。用公開可讀的連結讓骰塔綁定。"),
       stage("/dd sheet", "打開角卡私密面板，確認已綁定角色的技能。"),
     ] },
-    { id: "dd-spells", title: "升級後補角卡：選法術、查專長與同步", stages: [
+    { id: "dd-spells", title: "升級後補角卡：先看本級選擇，再選法術與同步", stages: [
+      stage("/dd growth", "你的法師上升到 5 級。先由升級面板確認新法術環級和本級必選項目。", { sample: { class: "法師", level: "5", subclass: "塑能學派", species: "人類", background: "侍僧" }, fields: ["class", "level", "subclass", "species", "background"] }),
       stage("/dd spell", "你的法師上升到 5 級。查新法術「火球術」，確認環級和施放資訊。", { sample: { term: "火球術" }, fields: ["term"], remember: ["term"], reply: "只有你看得到｜法術「{term}」的詳細資料。\n實際詞條包含環級、施放時間、距離、成分和持續時間。" }),
       stage("/dd feat", "同時核對一項角色要用的專長。", { sample: { term: "擒抱者" }, fields: ["term"], reply: "只有你看得到｜專長「{term}」的詳細資料和適用版本。" }),
       stage("/dd choose", "角卡已綁定。把剛查到的法術記進目前的 Discord 角色設定。", { reuse: { name: "term" } }),

@@ -43,7 +43,7 @@ import { Dx3SessionInteractions } from "../dx3/session-interactions.ts";
 import { Dx3CombatInteractions } from "../dx3/combat-interactions.ts";
 import { rollDx3Damage } from "../dx3/session.ts";
 import { DndInteractions } from "../dnd/interactions.ts";
-import { formatBackgroundCatalog, formatClassCatalog, formatDndBuild, formatFeatCatalog, formatSpeciesCatalog, formatSpellCatalog } from "../dnd/catalog.ts";
+import { dndGrowthRequest, formatBackgroundCatalog, formatClassCatalog, formatDndBuild, formatFeatCatalog, formatSpeciesCatalog, formatSpellCatalog } from "../dnd/catalog.ts";
 import type { DndSheetBinding, DndSheetClient } from "../dnd/sheet-client.ts";
 import { DndSheetError } from "../dnd/sheet-client.ts";
 import type { DndSheetBindingStore } from "../dnd/sheet-binding-store.ts";
@@ -664,6 +664,17 @@ export class DiscordHandlers {
         const removed = await this.requireDndSheetStore().delete(userId);
         return removed ? "已清除 D&D 角卡綁定、Discord 角色選擇與快取。Google 試算表沒有被修改。" : "你目前沒有綁定 D&D 角卡。";
       }));
+      return;
+    }
+    if (sub.name === "growth") {
+      if (!this.dndHelp) throw new Error("D&D 升級資料尚未載入");
+      await deferInteractionResponse(interaction, true);
+      const binding = await this.dndSheetBindings?.get(userId);
+      await this.dnd.openGrowth(interaction, dndGrowthRequest({
+        className: nestedOption<string>(sub, "class"), level: nestedOption<number>(sub, "level"),
+        subclass: nestedOption<string>(sub, "subclass"), species: nestedOption<string>(sub, "species"), background: nestedOption<string>(sub, "background"),
+        version: (nestedOption<string>(sub, "version") ?? "2014") as DndVersion,
+      }, binding?.character), true);
       return;
     }
     if (sub.name === "build") {

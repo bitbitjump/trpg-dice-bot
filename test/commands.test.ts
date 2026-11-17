@@ -70,12 +70,13 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   assert.equal(dx3.options.find((item: any) => item.name === "help").options[0].required, false);
 
   const dd = COMMANDS.find((command) => command.name === "dd")! as any;
-  assert.deepEqual(dd.options.map((item: any) => item.name), ["check", "damage", "death", "login", "sheet", "sheet-sync", "logout", "build", "spell", "feat", "class", "species", "background", "choose", "help"]);
+  assert.deepEqual(dd.options.map((item: any) => item.name), ["check", "damage", "death", "login", "sheet", "sheet-sync", "logout", "growth", "build", "spell", "feat", "class", "species", "background", "choose", "help"]);
   assert.deepEqual(dd.options[0].options.map((item: any) => item.name), ["kind", "ability", "proficiency", "other", "mode", "dc", "version", "note"]);
   assert.deepEqual(dd.options.find((item: any) => item.name === "damage").options.map((item: any) => [item.name, item.required]), [
     ["dice", true], ["ability", false], ["magic", false], ["other", false], ["critical", false], ["version", false], ["note", false],
   ]);
   assert.deepEqual(dd.options.find((item: any) => item.name === "build").options.map((item: any) => item.name), ["class", "level", "subclass", "species", "background", "version"]);
+  assert.deepEqual(dd.options.find((item: any) => item.name === "growth").options.map((item: any) => [item.name, item.required]), [["class", false], ["level", false], ["subclass", false], ["species", false], ["background", false], ["version", false]]);
   assert.deepEqual(dd.options.find((item: any) => item.name === "spell").options.map((item: any) => item.name), ["term", "class", "level", "school", "version"]);
   assert.deepEqual(dd.options.find((item: any) => item.name === "feat").options.map((item: any) => item.name), ["term", "category", "version"]);
   assert.deepEqual(dd.options.find((item: any) => item.name === "choose").options.map((item: any) => [item.name, item.required]), [["kind", true], ["name", true], ["action", false]]);

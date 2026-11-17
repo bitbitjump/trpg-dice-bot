@@ -18,7 +18,7 @@
 - `/privacy` 直接查看資料保存方式
 - CoC 7版 `/cc check`、`/cc sc`、單項／批次技能成長、本場成功技能清單、一般對抗與車卡擲骰面板
 - Double Cross 3rd `/dx check` 判定面板：支援 `10DX+5@8>=20`、預填後手動調整、逐顆骰值、Critical 鏈與完整加減算式；[網頁操作講解與模擬練習](https://dice-tower-bitbitjump-oregon.onrender.com/commands/dx3)
-- D&D 5e `/dd check`、`/dd damage`、`/dd death`：2014 舊版為預設、2024 新版並存；另有 `/dd login` 角卡匯入、`/dd build` 角色支援，以及完整 SRD `/dd spell`、`/dd feat`、`/dd class`、`/dd species`、`/dd background` 查詢
+- D&D 5e `/dd check`、`/dd damage`、`/dd death`：2014 舊版為預設、2024 新版並存；另有 `/dd login` 角卡匯入、`/dd growth` 原訊息升級面板，以及完整 SRD `/dd spell`、`/dd feat`、`/dd class`、`/dd species`、`/dd background` 查詢
 - DX3 團務閉環：公開／個人狀態、行動值、登場侵蝕、戰鬥面板、Combo 保存與使用、Lois／Titus、傷害骰及 Backtrack
 - `/help`、`/help robot`、`/cc help`、`/dd help` 與 `/dx help` 分層說明；各系統詞條支援分類、別名、近似搜尋與公開按鈕
 - `/trpg session` 可選 CoC 7版或 DX3；另有持有物、recap 白板、分流 Thread 與 `/save` JSON 備份

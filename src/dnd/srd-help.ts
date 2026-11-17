@@ -146,7 +146,7 @@ function classEntry(item: SrdClass, edition: DndEdition, translated: (name: stri
     lines.push("", "職業表欄位：");
     for (const feature of tableData) lines.push(`${translated(feature.name)}：${feature.data_for_class_table!.map((cell) => `${cell.level}級 ${cell.column_value}`).join("；")}`);
   }
-  const progression = progressionNotes(item.features ?? [], translated);
+  const progression = progressionNotes(item.features ?? [], translated, edition);
   return {
     ...entry(display, item.name, edition, parent ? `職業/${edition}/職業分支/${parent}` : `職業/${edition}/核心職業`, parent ? "subclass" : "class", lines.join("\n"), parent ? [parent] : [], parent ? "Subclasses" : "Classes"),
     notes: progression || undefined,
@@ -159,7 +159,10 @@ function speciesEntry(item: SrdSpecies, edition: DndEdition, translated: (name: 
   const lines = [`${parent ? `${parent}亞種` : "玩家種族"}（${edition}）`, `英文：${item.name}`];
   if (item.desc) lines.push("", item.desc);
   for (const trait of [...(item.traits ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) lines.push("", `${translated(trait.name)}：${trait.desc || "—"}`);
-  return entry(display, item.name, edition, `生物/玩家種族/${edition}${parent ? `/${parent}` : ""}`, "species", lines.join("\n"), parent ? [parent] : [], "Species");
+  return {
+    ...entry(display, item.name, edition, `生物/玩家種族/${edition}${parent ? `/${parent}` : ""}`, "species", lines.join("\n"), parent ? [parent] : [], "Species"),
+    notes: speciesProgressionNotes(item.traits ?? [], translated),
+  };
 }
 
 function backgroundEntry(item: SrdBackground, edition: DndEdition, translated: (name: string) => string): CocHelpEntry {
@@ -189,15 +192,77 @@ function entry(display: string, english: string, edition: DndEdition, category: 
   return { key, aliases: [...new Set(aliases.filter((alias) => normalizeHelpTerm(alias) !== normalizeHelpTerm(key)))], category, kind, publicText: `${publicText}\n\n來源：${sourceBasis}｜${locator}`, related, sourceBasis, sourceLocator: locator };
 }
 
-function progressionNotes(features: Feature[], translated: (name: string) => string): string {
-  const byLevel = new Map<number, string[]>();
-  for (const feature of features) for (const gained of feature.gained_at ?? []) {
-    if (!gained.level || feature.feature_type === "CLASS_TABLE_DATA" || feature.feature_type === "SPELL_SLOTS") continue;
-    const values = byLevel.get(gained.level) ?? [];
-    values.push(translated(feature.name));
-    byLevel.set(gained.level, values);
+function progressionNotes(features: Feature[], translated: (name: string) => string, edition: DndEdition): string {
+  const progression = features.flatMap((feature) => (feature.gained_at ?? []).flatMap((gained) => {
+    if (!gained.level || feature.feature_type === "CLASS_TABLE_DATA" || feature.feature_type === "SPELL_SLOTS") return [];
+    return [{
+      level: gained.level,
+      name: translated(feature.name),
+      detail: gained.detail || undefined,
+      choice: featureChoice(feature.name, feature.desc || "", edition),
+    }];
+  }));
+  const tables = features.flatMap((feature) => feature.data_for_class_table?.length ? [{
+    name: tableLabel(feature.name, feature.feature_type),
+    type: feature.feature_type || "CLASS_TABLE_DATA",
+    values: Object.fromEntries(feature.data_for_class_table.map((cell) => [String(cell.level), cell.column_value])),
+  }] : []);
+  return JSON.stringify({ version: 2, progression, tables });
+}
+
+function featureChoice(name: string, description: string, edition: DndEdition): string | undefined {
+  if (/Ability Score Improvement/iu.test(name)) return edition === "2014"
+    ? "選擇屬性值提升；若團務採用專長替代規則，也可改選符合條件的專長"
+    : "選擇屬性值提升專長，或另一個符合條件的專長";
+  if (/Arcane Tradition|Martial Archetype|Sacred Oath|Primal Path|Bard College|Druid Circle|Roguish Archetype|Sorcerous Origin|Otherworldly Patron|Monastic Tradition|Ranger Archetype|Subclass/iu.test(name)) return "選擇職業分支";
+  if (/Fighting Style/iu.test(name)) return "選擇一種戰鬥風格";
+  if (/Expertise/iu.test(name)) return "選擇要獲得專精的技能或工具";
+  if (/Metamagic/iu.test(name)) return "選擇超魔法選項";
+  if (/Eldritch Invocation/iu.test(name)) return "選擇魔能祈喚";
+  if (/Pact Boon/iu.test(name)) return "選擇契約恩賜";
+  if (/Magical Secrets/iu.test(name)) return "選擇可加入已知法術的跨職業法術";
+  if (/Weapon Mastery/iu.test(name)) return "選擇本次獲得精通的武器";
+  if (/Primal Order|Divine Order|Scholar/iu.test(name)) return "此能力包含分支選項，請核對能力說明後選擇";
+  if (/\bchoose\b|\bchoice\b/iu.test(description)) return "此能力包含選項，請展開職業資料核對可選內容";
+  return undefined;
+}
+
+function tableLabel(name: string, type?: string): string {
+  if (type === "SPELL_SLOTS") {
+    const ordinal = /^(\d+)(?:st|nd|rd|th)$/iu.exec(name)?.[1];
+    return ordinal ? `${ordinal}環法術位` : `${name}法術位`;
   }
-  return [...byLevel].sort(([left], [right]) => left - right).map(([level, values]) => `${level}=${[...new Set(values)].join("、")}`).join("¦");
+  return ({
+    "Cantrips Known": "已知戲法", Cantrips: "已知戲法", "Spells Known": "已知法術",
+    "Prepared Spells": "準備法術", "Invocations Known": "已知祈喚", "Rages": "狂暴次數",
+    "Rage Damage": "狂暴傷害", "Ki Points": "氣點", "Sorcery Points": "術法點",
+    "Proficiency Bonus": "熟練加值", "Martial Arts": "武藝骰", "Sneak Attack": "偷襲傷害",
+  } as Record<string, string>)[name] ?? name;
+}
+
+function speciesProgressionNotes(traits: Array<Named & { type?: string | null; order?: number }>, translated: (name: string) => string): string {
+  const progression = traits.flatMap((trait) => {
+    const description = trait.desc || "";
+    const levels = traitLevels(description);
+    const actual = levels.length ? levels : [1];
+    const recurringHitPoints = /hit point maximum increases by 1[\s\S]*(?:every time|whenever) you gain a level/iu.test(description);
+    return actual.map((level) => ({
+      level, name: translated(trait.name),
+      detail: recurringHitPoints && level > 1 ? "生命值上限再 +1" : levels.length && level > 1 ? "本級解鎖或提升" : undefined,
+    }));
+  });
+  return JSON.stringify({ version: 2, progression });
+}
+
+function traitLevels(description: string): number[] {
+  if (/every time you gain a level|whenever you gain a level/iu.test(description)) return Array.from({ length: 20 }, (_, index) => index + 1);
+  const levels = new Set<number>();
+  for (const match of description.matchAll(/\b(\d+)(?:st|nd|rd|th)\s+level\b/giu)) levels.add(Number(match[1]));
+  const withoutParentheses = description.replace(/\([^)]*\)/gu, "");
+  for (const match of withoutParentheses.matchAll(/\blevels?\s+((?:\d+\s*(?:(?:,|and)\s*)?)+)/giu)) {
+    for (const value of match[1]!.match(/\d+/gu) ?? []) levels.add(Number(value));
+  }
+  return [...levels].filter((level) => level >= 1 && level <= 20).sort((left, right) => left - right);
 }
 
 function featureSort(left: Feature, right: Feature): number {
