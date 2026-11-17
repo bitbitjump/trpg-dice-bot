@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadDndHelp } from "../src/dnd/help.ts";
-import { formatBackgroundCatalog, formatClassCatalog, formatDndBuild, formatFeatCatalog, formatSpeciesCatalog, formatSpellCatalog } from "../src/dnd/catalog.ts";
+import { dndGrowthRequest, formatBackgroundCatalog, formatClassCatalog, formatDndBuild, formatDndGrowth, formatDndGrowthView, formatFeatCatalog, formatSpeciesCatalog, formatSpellCatalog } from "../src/dnd/catalog.ts";
 
 test("D&D 角色支援會列出截至目前等級的能力且不混入未達等級", async () => {
   const help = await loadDndHelp();
@@ -16,6 +16,29 @@ test("D&D 角色支援可從綁定角卡預填且手動欄位優先", async () =
   const sheet = { name: "角色", level: 3, template: "adventurers_guild_v2" as const, species: "人類 Human", background: "學者 Sage", classes: [{ name: "法師", level: 3 }], fields: [], summary: {} };
   assert.match(formatDndBuild(help, {}, sheet), /法師 3[\s\S]*已從綁定角卡預填/u);
   assert.match(formatDndBuild(help, { className: "戰士", level: 2 }, sheet), /戰士 2/u);
+});
+
+test("D&D growth 只列目標等級的新能力、進程變化與必選項目", async () => {
+  const help = await loadDndHelp();
+  const wizardFive = formatDndGrowth(help, { className: "法師", level: 5, subclass: "塑能學派", species: "人類", background: "侍僧" });
+  assert.match(wizardFive, /升到 5 級[\s\S]*3環法術位：— → 2[\s\S]*新開放 3環法術位/u);
+  assert.match(wizardFive, /需要處理的選擇[\s\S]*法術書[\s\S]*2 個/u);
+  assert.doesNotMatch(wizardFive, /奧術恢復/u);
+  assert.match(formatDndGrowthView(help, { className: "法師", level: 5, species: "人類" }, "spells"), /3環[\s\S]*火球術/u);
+
+  const fighterFour = formatDndGrowth(help, { className: "戰士", level: 4, species: "矮人" });
+  assert.match(fighterFour, /屬性值提升[\s\S]*專長替代規則/u);
+  const wizardTwo = formatDndGrowth(help, { className: "法師", level: 2, species: "人類" });
+  assert.match(wizardTwo, /選擇職業分支[\s\S]*尚未指定職業分支/u);
+});
+
+test("D&D growth 從角卡預填但保留手動覆寫，並顯示種族等級能力", async () => {
+  const help = await loadDndHelp();
+  const sheet = { name: "角色", level: 3, template: "adventurers_guild_v2" as const, species: "提夫林", background: "侍僧", classes: [{ name: "法師", level: 3, subclass: "塑能學派" }], fields: [], summary: {} };
+  const prefilled = dndGrowthRequest({}, sheet);
+  assert.deepEqual({ className: prefilled.className, level: prefilled.level, subclass: prefilled.subclass, species: prefilled.species, background: prefilled.background, fromSheet: prefilled.fromSheet }, { className: "法師", level: 3, subclass: "塑能學派", species: "提夫林", background: "侍僧", fromSheet: true });
+  assert.match(formatDndGrowth(help, prefilled), /種族｜Infernal Legacy[\s\S]*已從綁定角卡預填/u);
+  assert.equal(dndGrowthRequest({ className: "戰士", level: 4, species: "人類" }, sheet).className, "戰士");
 });
 
 test("法術與專長可按分類列出並按中英文名稱展開", async () => {

@@ -212,6 +212,8 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(dndHtml, /href="#explain">講解<\/a>/u);
   assert.match(dndHtml, /src="\/commands\/dnd\/practice\.js"/u);
   assert.match(dndHtml, /\/dd login/u);
+  assert.match(dndHtml, /\/dd growth/u);
+  assert.match(dndHtml, /本級新能力|這一級新取得/u);
   assert.match(dndHtml, /\/dd build/u);
   assert.match(dndHtml, /\/dd feat/u);
   assert.match(dndHtml, /\/dd choose/u);

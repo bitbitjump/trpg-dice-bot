@@ -12,6 +12,7 @@ import {
 } from "../src/dnd/checks.ts";
 import { SequenceRandomSource } from "../src/rng.ts";
 import { DndInteractions } from "../src/dnd/interactions.ts";
+import { loadDndHelp } from "../src/dnd/help.ts";
 import type { FeatureInteraction } from "../src/discord/feature-interactions.ts";
 
 test("D&D 普通、優勢與劣勢會選正確 D20 並列出修正來源", () => {
@@ -145,6 +146,46 @@ test("D&D 詳細查詢使用私人分頁並在原訊息切換", async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("D&D growth 面板預填角色、調整後原地顯示本級選擇並可查法術", async () => {
+  const calls: Array<{ url: string; body: any }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    calls.push({ url: String(input), body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const controller = new DndInteractions("app", await loadDndHelp());
+    const base = { guild_id: "guild", channel_id: "channel", member: { user: { id: "user" } } };
+    await controller.openGrowth(interaction("growth", 2, base), { className: "法師", level: 5, subclass: "塑能學派", species: "人類", background: "侍僧", version: "2014", fromSheet: true });
+    const opened = calls.at(-1)!.body;
+    assert.equal(opened.data.flags, 64);
+    assert.match(opened.data.content, /升到 5 級[\s\S]*3環法術位[\s\S]*法術書/u);
+
+    await controller.handle(interaction("growth-edit", 3, { ...base, data: { custom_id: componentId(opened.data.components, "調整角色") } }));
+    const modal = calls.at(-1)!.body;
+    assert.equal(modal.type, 9);
+    assert.deepEqual(modal.data.components.map((row: any) => row.components[0].value), ["法師", "5", "塑能學派", "人類", "侍僧"]);
+
+    await controller.handle(interaction("growth-submit", 5, { ...base, data: { custom_id: modal.data.custom_id, components: modalValues({ class: "法師", level: "2", subclass: "", species: "人類", background: "" }) } }));
+    assert.equal(calls.at(-2)!.body.type, 6);
+    const updated = calls.at(-1)!.body;
+    assert.match(updated.content, /升到 2 級[\s\S]*選擇職業分支/u);
+    assert.match(calls.at(-1)!.url, /\/messages\/@original$/u);
+
+    await controller.handle(interaction("growth-spells", 3, { ...base, data: { custom_id: componentId(updated.components, "可用法術") } }));
+    assert.equal(calls.at(-2)!.body.type, 6);
+    assert.match(calls.at(-1)!.body.content, /法師[\s\S]*1環/u);
+
+    await controller.handle(interaction("growth-subclasses", 3, { ...base, data: { custom_id: componentId(calls.at(-1)!.body.components, "職業分支") } }));
+    const subclassView = calls.at(-1)!.body;
+    const subclassSelect = componentWithPlaceholder(subclassView.components, "選擇後套用到升級面板");
+    assert.ok(subclassSelect.options.some((option: any) => option.label === "塑能學派"));
+    await controller.handle(interaction("growth-subclass-select", 3, { ...base, data: { custom_id: subclassSelect.custom_id, values: ["塑能學派"] } }));
+    assert.match(calls.at(-1)!.body.content, /職業：法師｜分支：塑能學派/u);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 function interaction(id: string, type: number, extra: Partial<FeatureInteraction>): FeatureInteraction { return { id, token: `token-${id}`, type, ...extra }; }
 function componentId(rows: any[], label: string): string { for (const row of rows) for (const component of row.components ?? []) if (component.label === label) return component.custom_id; throw new Error(`找不到按鈕 ${label}`); }
+function componentWithPlaceholder(rows: any[], placeholder: string): any { for (const row of rows) for (const component of row.components ?? []) if (component.placeholder === placeholder) return component; throw new Error(`找不到選單 ${placeholder}`); }
 function modalValues(values: Record<string, string>): any[] { return Object.entries(values).map(([custom_id, value]) => ({ type: 1, components: [{ type: 4, custom_id, value }] })); }

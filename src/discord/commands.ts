@@ -178,7 +178,15 @@ export const COMMANDS = [
       { type: SUBCOMMAND, name: "sheet", description: "私下瀏覽已綁定的 D&D 角卡" },
       { type: SUBCOMMAND, name: "sheet-sync", description: "從原 Google 試算表重新同步 D&D 角卡" },
       { type: SUBCOMMAND, name: "logout", description: "清除 D&D 角卡綁定與快取" },
-      { type: SUBCOMMAND, name: "build", description: "依職業、種族、背景與等級列出角色能力", options: [
+      { type: SUBCOMMAND, name: "growth", description: "開啟升級面板，查看本級獲得能力與必選項目", options: [
+        { type: STRING, name: "class", description: "省略時從已綁定角卡預填", required: false, choices: ["野蠻人", "吟遊詩人", "牧師", "德魯伊", "戰士", "武僧", "聖騎士", "遊俠", "遊蕩者", "術士", "契術師", "法師"].map((value) => ({ name: value, value })) },
+        { type: INTEGER, name: "level", description: "升到的職業等級 1–20；省略時從角卡預填", required: false, min_value: 1, max_value: 20 },
+        { type: STRING, name: "subclass", description: "職業分支；可留空或手動輸入", required: false, max_length: 100 },
+        { type: STRING, name: "species", description: "種族；省略時從角卡預填", required: false, choices: ["人類", "矮人", "精靈", "半身人", "龍裔", "侏儒", "歌利亞", "獸人", "提夫林"].map((value) => ({ name: value, value })) },
+        { type: STRING, name: "background", description: "背景；省略時從角卡預填", required: false, choices: ["侍僧", "罪犯", "學者", "士兵"].map((value) => ({ name: value, value })) },
+        { type: STRING, name: "version", description: "預設 2014 舊版", required: false, choices: [{ name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" }] },
+      ] },
+      { type: SUBCOMMAND, name: "build", description: "相容舊流程：列出截至指定等級的累積能力", options: [
         { type: STRING, name: "class", description: "省略時從已綁定角卡預填", required: false, choices: ["野蠻人", "吟遊詩人", "牧師", "德魯伊", "戰士", "武僧", "聖騎士", "遊俠", "遊蕩者", "術士", "契術師", "法師"].map((value) => ({ name: value, value })) },
         { type: INTEGER, name: "level", description: "職業等級 1–20；省略時從角卡預填", required: false, min_value: 1, max_value: 20 },
         { type: STRING, name: "subclass", description: "職業分支；可留空或手動輸入", required: false, max_length: 100 },

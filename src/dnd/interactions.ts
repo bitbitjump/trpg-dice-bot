@@ -25,11 +25,13 @@ import {
   type DndCheckRequest,
   type DndDeathRequest,
 } from "./checks.ts";
+import { dndGrowthSubclassOptions, formatDndGrowthView, type DndGrowthRequest, type DndGrowthView } from "./catalog.ts";
 
 type CheckPanel = { type: "check"; id: string; owner: string; guild?: string; channel?: string; request: DndCheckRequest; note?: string; revision: number; expires: number; result?: string };
 type DeathPanel = { type: "death"; id: string; owner: string; guild?: string; channel?: string; request: DndDeathRequest; revision: number; expires: number; last?: string; complete?: "stable" | "dead" | "revive" };
 type CatalogPanel = { type: "catalog"; id: string; owner: string; guild?: string; channel?: string; pages: string[]; page: number; revision: number; expires: number };
-type Panel = CheckPanel | DeathPanel | CatalogPanel;
+type GrowthPanel = { type: "growth"; id: string; owner: string; guild?: string; channel?: string; request: DndGrowthRequest; view: DndGrowthView; page: number; revision: number; expires: number };
+type Panel = CheckPanel | DeathPanel | CatalogPanel | GrowthPanel;
 type PublicHelpAction = { owner: string; entryKey: string; published: boolean; expires: number };
 
 export class DndInteractions {
@@ -80,6 +82,19 @@ export class DndInteractions {
     await replyInteractionData(interaction, { ...renderCatalog(panel), flags: 64 });
   }
 
+  async openGrowth(interaction: FeatureInteraction, request: DndGrowthRequest, deferred = false): Promise<void> {
+    if (!this.help) throw new Error("D&D 升級資料尚未載入");
+    const panel: GrowthPanel = {
+      type: "growth", id: randomUUID(), owner: actorId(interaction), guild: interaction.guild_id, channel: interaction.channel_id,
+      request, view: "summary", page: 0, revision: 0, expires: Date.now() + 20 * 60_000,
+    };
+    this.cleanup();
+    this.panels.set(panel.id, panel);
+    const rendered = this.renderGrowth(panel);
+    if (deferred) await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
+    else await replyInteractionData(interaction, { ...rendered, flags: 64 });
+  }
+
   helpComponents(entry: CocHelpEntry, owner: string): unknown[] {
     this.cleanup();
     const id = randomUUID();
@@ -91,7 +106,7 @@ export class DndInteractions {
     const custom = interaction.data?.custom_id;
     if (![3, 5].includes(interaction.type) || !custom) return false;
     if (custom.startsWith("ddhelp:")) return this.handleHelp(interaction, custom.slice(7));
-    if (!custom.startsWith("ddc:") && !custom.startsWith("ddd:") && !custom.startsWith("ddq:")) return false;
+    if (!custom.startsWith("ddc:") && !custom.startsWith("ddd:") && !custom.startsWith("ddq:") && !custom.startsWith("ddg:")) return false;
     const [, id, action, revisionText] = custom.split(":");
     const panel = this.panels.get(id ?? "");
     if (!panel || panel.expires < Date.now() || actorId(interaction, false) !== panel.owner || panel.guild !== interaction.guild_id || panel.channel !== interaction.channel_id) {
@@ -105,7 +120,8 @@ export class DndInteractions {
     panel.expires = Date.now() + 20 * 60_000;
     if (panel.type === "check") return this.handleCheck(interaction, panel, action ?? "");
     if (panel.type === "death") return this.handleDeath(interaction, panel, action ?? "");
-    return this.handleCatalog(interaction, panel, action ?? "");
+    if (panel.type === "catalog") return this.handleCatalog(interaction, panel, action ?? "");
+    return this.handleGrowth(interaction, panel, action ?? "");
   }
 
   private async handleCheck(interaction: FeatureInteraction, panel: CheckPanel, action: string): Promise<boolean> {
@@ -185,6 +201,75 @@ export class DndInteractions {
     return true;
   }
 
+  private async handleGrowth(interaction: FeatureInteraction, panel: GrowthPanel, action: string): Promise<boolean> {
+    if (action === "edit" && interaction.type === 3) {
+      await showInteractionModal(interaction, customId(panel, "submit"), "調整 D&D 升級角色", growthFields(panel));
+      return true;
+    }
+    if (action === "submit" && interaction.type === 5) {
+      const level = modalInteger(interaction, "level", "目標等級");
+      if (level < 1 || level > 20) throw new Error("目標等級必須是 1–20。");
+      panel.request = {
+        ...panel.request,
+        className: requiredModalValue(interaction, "class", "職業"),
+        level,
+        subclass: modalValue(interaction, "subclass") || undefined,
+        species: requiredModalValue(interaction, "species", "種族"),
+        background: modalValue(interaction, "background") || undefined,
+      };
+      formatDndGrowthView(this.help!, panel.request, "summary");
+      panel.view = "summary";
+      panel.page = 0;
+      panel.revision += 1;
+      await deferComponentUpdate(interaction);
+      const rendered = this.renderGrowth(panel);
+      await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
+      return true;
+    }
+    if (interaction.type !== 3) return false;
+    if (action === "version") panel.request = { ...panel.request, version: panel.request.version === "2024" ? "2014" : "2024" };
+    else if (action === "subclass-select") {
+      const selected = interaction.data?.values?.[0];
+      if (!selected) throw new Error("請選擇職業分支");
+      panel.request = { ...panel.request, subclass: selected };
+      panel.view = "summary";
+    }
+    else if (["summary", "spells", "feats", "subclasses"].includes(action)) panel.view = action as DndGrowthView;
+    else if (action === "previous") panel.page -= 1;
+    else if (action === "next") panel.page += 1;
+    else return false;
+    panel.revision += 1;
+    if (!["previous", "next"].includes(action)) panel.page = 0;
+    await deferComponentUpdate(interaction);
+    const rendered = this.renderGrowth(panel);
+    await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
+    return true;
+  }
+
+  private renderGrowth(panel: GrowthPanel): { content: string; components: unknown[] } {
+    const pages = splitDiscordMessage(formatDndGrowthView(this.help!, panel.request, panel.view), 1_550);
+    panel.page = Math.max(0, Math.min(pages.length - 1, panel.page));
+    const footer = pages.length > 1 ? `\n\n— 第 ${panel.page + 1}／${pages.length} 頁 —` : "";
+    const components = [
+      row(button("調整角色", customId(panel, "edit"), 2), button(`切換為 ${panel.request.version === "2024" ? "2014 舊版" : "2024 新版"}`, customId(panel, "version"), 2)),
+      row(
+        { ...button("本級摘要", customId(panel, "summary"), panel.view === "summary" ? 1 : 2), disabled: panel.view === "summary" },
+        { ...button("可用法術", customId(panel, "spells"), panel.view === "spells" ? 1 : 2), disabled: panel.view === "spells" },
+        { ...button("專長", customId(panel, "feats"), panel.view === "feats" ? 1 : 2), disabled: panel.view === "feats" },
+        { ...button("職業分支", customId(panel, "subclasses"), panel.view === "subclasses" ? 1 : 2), disabled: panel.view === "subclasses" },
+      ),
+    ];
+    const subclassOptions = panel.view === "subclasses" ? dndGrowthSubclassOptions(this.help!, panel.request) : [];
+    if (subclassOptions.length) components.push(row({
+      type: 3, custom_id: customId(panel, "subclass-select"), placeholder: "選擇後套用到升級面板", min_values: 1, max_values: 1, options: subclassOptions,
+    }));
+    if (pages.length > 1) components.push(row(
+      { ...button("上一頁", customId(panel, "previous"), 2), disabled: panel.page === 0 },
+      { ...button("下一頁", customId(panel, "next"), 1), disabled: panel.page === pages.length - 1 },
+    ));
+    return { content: pages[panel.page]! + footer, components };
+  }
+
   private async handleHelp(interaction: FeatureInteraction, id: string): Promise<boolean> {
     const action = this.helpActions.get(id);
     if (!action || action.expires < Date.now() || actorId(interaction, false) !== action.owner) {
@@ -255,7 +340,7 @@ function renderCatalog(panel: CatalogPanel): { content: string; components: unkn
 function checkComponents(panel: CheckPanel): unknown[] {
   return [row(button("擲骰", customId(panel, "roll"), 1), button("調整數值", customId(panel, "edit"), 2), button("切換優劣勢", customId(panel, "mode"), 2))];
 }
-function customId(panel: Panel, action: string): string { return `${panel.type === "check" ? "ddc" : panel.type === "death" ? "ddd" : "ddq"}:${panel.id}:${action}:${panel.revision}`; }
+function customId(panel: Panel, action: string): string { return `${panel.type === "check" ? "ddc" : panel.type === "death" ? "ddd" : panel.type === "growth" ? "ddg" : "ddq"}:${panel.id}:${action}:${panel.revision}`; }
 function checkFields(panel: CheckPanel): unknown[] { return [
   field("ability", "屬性修正", String(panel.request.ability), true),
   field("proficiency", "熟練加值（未熟練填 0）", String(panel.request.proficiency), true),
@@ -263,11 +348,19 @@ function checkFields(panel: CheckPanel): unknown[] { return [
   field("dc", `${panel.request.kind === "attack" ? "AC" : "DC"}（可留空）`, panel.request.dc === undefined ? "" : String(panel.request.dc), false),
   field("note", "技能／武器／備註（可留空）", panel.note ?? "", false, 100),
 ]; }
+function growthFields(panel: GrowthPanel): unknown[] { return [
+  field("class", "職業", panel.request.className ?? "", true, 100),
+  field("level", "升到的職業等級（1–20）", panel.request.level === undefined ? "" : String(panel.request.level), true, 2),
+  field("subclass", "職業分支（可留空）", panel.request.subclass ?? "", false, 100),
+  field("species", "種族", panel.request.species ?? "", true, 100),
+  field("background", "背景（可留空）", panel.request.background ?? "", false, 100),
+]; }
 function field(custom_id: string, label: string, value: string, required: boolean, max_length = 20): unknown { return { type: 1, components: [{ type: 4, custom_id, label, value, style: 1, required, max_length }] }; }
 function row(...components: unknown[]): unknown { return { type: 1, components }; }
 function button(label: string, custom_id: string, style: number): Record<string, unknown> { return { type: 2, label, custom_id, style }; }
 function actorId(interaction: FeatureInteraction, required = true): string { const id = interaction.member?.user?.id ?? interaction.user?.id; if (!id && required) throw new Error("無法辨識 Discord 使用者"); return id ?? ""; }
 function modalValue(interaction: FeatureInteraction, id: string): string | undefined { for (const row of interaction.data?.components ?? []) for (const item of row.components ?? []) if (item.custom_id === id) return item.value?.trim(); return undefined; }
+function requiredModalValue(interaction: FeatureInteraction, id: string, label: string): string { const value = modalValue(interaction, id); if (!value) throw new Error(`${label}不可空白`); return value.normalize("NFKC").slice(0, 100); }
 function modalInteger(interaction: FeatureInteraction, id: string, label: string): number { const value = modalValue(interaction, id) ?? ""; if (!/^[+-]?\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) throw new Error(`${label}必須是整數`); return Number(value); }
 function cleanNote(note?: string): string | undefined { return note?.normalize("NFKC").trim().slice(0, 100) || undefined; }
 function signed(value: number): string { return value > 0 ? `+${value}` : String(value); }
