@@ -97,6 +97,14 @@ const scenarios: Record<string, Scenario> = {
   "/dd check": example("用智力做 DC 15 的調查檢定。角色屬性 +3，熟練 +2。", { ability: "3", proficiency: "2", dc: "15" }, "D&D 判定面板已開啟。按「擲骰」結算。", step("擲骰", "$dndCheck")),
   "/dd damage": example("擲 1D8 傷害，並加上 3 點屬性修正。", { dice: "1d8", ability: "3" }, "$dndDamage"),
   "/dd death": example("角色瀕死。開一張面板追蹤成功／失敗次數。", {}, "已開啟死亡豁免面板。", step("擲死亡豁免", "$dndDeath"), step("下一次死亡豁免", "$dndDeath"), step("下一次死亡豁免", "$dndDeath"), step("下一次死亡豁免", "$dndDeath"), step("下一次死亡豁免", "$dndDeath")),
+  "/dd login": example("模擬綁定一份已填寫、公開可讀的 D&D 角卡副本。", { url: "https://docs.google.com/spreadsheets/d/sample/edit" }, "只有你看得到｜已讀取範例角卡。用 /dd sheet 私下瀏覽內容。"),
+  "/dd sheet": example("角卡已綁定。打開私人面板，再選一個資料區塊查看。", {}, "只有你看得到｜D&D 角卡選單。", step("查看角卡", "只有你看得到｜範例角色的「{section}」已展開。", field("section", "資料區塊", "技能", ["屬性", "豁免", "技能", "特性", "熟練", "Discord 選擇"]))),
+  "/dd sheet-sync": example("剛在 Google 試算表更新角卡，需要同步骰塔讀到的內容。", {}, "只有你看得到｜已重新同步範例角卡；Discord 內保存的選擇仍然保留。"),
+  "/dd logout": example("清除骰塔記住的 D&D 角卡連結與快取。", {}, "只有你看得到｜已清除 D&D 角卡綁定與快取；Google 試算表原檔不受影響。"),
+  "/dd build": example("列出法師到 5 級為止會取得的職業能力；已登入時也可全部留空，沿用角卡資料。", { class: "法師", level: "5", species: "人類", background: "學者" }, "只有你看得到｜法師 5 級｜人類｜學者\n等級進程：1–5 級職業特性與取得等級。"),
+  "/dd spell": example("按職業、環級與學派篩選法術；填完整名稱時會顯示詳細說明。", { class: "法師", level: "3", school: "塑能" }, "只有你看得到｜法師・3 環・塑能法術的查詢結果。"),
+  "/dd feat": example("先用分類瀏覽專長，也可以輸入名稱查看單一專長。", { category: "起源" }, "只有你看得到｜起源專長的查詢結果。"),
+  "/dd choose": example("角卡已綁定。把一個法術保存到 Discord 角色設定。", { kind: "spell", name: "火球術", action: "add" }, "只有你看得到｜已加入法術「{name}」。可在 /dd sheet 的 Discord 選擇中查看。"),
   "/dd help": example("查優勢的意思和擲法。", { term: "優勢" }, "只有你看得到｜{term} 詞條搜尋結果。", step("公開這條規則", "已公開「{term}」。")),
 };
 

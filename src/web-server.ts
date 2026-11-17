@@ -370,6 +370,10 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       ['/dx check','開啟 Double Cross 3rd 判定面板。'],
       ['/dd check','開啟 D&D 5e 檢定、豁免、攻擊或先攻面板。'],
       ['/dd death','在同一面板追蹤 D&D 死亡豁免。'],
+      ['/dd login／sheet','綁定並私密瀏覽 D&D Google 試算表角卡。'],
+      ['/dd build','依職業、等級、種族與背景列出 2024 角色能力。'],
+      ['/dd spell／feat','依名稱、職業、環級、學派或分類查法術與專長。'],
+      ['/dd choose','把法術、專長、技能、特性或分支保存到 Discord 角色設定。'],
       ['/privacy','查看骰塔的資料保存與隱私說明。']
     ];
     let previous = Number(sessionStorage.getItem('dice-tower-command-tip'));
@@ -624,8 +628,13 @@ function renderCommandsPage(displayName: string): string {
       ["/dd check kind:attack ability:3 proficiency:2 dc:15", "把屬性、熟練與其他加減分開列出並和 AC 比較"],
       ["/dd damage dice:1d8 ability:3", "列出每顆傷害骰、各修正來源與總傷害"],
       ["/dd death", "在原訊息追蹤死亡豁免成功與失敗"],
+      ["/dd login url:<Google 試算表>", "唯讀匯入 D&D 角卡；再用 /dd sheet 私密瀏覽"],
+      ["/dd build class:法師 level:5", "列出截至目前等級取得的職業能力；綁定角卡後可預填"],
+      ["/dd spell class:法師 level:3 school:塑能", "按職業、環級與學派列出法術"],
+      ["/dd feat category:起源", "按起源、一般、戰鬥風格或史詩恩惠分類列出專長"],
+      ["/dd choose kind:法術 name:火球術", "把角色選擇保存到 Discord；不回寫 Google Sheet"],
       ["/dd help", "瀏覽 D&D 規則分類；預設 2024 新版"],
-      ["/dd help term:優勢", "查詢規則、職業、生物、工具或世界觀"],
+      ["/dd help term:優勢", "查詢規則、職業、背景、法術、專長、生物、工具或世界觀"],
     ]],
   ] as const;
   const content = groups.map(([title, commands], index) => accordionSection(

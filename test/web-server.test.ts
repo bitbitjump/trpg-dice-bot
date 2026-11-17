@@ -6,6 +6,7 @@ import { COMMANDS } from "../src/discord/commands.ts";
 import type { ApprovalManager } from "../src/approval-manager.ts";
 import type { TableStore } from "../src/tables/table-store.ts";
 import { CocHelpIndex } from "../src/coc/help.ts";
+import { loadDndHelp } from "../src/dnd/help.ts";
 
 test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   let wakeRequests = 0;
@@ -108,6 +109,9 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(commandsHtml, /href="\/commands\/dx3">DX3 判定指南與練習<\/a>/u);
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Dungeons &amp; Dragons 5e/u);
   assert.match(commandsHtml, /\/dd damage/u);
+  assert.match(commandsHtml, /\/dd login/u);
+  assert.match(commandsHtml, /\/dd spell/u);
+  assert.match(commandsHtml, /\/dd choose/u);
   assert.match(commandsHtml, /href="\/commands\/dnd">D&D 5e 指南與練習<\/a>/u);
   assert.match(commandsHtml, /transition:grid-template-rows \.32s ease/u);
   assert.doesNotMatch(commandsHtml, /⌄/u);
@@ -167,6 +171,10 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(dndHtml, /name="proficiency"/u);
   assert.match(dndHtml, /href="#explain">講解<\/a>/u);
   assert.match(dndHtml, /src="\/commands\/dnd\/practice\.js"/u);
+  assert.match(dndHtml, /\/dd login/u);
+  assert.match(dndHtml, /\/dd build/u);
+  assert.match(dndHtml, /\/dd feat/u);
+  assert.match(dndHtml, /\/dd choose/u);
   for (const asset of ["practice.js", "check-rules.js"]) {
     const script = await fetch(`${baseUrl}/commands/dnd/${asset}`);
     assert.equal(script.status, 200);
@@ -245,10 +253,7 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，KP 參考可展開且保留
         index: await CocHelpIndex.load(new URL("../data/PULP_規則詞條.csv", import.meta.url)) },
       { id: "dx3", label: "Double Cross 3rd", example: "Critical",
         index: await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url)) },
-      { id: "dnd", label: "D&D 5e", example: "優勢",
-        index: await CocHelpIndex.loadMany([
-          "dnd_規則詞條.csv", "dnd_生物.csv", "dnd_職業.csv", "dnd_工具.csv", "dnd_世界觀.csv",
-        ].map((name) => new URL(`../data/${name}`, import.meta.url))) },
+      { id: "dnd", label: "D&D 5e", example: "優勢", index: await loadDndHelp() },
     ],
     getGatewayStatus: () => ({ gatewayReady: false }),
     wakeGateway: () => { wakes++; },

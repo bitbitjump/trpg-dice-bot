@@ -172,6 +172,37 @@ export const COMMANDS = [
           ] },
         ],
       },
+      { type: SUBCOMMAND, name: "login", description: "綁定並讀取 D&D Google 角卡", options: [
+        { type: STRING, name: "url", description: "知道連結的任何人可檢視的 Google 試算表網址", required: true, max_length: 500 },
+      ] },
+      { type: SUBCOMMAND, name: "sheet", description: "私下瀏覽已綁定的 D&D 角卡" },
+      { type: SUBCOMMAND, name: "sheet-sync", description: "從原 Google 試算表重新同步 D&D 角卡" },
+      { type: SUBCOMMAND, name: "logout", description: "清除 D&D 角卡綁定與快取" },
+      { type: SUBCOMMAND, name: "build", description: "依職業、種族、背景與等級列出角色能力", options: [
+        { type: STRING, name: "class", description: "省略時從已綁定角卡預填", required: false, choices: ["野蠻人", "吟遊詩人", "牧師", "德魯伊", "戰士", "武僧", "聖騎士", "遊俠", "遊蕩者", "術士", "契術師", "法師"].map((value) => ({ name: value, value })) },
+        { type: INTEGER, name: "level", description: "職業等級 1–20；省略時從角卡預填", required: false, min_value: 1, max_value: 20 },
+        { type: STRING, name: "subclass", description: "職業分支；可留空或手動輸入", required: false, max_length: 100 },
+        { type: STRING, name: "species", description: "種族；省略時從角卡預填", required: false, choices: ["人類", "矮人", "精靈", "半身人", "龍裔", "侏儒", "歌利亞", "獸人", "提夫林"].map((value) => ({ name: value, value })) },
+        { type: STRING, name: "background", description: "背景；省略時從角卡預填", required: false, choices: ["侍僧", "罪犯", "學者", "士兵"].map((value) => ({ name: value, value })) },
+      ] },
+      { type: SUBCOMMAND, name: "spell", description: "按名稱、職業、環級或學派查法術", options: [
+        { type: STRING, name: "term", description: "法術名稱；省略時列出符合分類的法術", required: false, max_length: 100 },
+        { type: STRING, name: "class", description: "限制職業法術表", required: false, choices: ["吟遊詩人", "牧師", "德魯伊", "聖騎士", "遊俠", "術士", "契術師", "法師"].map((value) => ({ name: value, value })) },
+        { type: INTEGER, name: "level", description: "0 是戲法，1–9 是法術環級", required: false, min_value: 0, max_value: 9 },
+        { type: STRING, name: "school", description: "限制法術學派", required: false, choices: ["防護", "咒法", "預言", "惑控", "塑能", "幻術", "死靈", "變化"].map((value) => ({ name: value, value })) },
+      ] },
+      { type: SUBCOMMAND, name: "feat", description: "按名稱或分類查專長", options: [
+        { type: STRING, name: "term", description: "專長名稱；省略時列出符合分類的專長", required: false, max_length: 100 },
+        { type: STRING, name: "category", description: "專長分類", required: false, choices: ["起源", "一般", "戰鬥風格", "史詩恩惠"].map((value) => ({ name: value, value })) },
+      ] },
+      { type: SUBCOMMAND, name: "choose", description: "把角色選擇保存到已綁定的 Discord 角色設定", options: [
+        { type: STRING, name: "kind", description: "選擇類型", required: true, choices: [
+          { name: "法術", value: "spell" }, { name: "專長", value: "feat" }, { name: "技能", value: "skill" },
+          { name: "特性／Buff", value: "feature" }, { name: "職業分支", value: "subclass" },
+        ] },
+        { type: STRING, name: "name", description: "要加入或移除的名稱", required: true, max_length: 100 },
+        { type: STRING, name: "action", description: "預設加入", required: false, choices: [{ name: "加入", value: "add" }, { name: "移除", value: "remove" }] },
+      ] },
       { type: SUBCOMMAND, name: "help", description: "查詢 D&D 規則或指令說明", options: [
         { type: STRING, name: "term", description: "規則詞條、別名、分類；輸入 robot 查看指令", required: false, max_length: 100 },
       ] },

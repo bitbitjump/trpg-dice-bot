@@ -43,6 +43,11 @@ import { Dx3SessionInteractions } from "../dx3/session-interactions.ts";
 import { Dx3CombatInteractions } from "../dx3/combat-interactions.ts";
 import { rollDx3Damage } from "../dx3/session.ts";
 import { DndInteractions } from "../dnd/interactions.ts";
+import { formatDndBuild, formatFeatCatalog, formatSpellCatalog } from "../dnd/catalog.ts";
+import type { DndSheetBinding, DndSheetClient } from "../dnd/sheet-client.ts";
+import { DndSheetError } from "../dnd/sheet-client.ts";
+import type { DndSheetBindingStore } from "../dnd/sheet-binding-store.ts";
+import { DndSheetPanel } from "../dnd/sheet-panel.ts";
 import {
   dndCheckRequest,
   dndDamageRequest,
@@ -105,6 +110,9 @@ export class DiscordHandlers {
   private readonly dx3Help?: CocHelpIndex;
   private readonly dnd: DndInteractions;
   private readonly dndHelp?: CocHelpIndex;
+  private readonly dndSheetClient?: DndSheetClient;
+  private readonly dndSheetBindings?: DndSheetBindingStore;
+  private readonly dndSheetPanel?: DndSheetPanel;
 
   constructor(
     token: string,
@@ -122,6 +130,8 @@ export class DiscordHandlers {
     cloudHandlesGuild: (guildId: string) => boolean = () => false,
     dx3Help?: CocHelpIndex,
     dndHelp?: CocHelpIndex,
+    dndSheetClient?: DndSheetClient,
+    dndSheetBindings?: DndSheetBindingStore,
   ) {
     this.token = token;
     this.applicationId = applicationId;
@@ -148,6 +158,9 @@ export class DiscordHandlers {
     this.dx3Session = new Dx3SessionInteractions(token, applicationId, trpg);
     this.dx3Combat = new Dx3CombatInteractions(token, applicationId, trpg);
     this.dnd = new DndInteractions(applicationId, dndHelp);
+    this.dndSheetClient = dndSheetClient;
+    this.dndSheetBindings = dndSheetBindings;
+    if (dndSheetBindings) this.dndSheetPanel = new DndSheetPanel(applicationId, dndSheetBindings);
   }
 
   async dispatch(eventName: string, data: unknown, onMessageActivity?: () => void): Promise<void> {
@@ -228,6 +241,7 @@ export class DiscordHandlers {
         return;
       }
       if (await this.sheetPanel?.handle(interaction)) return;
+      if (await this.dndSheetPanel?.handle(interaction)) return;
       if (await this.resources.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) await this.scenes.refresh(interaction.guild_id, interaction.channel_id); return; }
       if (await this.opposed.handle(interaction)) return;
       if (await this.scenes.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.dx3Session.refresh(interaction.guild_id, interaction.channel_id); } return; }
@@ -268,6 +282,7 @@ export class DiscordHandlers {
             "- 不保存一般擲骰、暗骰、聊天內容、Help 查詢或操作紀錄。",
             "- 自訂骰表、團務狀態、玩家主動提交的 recap 與持有物，只保存在目前 Discord 伺服器自己的隱藏資料頻道。",
             "- 你主動以 `/cc login` 綁定的 Google 角卡網址與快取，只保存在你和 Bot 的 Discord 私訊附件；不放進 Bot 擁有者私訊。",
+            "- `/dd login` 的 D&D 角卡網址、快取與 Discord 角色選擇也只保存在你和 Bot 的私訊附件；不會回寫 Google 試算表。",
             "- 不把伺服器資料集中傳回 Bot 擁有者、GitHub 或 Render 檔案系統。",
             "- 醒著時辨識整則訊息是否為文字骰式；不保存一般聊天、不掃描歷史，也不靠普通聊天延後休眠。",
             "- `/table import` 與 `/trpg note recap` 只在開啟的 5 分鐘視窗內擷取同一使用者、同一頻道的下一則訊息。",
@@ -611,6 +626,94 @@ export class DiscordHandlers {
     if (!sub) throw new Error("缺少 dd 子指令");
     if (sub.name === "help") {
       await this.handleDdHelp(interaction, nestedOption<string>(sub, "term"));
+      return;
+    }
+    const userId = actorId(interaction);
+    if (sub.name === "login") {
+      const url = requiredNested<string>(sub, "url");
+      await this.runDeferred(interaction, true, true, () => this.withSheetMutation(`dnd:${userId}`, async () => {
+        const binding = await this.requireDndSheetClient().load(url);
+        await this.requireDndSheetStore().save(userId, binding);
+        return this.formatDndSheetSummary(binding, "已綁定並同步 D&D 角卡");
+      }));
+      return;
+    }
+    if (sub.name === "sheet") {
+      if (!this.dndSheetPanel) throw new Error("D&D 角卡查詢服務尚未啟用");
+      await this.dndSheetPanel.open(interaction, userId);
+      return;
+    }
+    if (sub.name === "sheet-sync") {
+      await this.runDeferred(interaction, true, true, () => this.withSheetMutation(`dnd:${userId}`, async () => {
+        const previous = await this.requireDndSheetStore().get(userId);
+        if (!previous) throw new Error("尚未綁定 D&D 角卡；請先使用 /dd login");
+        try {
+          const binding = await this.requireDndSheetClient().load(previous.sourceUrl);
+          binding.selections = previous.selections;
+          await this.requireDndSheetStore().save(userId, binding);
+          return this.formatDndSheetSummary(binding, "D&D 角卡同步完成");
+        } catch (error) {
+          if (error instanceof DndSheetError && error.code === "permission") await this.requireDndSheetStore().markAccessRevoked(userId);
+          throw error;
+        }
+      }));
+      return;
+    }
+    if (sub.name === "logout") {
+      await this.runDeferred(interaction, true, false, () => this.withSheetMutation(`dnd:${userId}`, async () => {
+        const removed = await this.requireDndSheetStore().delete(userId);
+        return removed ? "已清除 D&D 角卡綁定、Discord 角色選擇與快取。Google 試算表沒有被修改。" : "你目前沒有綁定 D&D 角卡。";
+      }));
+      return;
+    }
+    if (sub.name === "build") {
+      if (!this.dndHelp) throw new Error("D&D 角色資料尚未載入");
+      const binding = await this.dndSheetBindings?.get(userId);
+      await this.reply(interaction, formatDndBuild(this.dndHelp, {
+        className: nestedOption<string>(sub, "class"), level: nestedOption<number>(sub, "level"),
+        subclass: nestedOption<string>(sub, "subclass"), species: nestedOption<string>(sub, "species"), background: nestedOption<string>(sub, "background"),
+      }, binding?.character), true);
+      return;
+    }
+    if (sub.name === "spell") {
+      if (!this.dndHelp) throw new Error("D&D 法術資料尚未載入");
+      await this.reply(interaction, formatSpellCatalog(this.dndHelp, { term: nestedOption<string>(sub, "term"), className: nestedOption<string>(sub, "class"), level: nestedOption<number>(sub, "level"), category: nestedOption<string>(sub, "school") }), true);
+      return;
+    }
+    if (sub.name === "feat") {
+      if (!this.dndHelp) throw new Error("D&D 專長資料尚未載入");
+      await this.reply(interaction, formatFeatCatalog(this.dndHelp, { term: nestedOption<string>(sub, "term"), category: nestedOption<string>(sub, "category") }), true);
+      return;
+    }
+    if (sub.name === "choose") {
+      if (!this.dndHelp) throw new Error("D&D 選項資料尚未載入");
+      const kind = requiredNested<"spell" | "feat" | "skill" | "feature" | "subclass">(sub, "kind");
+      let name = requiredNested<string>(sub, "name").normalize("NFKC").trim();
+      const action = nestedOption<"add" | "remove">(sub, "action") ?? "add";
+      if (!name) throw new Error("選擇名稱不可空白");
+      if (kind === "spell" || kind === "feat") {
+        const result = this.dndHelp.search(name);
+        if (result.type !== "entry" || result.entry.kind !== kind) throw new Error(`找不到完全相同的${kind === "spell" ? "法術" : "專長"}；請先用 /dd ${kind} 查詢正式名稱。`);
+        name = result.entry.key;
+      }
+      await this.runDeferred(interaction, true, false, () => this.withSheetMutation(`dnd:${userId}`, async () => {
+        const store = this.requireDndSheetStore();
+        const binding = await store.get(userId);
+        if (!binding) throw new Error("請先使用 /dd login 綁定 D&D 角卡，才能保存角色選擇。");
+        const bucket = ({ spell: "spells", feat: "feats", skill: "skills", feature: "features", subclass: "subclasses" } as const)[kind];
+        const current = new Set(binding.selections?.[bucket] ?? []);
+        if (action === "add") current.add(name); else current.delete(name);
+        binding.selections = { ...binding.selections, [bucket]: [...current].sort((a, b) => a.localeCompare(b, "zh-Hant")) };
+        await store.save(userId, binding);
+        const labels = { spells: "法術", feats: "專長", skills: "技能", features: "特性／Buff", subclasses: "職業分支" } as const;
+        const lines = [`已${action === "add" ? "加入" : "移除"}${labels[bucket]}：${escapeMarkdown(name)}`, "", "**目前 Discord 角色選擇**"];
+        for (const [key, label] of Object.entries(labels) as Array<[keyof typeof labels, string]>) {
+          const values = binding.selections[key] ?? [];
+          if (values.length) lines.push(`${label}：${values.map(escapeMarkdown).join("、")}`);
+        }
+        lines.push("這些選擇保存在你與 Bot 的私訊附件，不會回寫 Google Sheet。");
+        return lines.join("\n").slice(0, 1_950);
+      }));
       return;
     }
     const version = (nestedOption<string>(sub, "version") ?? "2024") as DndVersion;
@@ -1014,6 +1117,27 @@ export class DiscordHandlers {
   private requireSheetClient(): CocSheetClient {
     if (!this.sheetClient) throw new Error("角卡讀取服務尚未啟用");
     return this.sheetClient;
+  }
+
+  private requireDndSheetClient(): DndSheetClient {
+    if (!this.dndSheetClient) throw new Error("D&D 角卡讀取服務尚未啟用");
+    return this.dndSheetClient;
+  }
+
+  private requireDndSheetStore(): DndSheetBindingStore {
+    if (!this.dndSheetBindings) throw new Error("D&D 角卡綁定服務尚未啟用");
+    return this.dndSheetBindings;
+  }
+
+  private formatDndSheetSummary(binding: DndSheetBinding, heading: string): string {
+    const c = binding.character;
+    return [
+      `**${heading}**`, `角色：${escapeMarkdown(c.name)}｜等級 ${c.level}`,
+      `種族：${escapeMarkdown(c.species ?? "未填")}｜背景：${escapeMarkdown(c.background ?? "未填")}`,
+      `職業：${c.classes.map((item) => `${escapeMarkdown(item.name)} ${item.level}`).join("／")}`,
+      `可查詢欄位：${c.fields.length}`, `最後同步：${binding.syncedAt}`,
+      "Google 試算表保持唯讀；Discord 角色選擇不會回寫來源角卡。",
+    ].join("\n");
   }
 
   private requireSheetStore(): CocSheetBindingStore {
