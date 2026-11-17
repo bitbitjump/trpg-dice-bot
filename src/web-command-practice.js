@@ -8,10 +8,14 @@ for (const practice of document.querySelectorAll("[data-command-practice]")) set
 
 function setup(practice) {
   const find = (selector) => practice.querySelector(selector);
-  const lessons = JSON.parse(find("[data-practice-data]").textContent);
+  const storySource = find("[data-scenario-data]");
+  const { catalog, stories } = storySource ? JSON.parse(storySource.textContent)
+    : { catalog: JSON.parse(find("[data-practice-data]").textContent), stories: [] };
   const picker = find("[data-command-picker]");
   const role = find("[data-command-role]");
   const perspective = find("[data-command-perspective]");
+  const native = find("[data-practice-native]");
+  const activity = find("[data-practice-activity]");
   const form = find("[data-practice-command]");
   const input = form.elements.command;
   const prompt = find("[data-practice-prompt]");
@@ -25,28 +29,73 @@ function setup(practice) {
   const optional = find("[data-command-optional]");
   const fill = find("[data-practice-fill]");
   const reset = find("[data-practice-reset]");
+  const advance = find("[data-practice-continue]");
   let lesson;
+  let story;
+  let stage;
+  let chapter = 0;
   let index = 0;
   let data = {};
+  let remembered = {};
   let reply;
 
-  for (const { command } of lessons) picker.add(new Option(command, command));
+  for (const entry of stories.length ? stories : catalog) picker.add(new Option(entry.title ?? entry.command, entry.id ?? entry.command));
   const updateComposer = bindPracticeCommand(form, () => lesson.command);
-  const actor = (side) => side === "host" ? lesson.scene.host : "小雨";
   const nextStep = () => data.finished ? undefined : lesson.steps[index];
+  const hostName = () => story?.host ?? lesson?.scene?.host;
+  const actor = (side) => side === "host" ? hostName() : "小雨";
+  const startingSide = () => stage?.actor ?? (lesson.scene ? "host" : "player");
+  const demonstrating = (side) => hostName() && perspective.value !== "both" && perspective.value !== side;
 
   function draw() {
-    lesson = lessons.find((item) => item.command === picker.value);
+    story = stories.find(({ id }) => id === picker.value);
+    chapter = 0;
+    remembered = {};
+    chat.replaceChildren();
+    response.hidden = reset.hidden = true;
+    activity.hidden = Boolean(story?.native);
+    native.hidden = !activity.hidden;
+    if (story?.native) {
+      setPerspective(story.host);
+      const legacyPicker = native.querySelector("[data-lesson]");
+      if (legacyPicker) {
+        const legacyPerspective = native.querySelector("[data-perspective]");
+        legacyPicker.value = story.id;
+        legacyPerspective.value = story.host ? ({ host: "kp", player: "player", both: "both" })[perspective.value] : "both";
+        legacyPerspective.dispatchEvent(new Event("change"));
+      }
+      return;
+    }
+    enterChapter();
+  }
+
+  function setPerspective(host) {
+    role.hidden = !host;
+    role.parentElement.classList.toggle("has-perspectives", Boolean(host));
+    perspective.options[2].text = host ?? "主持人";
+  }
+
+  function enterChapter(focus = false) {
+    stage = story?.stages[chapter];
+    const base = catalog.find((item) => item.command === (stage?.command ?? picker.value));
+    const sample = { ...base.sample, ...stage?.sample };
+    for (const [field, key] of Object.entries(stage?.reuse ?? {})) if (remembered[key] !== undefined) sample[field] = remembered[key];
+    lesson = stage ? {
+      ...base,
+      sample,
+      options: base.options.map((option) => stage.fields?.includes(option.name) && !option.required ? { ...option, required: true, guided: true } : option),
+      steps: base.steps.slice(0, stage.steps ?? base.steps.length).map((step) => stage.stepSample ? {
+        ...step, fields: step.fields?.map((field) => ({ ...field, example: stage.stepSample[field.name] ?? field.example })),
+      } : step),
+      reply: stage.reply ?? base.reply,
+      prompt: stage.prompt,
+    } : base;
+    setPerspective(hostName());
     data = {};
     index = 0;
     reply = undefined;
-    chat.replaceChildren();
-    response.hidden = error.hidden = reset.hidden = stepOpen.hidden = stepForm.hidden = true;
+    error.hidden = stepOpen.hidden = stepForm.hidden = advance.hidden = true;
     form.hidden = false;
-    role.hidden = !lesson.scene;
-    role.parentElement.classList.toggle("has-perspectives", Boolean(lesson.scene));
-    perspective.options[2].text = lesson.scene?.host ?? "主持人";
-
     input.value = "";
     input.placeholder = "例：" + lesson.command;
     prompt.textContent = lesson.prompt;
@@ -55,29 +104,35 @@ function setup(practice) {
     optional.querySelector("div").replaceChildren(...extras.map((item) => renderOption(item, lesson.sample[item.name])));
     optional.hidden = extras.length === 0;
     optional.open = false;
-    fill.hidden = Object.keys(lesson.sample).length === 0;
+    fill.hidden = !Object.keys(lesson.sample).length;
     updateComposer();
-    if (lesson.scene && perspective.value === "player") start(lesson.sample, true);
+
+    if (demonstrating(startingSide())) start(lesson.sample, true);
+    else if (focus) input.focus({ preventScroll: true });
   }
 
   function nameFor(option, value) {
-    return option.choices?.find((choice) => String(choice.value) === value)?.name
-      ?? (option.type === 5 ? value === "true" ? "是" : "否" : value);
+    return option?.choices?.find((choice) => String(choice.value) === value)?.name
+      ?? (option?.type === 5 ? value === "true" ? "是" : "否" : value);
   }
 
   function renderReply(source) {
     return source.startsWith("$") ? simulate(source.slice(1), data, lesson.command)
-      : source.replace(/\{(\w+)\}/gu, (_, key) => data[key] ?? "—");
+      : source.replace(/\{(\w+)\}/gu, (_, key) => data[key] ?? remembered[key] ?? "—");
   }
 
   function start(values, demo = false) {
+    for (const [key, value] of Object.entries(stage?.match ?? {})) {
+      if (values[key] !== value) throw new Error("這個情境的 " + key + " 請選「" + nameFor(lesson.options.find((option) => option.name === key), value) + "」。");
+    }
     data = { ...values };
     const text = renderReply(lesson.reply);
     const entry = [lesson.command, ...lesson.options.flatMap((option) =>
       values[option.name] ? [option.name + ":" + nameFor(option, values[option.name])] : [])].join(" ");
     response.hidden = reset.hidden = false;
     form.hidden = true;
-    appendPracticeMessage(chat, lesson.scene ? lesson.scene.host + (demo ? "（示範）" : "") : "你", entry);
+    const speaker = hostName() ? actor(startingSide()) : "你";
+    appendPracticeMessage(chat, speaker + (demo ? "（示範）" : ""), entry);
     reply = appendPracticeMessage(chat, "骰塔", text);
     reply.classList.add("practice-bot");
     index = 0;
@@ -97,10 +152,14 @@ function setup(practice) {
     }
   }
 
+  function stepSide() {
+    return stage?.stepActors?.[index] ?? lesson.scene?.steps[index] ?? (story?.host ? startingSide() : undefined);
+  }
+
   function showNext(focus) {
     let step = nextStep();
-    let side = lesson.scene?.steps[index];
-    while (step && side && perspective.value !== "both" && perspective.value !== side) {
+    let side = stepSide();
+    while (step && side && demonstrating(side)) {
       const label = actor(side) + "（示範）";
       const example = Object.fromEntries((step.fields ?? []).map((field) => [field.name, field.example ?? ""]));
       appendPracticeMessage(chat, label, step.button);
@@ -108,16 +167,22 @@ function setup(practice) {
       chat.append(reply);
       chat.scrollTop = chat.scrollHeight;
       step = nextStep();
-      side = lesson.scene.steps[index];
+      side = stepSide();
     }
 
     stepForm.hidden = true;
     stepOpen.hidden = !step;
     if (step) stepOpen.textContent = step.button;
-    prompt.textContent = step
-      ? (side ? "現在由 " + actor(side) + " 操作。" : "接著在骰塔的回覆按「" + step.button + "」。")
-      : "練習完成。";
-    if (focus) (step ? stepOpen : reset).focus({ preventScroll: true });
+    const nextChapter = Boolean(stage && chapter + 1 < story.stages.length);
+    advance.hidden = Boolean(step) || !nextChapter;
+    if (step) {
+      prompt.textContent = side ? "現在由 " + actor(side) + " 操作，按「" + step.button + "」。"
+        : "接著在骰塔的回覆按「" + step.button + "」。";
+    } else {
+      for (const key of stage?.remember ?? []) if (data[key] !== undefined) remembered[key] = String(data[key]);
+      prompt.textContent = nextChapter ? "這一步完成，接著練習下一個操作。" : "練習完成。";
+    }
+    if (focus) (step ? stepOpen : nextChapter ? advance : reset).focus({ preventScroll: true });
   }
 
   function run(operation) {
@@ -171,6 +236,7 @@ function setup(practice) {
   });
   picker.addEventListener("change", draw);
   perspective.addEventListener("change", draw);
+  advance.addEventListener("click", () => { chapter++; enterChapter(true); });
   fill.addEventListener("click", () => {
     for (const [key, value] of Object.entries(lesson.sample)) {
       const option = form.elements.namedItem(key);
@@ -183,8 +249,9 @@ function setup(practice) {
     draw();
     (form.hidden ? stepOpen : input).focus({ preventScroll: true });
   });
-  const selected = new URLSearchParams(location.search).get("command");
-  if (lessons.some(({ command }) => command === selected)) picker.value = selected;
+  const query = new URLSearchParams(location.search);
+  const selected = query.get(stories.length ? "scenario" : "command");
+  if ([...picker.options].some(({ value }) => value === selected)) picker.value = selected;
   draw();
   find("[data-practice-controls]").hidden = false;
 }
@@ -204,7 +271,7 @@ function renderOption(option, example) {
   const sampleChoice = choices?.find((choice) => String(choice.value) === example);
   if (example && !choices) input.placeholder = "例如 " + example;
   const description = sampleChoice ? option.description + "。本題可選「" + sampleChoice.name + "」。" : option.description;
-  return labeled(option.name, input, description);
+  return labeled(option.name, input, option.guided ? description + "。這個情境會填此欄。" : description);
 }
 
 function renderStepField(field) {
@@ -383,6 +450,7 @@ function simulate(kind, data, command) {
     case "dxCheck": {
       const request = data.expression ? parseDx3Expression(data.expression) : dx3Request();
       const result = rollDx3(request, () => die(10));
+      data.achieved = result.achieved;
       const details = result.rounds.slice(0, 12).map((round, index) => "第 " + (index + 1) + " 輪 [" + round.values.join(", ") + "]｜Critical " + round.criticals);
       return [...details, "達成值 " + dx3Calculation(result) + (request.target === undefined ? "" : "｜目標 " + request.target + "｜" + (result.success ? "成功" : "失敗"))].join("\n");
     }

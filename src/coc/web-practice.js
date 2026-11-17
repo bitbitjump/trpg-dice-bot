@@ -282,6 +282,81 @@ function markRecord() {
 }
 
 const steps = {
+  buff: {
+    actor: "小雨", command: "/cc buff",
+    prompt: "你是小雨。戰鬥第 1 輪踩到毒刺，目前 HP 10/12。KP 說中毒每兩輪扣 1D4 HP。先開效果管理。",
+    run() {
+      state.buffCombat = say("骰塔", "【戰鬥｜第 1 輪】\n小雨｜HP 10/12");
+      state.buffPanel = say("骰塔（僅小雨可見）", "【公開效果管理】\n目前沒有登記的效果。");
+      state.buffPanel.hidden = perspective.value === "kp";
+      return "buff-add";
+    },
+  },
+  "buff-add": {
+    actor: "小雨", inline: true, prompt: "在私密的效果管理面板按「新增效果」。",
+    buttons: [["新增效果", () => "buff-form"]],
+  },
+  "buff-form": {
+    actor: "小雨", inline: true, submit: "送出表單",
+    prompt: "對象留空代表自己。效果骰式填 -1D4，選 HP，備註填中毒，頻率填 2。",
+    fields: [["效果骰式", "例如 -1D4"], ["作用資源", "", [["HP", "HP"], ["none", "無（只提示）"]]],
+      ["效果名稱／備註", "例如 中毒", undefined, true], ["每幾輪觸發", "例如 2"]],
+    demo: { "效果骰式": "-1D4", "作用資源": "HP", "效果名稱／備註": "中毒", "每幾輪觸發": "2" },
+    run(data) {
+      const expression = data["效果骰式"].trim().toUpperCase();
+      if (expression !== "-1D4") throw new Error("這題的效果骰式請填 -1D4。");
+      const every = integer(data["每幾輪觸發"], 1, 999);
+      if (every !== 2) throw new Error("這題請填 2，等進入第 2、4 輪時觸發。");
+      state.buffEffect = { expression, every, resource: data["作用資源"], name: data["效果名稱／備註"].trim() || "未命名效果" };
+      state.buffRound = 1;
+      editPanel(state.buffPanel, "【公開效果管理】\n" + state.buffEffect.name + "｜" + expression + "｜每 2 輪");
+      return "buff-next";
+    },
+  },
+  "buff-next": {
+    actor: "KP", inline: true,
+    get prompt() { return "你是 KP。第 " + state.buffRound + " 輪的行動都完成了，按戰鬥面板的「下一回合」。"; },
+    buttons: [["下一回合", () => "buff-advance"]],
+  },
+  "buff-advance": {
+    actor: "KP", inline: true,
+    prompt: "這輪沒有增援。按「不新增，開始下一輪」，看戰鬥面板有沒有扣血。",
+    buttons: [["不新增，開始下一輪", () => {
+      state.buffRound++;
+      const before = state.player.hp;
+      const effect = state.buffEffect;
+      let detail = "效果已解除，本輪 HP 維持不變。";
+      if (effect && state.buffRound % effect.every === 0) {
+        const rolled = die(4);
+        if (effect.resource === "HP") state.player.hp = Math.max(0, before - rolled);
+        detail = effect.name + "｜-1D4 = -" + rolled
+          + (effect.resource === "HP" ? "\nHP " + before + " → " + state.player.hp : "｜只提示，HP 維持不變。");
+      } else if (effect) detail = "這輪沒有觸發「" + effect.name + "」。";
+      editPanel(state.buffCombat, "【戰鬥｜第 " + state.buffRound + " 輪】\n小雨｜HP " + state.player.hp + "/12\n" + detail);
+      if (state.buffRound === 2) return "buff-next";
+      return state.buffRound === 3 ? "buff-reopen" : "complete";
+    }]],
+  },
+  "buff-reopen": {
+    actor: "小雨", command: "/cc buff",
+    prompt: "第 3 輪沒有扣血。小雨已解毒，重新開效果管理，把中毒刪除。",
+    run() { editPanel(state.buffPanel, "【公開效果管理】\n仍有「" + state.buffEffect.name + "」，可選取後刪除。"); return "buff-select"; },
+  },
+  "buff-select": {
+    actor: "小雨", inline: true, submit: "選擇效果",
+    prompt: "從效果清單選擇剛建立的效果。",
+    get fields() { return [["效果", "", [["selected", state.buffEffect.name]]]]; },
+    demo: { "效果": "selected" },
+    run() { return "buff-remove"; },
+  },
+  "buff-remove": {
+    actor: "小雨", inline: true, prompt: "按「刪除」。下一輪本來會觸發，等 KP 推進確認。",
+    buttons: [["刪除", () => {
+      state.buffEffect = undefined;
+      editPanel(state.buffPanel, "【公開效果管理】\n已刪除選定效果。");
+      return "buff-next";
+    }]],
+  },
   start: {
     actor: "KP", command: "/trpg session start", prompt: "你是 KP。送出指令，讓玩家自己報名。",
     run() {

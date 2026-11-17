@@ -7,7 +7,7 @@ import { parseDiceTable } from "./tables/table-parser.ts";
 import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE, COC_SESSION_EXAMPLE } from "./coc/web-guide.ts";
 import { DX3_EXPLANATION, DX3_GUIDE_CSS, DX3_GUIDE_PATH, DX3_PRACTICE } from "./dx3/web-guide.ts";
 import { DND_EXPLANATION, DND_GUIDE_CSS, DND_GUIDE_PATH, DND_PRACTICE } from "./dnd/web-guide.ts";
-import { COMMAND_PRACTICE_CSS, renderCommandPractice } from "./web-command-practice.ts";
+import { COMMAND_PRACTICE_CSS, renderCommandPractice, renderScenarioPractice } from "./web-command-practice.ts";
 import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc/help.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
@@ -844,7 +844,7 @@ function renderDndGuide(displayName: string): string {
 }
 
 function renderGlobalPractice(displayName: string): string {
-  return page(`${displayName}｜全域指令練習`, `<h1>全域指令練習</h1>${renderCommandPractice("global")}`, COC_GUIDE_CSS + COMMAND_PRACTICE_CSS);
+  return page(`${displayName}｜全域指令練習`, `<h1>全域指令練習</h1>${practiceViews("global")}`, COC_GUIDE_CSS + COMMAND_PRACTICE_CSS);
 }
 
 function renderTrainingGuide(displayName: string, title: string, group: "cc" | "dx" | "dd", practice: string, explanation: string, css = ""): string {
@@ -852,25 +852,10 @@ function renderTrainingGuide(displayName: string, title: string, group: "cc" | "
     <div class="guide-tabs" aria-label="指南區域">
       <a href="#practice" aria-current="page">練習</a><a href="#explain">講解</a>
     </div>
-    <div id="practice">
-      <div class="guide-switch" aria-label="練習方式">
-        <button type="button" class="button secondary" data-exercise="commands" aria-pressed="true">逐個指令</button>
-        <button type="button" class="button secondary" data-exercise="scenario" aria-pressed="false">情境練習</button>
-      </div>
-      <div id="exercise-commands">${renderCommandPractice(group)}</div>
-      <div id="exercise-scenario" hidden>${practice}</div>
-    </div>
+    <div id="practice">${practiceViews(group, practice)}</div>
     <div id="explain">${explanation}</div>
     <script>
       const tabs = [...document.querySelectorAll('.guide-tabs a')];
-      const exercises = [...document.querySelectorAll('[data-exercise]')];
-      for (const button of exercises) button.addEventListener('click', () => {
-        for (const choice of exercises) {
-          const active = choice === button;
-          choice.setAttribute('aria-pressed', String(active));
-          document.getElementById('exercise-' + choice.dataset.exercise).hidden = !active;
-        }
-      });
       function showGuidePanel() {
         const current = location.hash === '#explain' ? '#explain' : '#practice';
         for (const tab of tabs) {
@@ -893,6 +878,29 @@ function renderTrainingGuide(displayName: string, title: string, group: "cc" | "
       addEventListener('popstate', showGuidePanel);
       showGuidePanel();
     </script>`, COC_GUIDE_CSS + COMMAND_PRACTICE_CSS + css);
+}
+
+function practiceViews(group: "global" | "cc" | "dx" | "dd", native = ""): string {
+  return `<div class="guide-switch" aria-label="練習方式">
+      <button type="button" class="button secondary" data-exercise="scenario" aria-pressed="true">情境練習</button>
+      <button type="button" class="button secondary" data-exercise="commands" aria-pressed="false">逐個指令</button>
+    </div>
+    <div id="exercise-scenario">${renderScenarioPractice(group, native)}</div>
+    <div id="exercise-commands" hidden>${renderCommandPractice(group)}</div>
+    <script>
+      {
+        const options = [...document.querySelectorAll('[data-exercise]')];
+        function selectExercise(name) {
+          for (const option of options) {
+            const active = option.dataset.exercise === name;
+            option.setAttribute('aria-pressed', String(active));
+            document.getElementById('exercise-' + option.dataset.exercise).hidden = !active;
+          }
+        }
+        for (const option of options) option.addEventListener('click', () => selectExercise(option.dataset.exercise));
+        if (new URLSearchParams(location.search).has('command')) selectExercise('commands');
+      }
+    </script>`;
 }
 
 function accordionSection(id: string, title: string, content: string): string {

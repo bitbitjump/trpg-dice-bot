@@ -229,7 +229,25 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
       return options.some((option: any) => [1, 2].includes(option.type)) ? commandNames(options, path) : [path];
     });
   }
-  const exercises = [await globalPractice.text(), guideHtml, dx3Html, dndHtml].flatMap((html) => {
+  const guidePages = [await globalPractice.text(), guideHtml, dx3Html, dndHtml];
+  const stories = guidePages.map((html) => {
+    assert.match(html, /data-exercise="scenario" aria-pressed="true"/u);
+    assert.match(html, /<div id="exercise-commands" hidden>/u);
+    const embedded = html.match(/<script type="application\/json" data-scenario-data>(.*?)<\/script>/u);
+    assert.ok(embedded);
+    const { catalog, stories } = JSON.parse(embedded[1]);
+    assert.ok(stories.length >= 3);
+    for (const { native, stages } of stories) {
+      if (native) continue;
+      assert.ok(stages.length >= 2);
+      for (const stage of stages) assert.ok(catalog.some((entry: any) => entry.command === stage.command), stage.command);
+    }
+    return stories;
+  });
+  assert.ok(stories[1].some((entry: any) => entry.id === "buff" && entry.native));
+  assert.ok(stories[2].some((entry: any) => entry.id === "dx-combat"));
+  assert.ok(stories[3].some((entry: any) => entry.id === "dd-encounter"));
+  const exercises = guidePages.flatMap((html) => {
     const embedded = html.match(/<script type="application\/json" data-practice-data>(.*?)<\/script>/u);
     assert.ok(embedded);
     assert.match(html, /class="practice-room command-practice"/u);

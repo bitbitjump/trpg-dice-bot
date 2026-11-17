@@ -1,4 +1,6 @@
+import { COC_PRACTICE_SCENARIOS } from "./coc/web-guide.ts";
 import { COMMANDS } from "./discord/commands.ts";
+import { PRACTICE_STORIES } from "./web-practice-scenarios.ts";
 
 type Option = {
   type: number;
@@ -137,10 +139,29 @@ export function commandPractices(group: PracticeGroup) {
 }
 
 export function renderCommandPractice(group: PracticeGroup): string {
-  const data = JSON.stringify(commandPractices(group)).replaceAll("<", "\\u003c");
-  return `<section class="practice-room command-practice" data-command-practice aria-labelledby="command-practice-title">
-    <h2 id="command-practice-title">練習｜#跑團</h2>
-    <p>像在 Discord 一樣送出指令，看看骰塔會怎麼回應。</p>
+  return renderPracticeRoom(commandPractices(group));
+}
+
+export function renderScenarioPractice(group: PracticeGroup, nativePractice = ""): string {
+  const builtIn = group === "cc" ? COC_PRACTICE_SCENARIOS
+    : group === "dx" ? [{ id: "detailed-roll", title: "練熟 DX3 判定：調整骰池與重擲" }]
+    : group === "dd" ? [{ id: "dnd-d20", title: "練熟 D20：重擲與切換優劣勢" }] : [];
+  const native = builtIn.map((entry) => ({ ...entry, native: true }));
+  const stories = [...(group === "cc" ? native : []), ...(PRACTICE_STORIES[group] ?? []), ...(group === "cc" ? [] : native)];
+  const catalog = [...commandPractices(group), ...(group === "dx" ? commandPractices("global") : [])];
+  return renderPracticeRoom(catalog, stories, nativePractice);
+}
+
+function renderPracticeRoom(
+  catalog: ReturnType<typeof commandPractices>,
+  stories?: readonly { id: string; title: string }[],
+  nativePractice = "",
+): string {
+  const data = JSON.stringify(stories ? { catalog, stories } : catalog).replaceAll("<", "\\u003c");
+  const id = stories ? "scenario-practice" : "command-practice";
+  return `<section class="practice-room command-practice" data-command-practice aria-labelledby="${id}-title">
+    <h2 id="${id}-title">練習｜#跑團</h2>
+    <p>${stories ? "選一個桌上情境，跟著提示在模擬聊天室操作。" : "像在 Discord 一樣送出指令，看看骰塔會怎麼回應。"}</p>
     <noscript><p>指令練習需要開啟 JavaScript。</p></noscript>
     <div data-practice-controls hidden>
       <div class="practice-selectors" data-command-selectors>
@@ -153,6 +174,8 @@ export function renderCommandPractice(group: PracticeGroup): string {
           <span class="practice-select"><select data-command-picker></select></span>
         </label>
       </div>
+      <div data-practice-native hidden>${nativePractice}</div>
+      <div data-practice-activity>
       <div class="practice-results" data-practice-response hidden>
         <ol aria-label="模擬聊天室" aria-live="polite"></ol>
         <div data-practice-followup>
@@ -168,9 +191,10 @@ export function renderCommandPractice(group: PracticeGroup): string {
         </div>
       </div>
       <p class="practice-status" data-practice-prompt role="status"></p>
+      <button type="button" data-practice-continue hidden>繼續情境</button>
       <form class="practice-composer" data-practice-command>
-        <label class="practice-input">斜線指令 <input name="command" autocomplete="off" spellcheck="false" maxlength="80" required aria-describedby="command-practice-hint"></label>
-        <p id="command-practice-hint" data-command-hint></p>
+        <label class="practice-input">斜線指令 <input name="command" autocomplete="off" spellcheck="false" maxlength="80" required aria-describedby="${id}-hint"></label>
+        <p id="${id}-hint" data-command-hint></p>
         <div class="practice-actions" data-suggestions><button type="button" data-command-suggestion></button></div>
         <fieldset data-command-options hidden disabled>
           <div data-command-required class="hp-fields"></div>
@@ -181,8 +205,9 @@ export function renderCommandPractice(group: PracticeGroup): string {
       </form>
       <p data-practice-error role="alert" hidden></p>
       <button type="button" data-reset data-practice-reset hidden>重新練習</button>
+      </div>
     </div>
-    <script type="application/json" data-practice-data>${data}</script>
+    <script type="application/json" ${stories ? "data-scenario-data" : "data-practice-data"}>${data}</script>
   </section><script type="module" src="/commands/command-practice.js"></script>`;
 }
 
@@ -196,6 +221,9 @@ export const COMMAND_PRACTICE_CSS = `
   .command-practice [data-command-options]:not([hidden]){margin-bottom:.75rem}
   .command-practice [data-practice-error]{color:#ffaaa7}
   .command-practice [data-practice-followup] button{margin-top:.25rem}
+  .command-practice [data-practice-native] .practice-room{padding:0;border:0;background:none}
+  .command-practice [data-practice-native] .practice-room > h2,.command-practice [data-practice-native] .practice-room > p,.command-practice [data-practice-native] .practice-selectors{display:none}
+  .command-practice [data-practice-continue]{margin-inline-end:.5rem}
   .command-practice .practice-bot{padding:.55rem .65rem;border:1px solid #454a58;border-inline-start:3px solid #7c8af0;background:#232630;border-radius:.45rem;white-space:pre-wrap}
   .guide-switch{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
   .guide-switch .button{width:auto;margin:0}

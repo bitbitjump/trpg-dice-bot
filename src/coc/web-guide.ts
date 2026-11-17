@@ -48,6 +48,14 @@ export const COC_HP_PRACTICE = `<form id="hp-practice" class="guide-example" hid
   <p class="hp-preview" role="status" aria-atomic="true" hidden></p>
 </form>`;
 
+export const COC_PRACTICE_SCENARIOS = [
+  { id: "start", title: "從開團到收團", host: "KP" },
+  { id: "status", title: "HP 與扣血" },
+  { id: "check", title: "檢定與成長" },
+  { id: "combat", title: "戰鬥準備、攻防與增援", host: "KP" },
+  { id: "buff", title: "中毒與解毒：持續效果", host: "KP" },
+];
+
 export const COC_PRACTICE = `<section id="coc-practice" class="practice-room" aria-labelledby="practice-title">
   <h2 id="practice-title">練習｜#跑團</h2>
   <p>像在 Discord 一樣送出指令。單一視角下，網頁會示範另一方的操作。</p>
@@ -66,10 +74,7 @@ export const COC_PRACTICE = `<section id="coc-practice" class="practice-room" ar
       <label>選擇練習
         <span class="practice-select">
           <select data-lesson>
-            <option value="start">從開團到收團</option>
-            <option value="status">HP 與扣血</option>
-            <option value="check">檢定與成長</option>
-            <option value="combat">戰鬥準備、攻防與增援</option>
+            ${COC_PRACTICE_SCENARIOS.map(({ id, title }) => `<option value="${id}">${title}</option>`).join("")}
           </select>
         </span>
       </label>
