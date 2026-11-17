@@ -193,7 +193,7 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.equal(dx3Guide.status, 200);
   assert.match(dx3Guide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
   const dx3Html = await dx3Guide.text();
-  assert.match(dx3Html, /value="\/dx check"/u);
+  assert.match(dx3Html, /data-command-suggestion>\/dx check<\/button>/u);
   assert.match(dx3Html, /href="#explain">講解<\/a>/u);
   assert.match(dx3Html, /10 \+ 7 \+ 3 = 20/u);
   assert.match(dx3Html, /src="\/commands\/dx3\/practice\.js"/u);
@@ -207,7 +207,7 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.equal(dndGuide.status, 200);
   assert.match(dndGuide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
   const dndHtml = await dndGuide.text();
-  assert.match(dndHtml, /value="\/dd check"/u);
+  assert.match(dndHtml, /data-command-suggestion>\/dd check<\/button>/u);
   assert.match(dndHtml, /name="proficiency"/u);
   assert.match(dndHtml, /href="#explain">講解<\/a>/u);
   assert.match(dndHtml, /src="\/commands\/dnd\/practice\.js"/u);
@@ -232,6 +232,9 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   const exercises = [await globalPractice.text(), guideHtml, dx3Html, dndHtml].flatMap((html) => {
     const embedded = html.match(/<script type="application\/json" data-practice-data>(.*?)<\/script>/u);
     assert.ok(embedded);
+    assert.match(html, /class="practice-room command-practice"/u);
+    assert.match(html, /data-command-options hidden disabled/u);
+    assert.match(html, /aria-label="模擬聊天室"/u);
     return JSON.parse(embedded[1]);
   });
   assert.deepEqual(exercises.map((exercise: any) => exercise.command).sort(), commandNames(COMMANDS).sort());
@@ -241,6 +244,9 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
       assert.ok(exercise.sample[option.name], exercise.command + " 缺少 " + option.name + " 練習值");
     }
   }
+  const sharedPractice = await fetch(`${baseUrl}/commands/practice-ui.js`);
+  assert.equal(sharedPractice.status, 200);
+  assert.match(await sharedPractice.text(), /bindPracticeCommand/u);
   const practiceJs = await fetch(`${baseUrl}/commands/command-practice.js`);
   assert.equal(practiceJs.status, 200);
   assert.match(await practiceJs.text(), /rollCocPercentile/u);

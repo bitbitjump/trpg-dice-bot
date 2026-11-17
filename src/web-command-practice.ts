@@ -16,6 +16,13 @@ type PracticeField = { name: string; label: string; example?: string; choices?: 
 type Step = { button: string; reply: string; fields?: PracticeField[] };
 type Scenario = { prompt: string; sample: Record<string, string>; reply: string; steps: Step[] };
 type PracticeGroup = "global" | "cc" | "dx" | "dd";
+type Actor = "host" | "player";
+
+const sharedScenes: Record<string, { host: string; steps: readonly Actor[] }> = {
+  "/trpg session start": { host: "主持人", steps: ["player", "player"] },
+  "/cc combat": { host: "KP", steps: ["player", "player", "player", "host", "player", "host"] },
+  "/dx combat": { host: "GM", steps: ["player", "player", "player", "host", "player", "host"] },
+};
 
 const field = (name: string, label: string, example?: string, choices?: string[]): PracticeField => ({ name, label, example, choices });
 const step = (button: string, reply: string, ...fields: PracticeField[]): Step => ({ button, reply, fields });
@@ -125,54 +132,71 @@ export function commandPractices(group: PracticeGroup) {
   }).map((command) => {
     const scenario = scenarios[command.command];
     if (!scenario) throw new Error("缺少指令練習：" + command.command);
-    return { ...command, ...scenario };
+    return { ...command, ...scenario, scene: sharedScenes[command.command] };
   });
 }
 
 export function renderCommandPractice(group: PracticeGroup): string {
   const data = JSON.stringify(commandPractices(group)).replaceAll("<", "\\u003c");
-  return `<section class="guide-example command-practice" data-command-practice aria-labelledby="command-practice-title">
-    <h2 id="command-practice-title">逐個指令練習</h2>
-    <p>模擬在 Discord 輸入指令與按按鈕。操作只留在這個頁面。</p>
+  return `<section class="practice-room command-practice" data-command-practice aria-labelledby="command-practice-title">
+    <h2 id="command-practice-title">練習｜#跑團</h2>
+    <p>像在 Discord 一樣送出指令，看看骰塔會怎麼回應。</p>
     <noscript><p>指令練習需要開啟 JavaScript。</p></noscript>
     <div data-practice-controls hidden>
-      <label>選擇指令 <select data-command-picker></select></label>
-      <p data-practice-prompt></p>
-      <form data-practice-command>
-        <label>斜線指令 <input name="command" autocomplete="off" spellcheck="false" maxlength="80" required></label>
-        <div data-command-required class="hp-fields"></div>
-        <details data-command-optional><summary>選填欄位</summary><div class="hp-fields"></div></details>
-        <div class="practice-actions">
-          <button type="submit" class="button">送出指令</button>
-          <button type="button" class="button secondary" data-practice-fill>帶入範例</button>
+      <div class="practice-selectors" data-command-selectors>
+        <label data-command-role hidden>練習視角
+          <span class="practice-select"><select data-command-perspective>
+            <option value="both">雙視角</option><option value="player">玩家</option><option value="host">主持人</option>
+          </select></span>
+        </label>
+        <label>選擇練習
+          <span class="practice-select"><select data-command-picker></select></span>
+        </label>
+      </div>
+      <div class="practice-results" data-practice-response hidden>
+        <ol aria-label="模擬聊天室" aria-live="polite"></ol>
+        <div data-practice-followup>
+          <button type="button" data-step-open hidden></button>
+          <form class="practice-composer" data-practice-step hidden>
+            <h3 data-step-title></h3>
+            <div class="hp-fields" data-step-fields></div>
+            <div class="practice-actions">
+              <button type="submit">送出表單</button>
+              <button type="button" class="practice-secondary" data-step-cancel>取消</button>
+            </div>
+          </form>
         </div>
+      </div>
+      <p class="practice-status" data-practice-prompt role="status"></p>
+      <form class="practice-composer" data-practice-command>
+        <label class="practice-input">斜線指令 <input name="command" autocomplete="off" spellcheck="false" maxlength="80" required aria-describedby="command-practice-hint"></label>
+        <p id="command-practice-hint" data-command-hint></p>
+        <div class="practice-actions" data-suggestions><button type="button" data-command-suggestion></button></div>
+        <fieldset data-command-options hidden disabled>
+          <div data-command-required class="hp-fields"></div>
+          <details data-command-optional><summary>選填欄位</summary><div class="hp-fields"></div></details>
+          <button type="button" class="practice-secondary" data-practice-fill hidden>帶入範例值</button>
+        </fieldset>
+        <button type="submit">送出指令</button>
       </form>
       <p data-practice-error role="alert" hidden></p>
-      <section class="table-card" data-practice-response hidden>
-        <h3>骰塔</h3>
-        <p data-practice-reply role="status"></p>
-        <form data-practice-step>
-          <div class="hp-fields" data-step-fields></div>
-          <div class="practice-actions"><button type="submit" class="button" data-step-button></button></div>
-        </form>
-        <button type="button" class="button secondary" data-practice-reset>重新練習</button>
-      </section>
+      <button type="button" data-reset data-practice-reset hidden>重新練習</button>
     </div>
     <script type="application/json" data-practice-data>${data}</script>
   </section><script type="module" src="/commands/command-practice.js"></script>`;
 }
 
 export const COMMAND_PRACTICE_CSS = `
-  .command-practice [hidden]{display:none}
-  .command-practice select{width:100%;color:inherit;background:#191c22;border:1px solid #62687a;border-radius:.6rem;padding:.7rem 2rem .7rem .75rem;font:inherit}
+  .command-practice [data-command-selectors]:not(.has-perspectives){grid-template-columns:minmax(0,1fr)}
   .command-practice .hp-fields:not(:empty){margin:.6rem 0}
   .command-practice .hp-fields small{display:block;color:#bac0ce;font-size:.82rem}
-  .command-practice details{margin:.75rem 0}
+  .command-practice .hp-fields textarea{display:block;width:100%;margin-top:.2rem;padding:.5rem .6rem;min-height:5rem;border:1px solid #646a7d;border-radius:.4rem;background:#1b1e25;color:#fff;font:inherit;resize:vertical}
+  .command-practice details{margin:.65rem 0}
   .command-practice summary{cursor:pointer}
-  .command-practice .practice-actions .button{width:auto;flex:1 1 8rem}
-  .command-practice [data-practice-reply]{white-space:pre-wrap;overflow-wrap:anywhere}
+  .command-practice [data-command-options]:not([hidden]){margin-bottom:.75rem}
   .command-practice [data-practice-error]{color:#ffaaa7}
-  .command-practice [data-practice-response]{border-inline-start:4px solid #36ae86}
+  .command-practice [data-practice-followup] button{margin-top:.25rem}
+  .command-practice .practice-bot{padding:.55rem .65rem;border:1px solid #454a58;border-inline-start:3px solid #7c8af0;background:#232630;border-radius:.45rem;white-space:pre-wrap}
   .guide-switch{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
   .guide-switch .button{width:auto;margin:0}
   .guide-switch [aria-pressed=true]{background:#444b79;border-color:#818cda}

@@ -48,7 +48,7 @@ export const COC_HP_PRACTICE = `<form id="hp-practice" class="guide-example" hid
   <p class="hp-preview" role="status" aria-atomic="true" hidden></p>
 </form>`;
 
-export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practice-title">
+export const COC_PRACTICE = `<section id="coc-practice" class="practice-room" aria-labelledby="practice-title">
   <h2 id="practice-title">練習｜#跑團</h2>
   <p>像在 Discord 一樣送出指令。單一視角下，網頁會示範另一方的操作。</p>
   <noscript><p>指令模擬需要開啟 JavaScript。</p></noscript>
@@ -78,7 +78,7 @@ export const COC_PRACTICE = `<section id="coc-practice" aria-labelledby="practic
       <ol aria-label="模擬聊天室" aria-live="polite"></ol>
     </div>
     <p class="practice-status" data-status role="status" aria-atomic="true"></p>
-    <form data-command-form>
+    <form class="practice-composer" data-command-form>
       <label class="practice-input">斜線指令 <input name="command" placeholder="例：/cc status" maxlength="80" autocomplete="off" spellcheck="false" required aria-describedby="command-hint"></label>
       <p id="command-hint"></p>
       <div class="practice-actions" data-suggestions></div>
@@ -119,15 +119,15 @@ export const COC_GUIDE_CSS = `
   .guide-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .8rem}
   .guide-tabs a{background:#30333c;border:1px solid #515665;border-radius:.45rem;color:#f5f5f5;text-decoration:none;padding:.55rem 1rem}
   .guide-tabs a[aria-current]{background:#4655db;border-color:#828bff;font-weight:700}
-  #coc-practice{padding:.95rem;background:#2b2e35;border:1px solid #3a4a62;border-radius:.65rem}
-  #coc-practice p{color:#d4d6dc;line-height:1.5;margin:.45rem 0 .65rem}
-  #coc-practice .practice-status{color:#f5f5f5;min-height:1.5em}
+  .practice-room{padding:.95rem;background:#2b2e35;border:1px solid #3a4a62;border-radius:.65rem}
+  .practice-room p{color:#d4d6dc;line-height:1.5;margin:.45rem 0 .65rem}
+  .practice-room .practice-status{color:#f5f5f5;min-height:1.5em}
   .practice-actions{display:flex;flex-wrap:wrap;gap:.45rem}
-  #coc-practice button,#hp-practice button{min-height:2.75rem;padding:.45rem .75rem;border:1px solid #828bff;border-radius:.5rem;background:#4655db;color:#fff;font:inherit;font-weight:650;cursor:pointer}
-  #coc-practice button[data-reset],#coc-practice [data-suggestions] button{border-color:#626a86;background:#343741}
-  #coc-practice button:focus-visible,#hp-practice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-  #coc-practice [data-buttons],#coc-practice [data-reset]{margin-top:.6rem}
-  #coc-practice [data-command-form]{border:1px solid #515665;background:#20232b;padding:.7rem;border-radius:.6rem}
+  .practice-room button,#hp-practice button{min-height:2.75rem;padding:.45rem .75rem;border:1px solid #828bff;border-radius:.5rem;background:#4655db;color:#fff;font:inherit;font-weight:650;cursor:pointer}
+  .practice-room button[data-reset],.practice-room [data-suggestions] button,.practice-room .practice-secondary{border-color:#626a86;background:#343741}
+  .practice-room button:focus-visible,#hp-practice button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .practice-room [data-buttons],.practice-room [data-reset]{margin-top:.6rem}
+  .practice-composer{border:1px solid #515665;background:#20232b;padding:.7rem;border-radius:.6rem}
   .practice-selectors{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:clamp(.75rem,4vw,1.25rem);margin:.75rem 0;padding:.1rem .25rem .75rem;border-bottom:1px solid #454a58}
   .practice-selectors label{min-width:0;color:#c6cad9;font-size:.85rem;font-weight:600}
   .practice-selectors select,.practice-input input{display:block;width:100%;min-width:0;min-height:2.65rem;margin-top:.3rem;padding:.4rem .5rem;border:1px solid #646a7d;border-radius:.4rem;background:#191c22;color:#fff;font:inherit}
@@ -135,7 +135,10 @@ export const COC_GUIDE_CSS = `
   .practice-select::after{content:"";position:absolute;top:50%;right:1rem;width:.42rem;height:.42rem;border:solid #d4d8ea;border-width:0 1.5px 1.5px 0;transform:translateY(-65%) rotate(45deg);pointer-events:none}
   .practice-selectors select{appearance:none;min-height:2.75rem;padding-inline:.55rem 1.9rem;background:#252830;font-size:clamp(.875rem,3.8vw,1rem);font-weight:400;text-overflow:ellipsis}
   @media(forced-colors:active){.practice-select::after{display:none}.practice-selectors select{appearance:auto;padding-inline-end:.5rem}}
-  #coc-practice [data-suggestions]{margin-bottom:.55rem}
+  .practice-room [data-suggestions]:has(button:not([hidden])){margin-bottom:.65rem}
+  .practice-room [data-suggestions] button{width:100%;overflow-wrap:anywhere}
+  .practice-room fieldset{min-width:0;margin:0;padding:0;border:0}
+  .practice-room [hidden]{display:none}
   .practice-results{margin:.85rem 0 0;border-top:1px solid #454a58}
   .practice-results h3{margin:.7rem 0 .4rem;font-size:1rem}
   .practice-results ol{list-style:none;padding:0 .4rem;margin:.35rem 0;max-height:15rem;overflow:auto}

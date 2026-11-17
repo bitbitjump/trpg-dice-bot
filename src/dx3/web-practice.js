@@ -1,3 +1,4 @@
+import { appendPracticeMessage, bindPracticeCommand } from "/commands/practice-ui.js";
 import { dx3Calculation, dx3Request, formatDx3Expression, parseDx3Expression, rollDx3 } from "./check-rules.js";
 
 const practice = document.querySelector("[data-dx3-practice]");
@@ -12,6 +13,11 @@ const error = practice.querySelector("#dx3-practice-error");
 const dialog = practice.querySelector("#dx3-edit");
 const editForm = dialog.querySelector("form");
 const editError = dialog.querySelector("#dx3-edit-error");
+const history = practice.querySelector("[data-scene-history]");
+const prompt = practice.querySelector("[data-scene-prompt]");
+const initialPrompt = prompt.textContent;
+const updateComposer = bindPracticeCommand(commandForm, () => "/dx check");
+updateComposer();
 
 let request;
 
@@ -27,6 +33,9 @@ commandForm.addEventListener("submit", (event) => {
     const entered = expression.value.trim();
     request = entered ? parseDx3Expression(entered) : dx3Request();
     renderPanel();
+    history.hidden = false;
+    appendPracticeMessage(history.querySelector("ol"), "你", "/dx check" + (entered ? " expression:" + entered : ""));
+    prompt.textContent = "在骰塔的面板按「擲骰」，也可以先調整數值。";
     commandForm.hidden = true;
     panel.hidden = false;
     heading.focus();
@@ -91,6 +100,10 @@ practice.querySelector("[data-reset]").addEventListener("click", () => {
   panel.hidden = true;
   commandForm.hidden = false;
   commandForm.reset();
+  updateComposer();
+  history.hidden = true;
+  history.querySelector("ol").replaceChildren();
+  prompt.textContent = initialPrompt;
   command.focus();
 });
 

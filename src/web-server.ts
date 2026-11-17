@@ -16,7 +16,7 @@ type RuleLibrary = { id: string; label: string; index: CocHelpIndex; example: st
 const RULES_PATH = "/rules";
 const GLOBAL_PRACTICE_PATH = "/commands/global";
 const guideScripts = new Map([
-  ["/commands/command-practice.js", readFileSync(new URL("./web-command-practice.js", import.meta.url))],
+  ["/commands/practice-ui.js", readFileSync(new URL("./web-practice-ui.js", import.meta.url))],  ["/commands/command-practice.js", readFileSync(new URL("./web-command-practice.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/practice.js`, readFileSync(new URL("./coc/web-practice.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./coc/check-rules.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/weapon-presets.js`, readFileSync(new URL("./coc/weapon-presets.js", import.meta.url))],

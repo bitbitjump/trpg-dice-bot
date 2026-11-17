@@ -2,112 +2,194 @@ import { classifyCocCheck, growthSucceeds, rollCocPercentile } from "/commands/c
 import { dndCheckCalculation, dndDeathRequest, rollDndCheck, rollDndDamage, rollDndDeath } from "/commands/dnd/check-rules.js";
 import { dx3Calculation, dx3Request, parseDx3Expression, rollDx3 } from "/commands/dx3/check-rules.js";
 
+import { appendPracticeMessage, bindPracticeCommand, normalizePracticeCommand } from "/commands/practice-ui.js";
+
 for (const practice of document.querySelectorAll("[data-command-practice]")) setup(practice);
 
 function setup(practice) {
   const find = (selector) => practice.querySelector(selector);
   const lessons = JSON.parse(find("[data-practice-data]").textContent);
-  const controls = find("[data-practice-controls]");
   const picker = find("[data-command-picker]");
+  const role = find("[data-command-role]");
+  const perspective = find("[data-command-perspective]");
   const form = find("[data-practice-command]");
+  const input = form.elements.command;
+  const prompt = find("[data-practice-prompt]");
   const error = find("[data-practice-error]");
   const response = find("[data-practice-response]");
-  const reply = find("[data-practice-reply]");
+  const chat = response.querySelector("ol");
+  const stepOpen = find("[data-step-open]");
   const stepForm = find("[data-practice-step]");
   const stepFields = find("[data-step-fields]");
-  const stepButton = find("[data-step-button]");
   const required = find("[data-command-required]");
   const optional = find("[data-command-optional]");
+  const fill = find("[data-practice-fill]");
+  const reset = find("[data-practice-reset]");
   let lesson;
   let index = 0;
   let data = {};
+  let reply;
 
-  for (const { command, description } of lessons) picker.add(new Option(command + " · " + description, command));
+  for (const { command } of lessons) picker.add(new Option(command, command));
+  const updateComposer = bindPracticeCommand(form, () => lesson.command);
+  const actor = (side) => side === "host" ? lesson.scene.host : "小雨";
+  const nextStep = () => data.finished ? undefined : lesson.steps[index];
 
   function draw() {
     lesson = lessons.find((item) => item.command === picker.value);
-    response.hidden = error.hidden = true;
-    form.elements.command.value = "";
-    form.elements.command.placeholder = lesson.command;
-    find("[data-practice-prompt]").textContent = lesson.prompt;
-    required.replaceChildren(...lesson.options.filter((item) => item.required).map(renderOption));
-    const extras = lesson.options.filter((item) => !item.required);
-    optional.querySelector("div").replaceChildren(...extras.map(renderOption));
-    optional.hidden = extras.length === 0;
-    optional.open = false;
     data = {};
     index = 0;
+    reply = undefined;
+    chat.replaceChildren();
+    response.hidden = error.hidden = reset.hidden = stepOpen.hidden = stepForm.hidden = true;
+    form.hidden = false;
+    role.hidden = !lesson.scene;
+    role.parentElement.classList.toggle("has-perspectives", Boolean(lesson.scene));
+    perspective.options[2].text = lesson.scene?.host ?? "主持人";
+
+    input.value = "";
+    input.placeholder = "例：" + lesson.command;
+    prompt.textContent = lesson.prompt;
+    required.replaceChildren(...lesson.options.filter((item) => item.required).map((item) => renderOption(item, lesson.sample[item.name])));
+    const extras = lesson.options.filter((item) => !item.required);
+    optional.querySelector("div").replaceChildren(...extras.map((item) => renderOption(item, lesson.sample[item.name])));
+    optional.hidden = extras.length === 0;
+    optional.open = false;
+    fill.hidden = Object.keys(lesson.sample).length === 0;
+    updateComposer();
+    if (lesson.scene && perspective.value === "player") start(lesson.sample, true);
   }
 
-  function fill() {
-    form.elements.command.value = lesson.command;
-    for (const [key, value] of Object.entries(lesson.sample)) {
-      const input = form.elements.namedItem(key);
-      if (input) {
-        input.value = value;
-        if (optional.contains(input)) optional.open = true;
-      }
-    }
-    form.elements.command.focus();
+  function nameFor(option, value) {
+    return option.choices?.find((choice) => String(choice.value) === value)?.name
+      ?? (option.type === 5 ? value === "true" ? "是" : "否" : value);
   }
 
-  function run(source, operation) {
-    error.hidden = true;
+  function renderReply(source) {
+    return source.startsWith("$") ? simulate(source.slice(1), data, lesson.command)
+      : source.replace(/\{(\w+)\}/gu, (_, key) => data[key] ?? "—");
+  }
+
+  function start(values, demo = false) {
+    data = { ...values };
+    const text = renderReply(lesson.reply);
+    const entry = [lesson.command, ...lesson.options.flatMap((option) =>
+      values[option.name] ? [option.name + ":" + nameFor(option, values[option.name])] : [])].join(" ");
+    response.hidden = reset.hidden = false;
+    form.hidden = true;
+    appendPracticeMessage(chat, lesson.scene ? lesson.scene.host + (demo ? "（示範）" : "") : "你", entry);
+    reply = appendPracticeMessage(chat, "骰塔", text);
+    reply.classList.add("practice-bot");
+    index = 0;
+    showNext(!demo);
+  }
+
+  function perform(step, values) {
+    const previous = data;
+    data = { ...data, ...values };
     try {
-      const values = Object.fromEntries([...new FormData(source)].filter(([, value]) => value !== ""));
-      operation(values);
+      reply.lastChild.textContent = "\n" + renderReply(step.reply);
+      if (data.repeatStep) delete data.repeatStep;
+      else index++;
     } catch (problem) {
+      data = previous;
+      throw problem;
+    }
+  }
+
+  function showNext(focus) {
+    let step = nextStep();
+    let side = lesson.scene?.steps[index];
+    while (step && side && perspective.value !== "both" && perspective.value !== side) {
+      const label = actor(side) + "（示範）";
+      const example = Object.fromEntries((step.fields ?? []).map((field) => [field.name, field.example ?? ""]));
+      appendPracticeMessage(chat, label, step.button);
+      perform(step, example);
+      chat.append(reply);
+      chat.scrollTop = chat.scrollHeight;
+      step = nextStep();
+      side = lesson.scene.steps[index];
+    }
+
+    stepForm.hidden = true;
+    stepOpen.hidden = !step;
+    if (step) stepOpen.textContent = step.button;
+    prompt.textContent = step
+      ? (side ? "現在由 " + actor(side) + " 操作。" : "接著在骰塔的回覆按「" + step.button + "」。")
+      : "練習完成。";
+    if (focus) (step ? stepOpen : reset).focus({ preventScroll: true });
+  }
+
+  function run(operation) {
+    error.hidden = true;
+    try { operation(); }
+    catch (problem) {
       error.textContent = problem.message;
       error.hidden = false;
     }
   }
 
-  function showNext() {
-    const step = data.finished ? undefined : lesson.steps[index];
-    stepForm.hidden = !step;
-    if (!step) return;
-    stepButton.textContent = step.button;
-    stepFields.replaceChildren(...(step.fields ?? []).map(renderStepField));
-  }
-
-  function show(source) {
-    reply.textContent = source.startsWith("$")
-      ? simulate(source.slice(1), data, lesson.command)
-      : source.replace(/\{(\w+)\}/gu, (_, key) => data[key] ?? "—");
-    if (data.repeatStep) { index--; delete data.repeatStep; }
-    response.hidden = false;
-    showNext();
-  }
-
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    run(form, (values) => {
-      if (values.command?.trim().replace(/\s+/gu, " ").toLowerCase() !== lesson.command) throw new Error("這一題請先輸入 " + lesson.command + "。");
-      data = values;
-      index = 0;
-      show(lesson.reply);
+    run(() => {
+      if (normalizePracticeCommand(input.value) !== lesson.command) throw new Error("這一題請先輸入 " + lesson.command + "。");
+      const values = Object.fromEntries([...new FormData(form)].filter(([, value]) => value !== ""));
+      start(values);
+    });
+  });
+  stepOpen.addEventListener("click", () => {
+    run(() => {
+      const step = nextStep();
+      if (!step) return;
+      if (step.fields?.length) {
+        find("[data-step-title]").textContent = step.button;
+        stepFields.replaceChildren(...step.fields.map(renderStepField));
+        stepOpen.hidden = true;
+        stepForm.hidden = false;
+        stepFields.querySelector("input, select, textarea")?.focus({ preventScroll: true });
+      } else {
+        perform(step, {});
+        showNext(true);
+      }
     });
   });
   stepForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    run(stepForm, (values) => {
-      const next = lesson.steps[index];
-      Object.assign(data, values);
-      index++;
-      try { show(next.reply); }
-      catch (error) { index--; throw error; }
+    run(() => {
+      const step = nextStep();
+      if (!step) return;
+      perform(step, Object.fromEntries(new FormData(stepForm)));
+      showNext(true);
     });
   });
+
+  find("[data-step-cancel]").addEventListener("click", () => {
+    error.hidden = true;
+    stepForm.hidden = true;
+    stepOpen.hidden = false;
+    stepOpen.focus({ preventScroll: true });
+  });
   picker.addEventListener("change", draw);
-  find("[data-practice-fill]").addEventListener("click", fill);
-  find("[data-practice-reset]").addEventListener("click", () => { draw(); form.elements.command.focus(); });
+  perspective.addEventListener("change", draw);
+  fill.addEventListener("click", () => {
+    for (const [key, value] of Object.entries(lesson.sample)) {
+      const option = form.elements.namedItem(key);
+      if (!option) continue;
+      option.value = value;
+      if (optional.contains(option)) optional.open = true;
+    }
+  });
+  reset.addEventListener("click", () => {
+    draw();
+    (form.hidden ? stepOpen : input).focus({ preventScroll: true });
+  });
   const selected = new URLSearchParams(location.search).get("command");
   if (lessons.some(({ command }) => command === selected)) picker.value = selected;
   draw();
-  controls.hidden = false;
+  find("[data-practice-controls]").hidden = false;
 }
 
-function renderOption(option) {
+function renderOption(option, example) {
   const choices = option.choices ?? (option.type === 5 ? [{ name: "是", value: "true" }, { name: "否", value: "false" }] : undefined);
   const input = inputFor(option.name, choices);
   input.required = Boolean(option.required);
@@ -119,7 +201,10 @@ function renderOption(option) {
   } else if (!choices) input.maxLength = option.max_length ?? 100;
   if (option.type === 6) input.placeholder = "例如 @小雨";
   if (option.type === 7) input.placeholder = "例如 #跑團";
-  return labeled(option.name, input, option.description);
+  const sampleChoice = choices?.find((choice) => String(choice.value) === example);
+  if (example && !choices) input.placeholder = "例如 " + example;
+  const description = sampleChoice ? option.description + "。本題可選「" + sampleChoice.name + "」。" : option.description;
+  return labeled(option.name, input, description);
 }
 
 function renderStepField(field) {

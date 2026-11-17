@@ -1,15 +1,22 @@
 export const DX3_GUIDE_PATH = "/commands/dx3";
 
-export const DX3_PRACTICE = `<section class="guide-example dx3-practice" aria-labelledby="dx3-practice-title">
-  <h2 id="dx3-practice-title">在 Discord 做一次判定</h2>
-  <p>GM 說目標值是 20。你有 4 顆骰、Critical 8，達成值加 3。</p>
+export const DX3_PRACTICE = `<section class="practice-room dx3-practice" aria-labelledby="dx3-practice-title">
+  <h2 id="dx3-practice-title">練習｜#跑團</h2>
   <noscript><p>練習需要開啟 JavaScript。仍可切到「講解」看操作範例。</p></noscript>
   <div data-dx3-practice hidden>
-    <form id="dx3-command" class="practice-input">
-      <label>斜線指令 <input name="command" value="/dx check" maxlength="40" autocomplete="off" spellcheck="false" required></label>
-      <label>expression（選填） <input name="expression" value="4DX+3@8>=20" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="dx3-expression-hint"></label>
-      <p id="dx3-expression-hint">在 Discord 選取指令後，把骰式填到 <code>expression</code> 欄。</p>
-      <button class="button" type="submit">送出指令</button>
+    <div class="practice-results" data-scene-history hidden><ol aria-label="模擬聊天室" aria-live="polite"></ol></div>
+    <p class="practice-status" data-scene-prompt>GM 說目標值是 20。你有 4 顆骰、Critical 8，達成值加 3。</p>
+    <form id="dx3-command" class="practice-composer">
+      <label class="practice-input">斜線指令 <input name="command" placeholder="例：/dx check" maxlength="40" autocomplete="off" spellcheck="false" required aria-describedby="dx3-command-hint"></label>
+      <p id="dx3-command-hint" data-command-hint>現在練習 /dx check</p>
+      <div class="practice-actions" data-suggestions><button type="button" data-command-suggestion>/dx check</button></div>
+      <fieldset data-command-options hidden disabled>
+        <div class="hp-fields">
+          <label>expression（選填） <input name="expression" value="4DX+3@8>=20" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="dx3-expression-hint"></label>
+        </div>
+        <p id="dx3-expression-hint">這題在 <code>expression</code> 填 <code>4DX+3@8&gt;=20</code>。</p>
+      </fieldset>
+      <button type="submit">送出指令</button>
     </form>
     <section id="dx3-panel" class="table-card" aria-labelledby="dx3-panel-title" hidden>
       <h3 id="dx3-panel-title" tabindex="-1">骰塔｜DX3 判定面板</h3>

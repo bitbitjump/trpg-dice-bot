@@ -118,7 +118,7 @@ CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`r
 
 ## 8. 網站
 
-網站指令頁新增 D&D 分組與 `/commands/dnd`。指南提供「練習」與「講解」：
+網站指令頁新增 D&D 分組與 `/commands/dnd`。指南提供「練習」與「講解」，並採用 [全域帶練介面](01_GLOBAL.md#223-指令欄位與網頁練習)：
 
 - 逐個練習涵蓋所有 `/dd` 子指令，包括角卡、角色支援、完整法術／專長／職業／種族／背景查詢。檢定另提供可反覆調整數字、切換優劣勢與重擲的情境練習。
 - 說明 `ability`、`proficiency`、`other`、`mode` 與 `dc` 的填法。

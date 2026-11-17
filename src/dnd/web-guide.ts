@@ -1,12 +1,16 @@
 export const DND_GUIDE_PATH = "/commands/dnd";
 
-export const DND_PRACTICE = `<section class="guide-example dnd-practice" aria-labelledby="dnd-practice-title">
-  <h2 id="dnd-practice-title">在 Discord 做一次 D&D 檢定</h2>
-  <p>練習一名熟練調查的角色進行 DC 15 的智力檢定：智力 +3、熟練 +2。</p>
+export const DND_PRACTICE = `<section class="practice-room dnd-practice" aria-labelledby="dnd-practice-title">
+  <h2 id="dnd-practice-title">練習｜#跑團</h2>
   <noscript><p>練習需要開啟 JavaScript。仍可切到「講解」查看欄位說明。</p></noscript>
   <div data-dnd-practice hidden>
-    <form id="dnd-command" class="practice-input">
-      <label>斜線指令 <input name="command" value="/dd check" maxlength="40" autocomplete="off" spellcheck="false" required></label>
+    <div class="practice-results" data-scene-history hidden><ol aria-label="模擬聊天室" aria-live="polite"></ol></div>
+    <p class="practice-status" data-scene-prompt>你要調查書桌。GM 說 DC 是 15，你的智力修正 +3、熟練 +2。</p>
+    <form id="dnd-command" class="practice-composer">
+      <label class="practice-input">斜線指令 <input name="command" placeholder="例：/dd check" maxlength="40" autocomplete="off" spellcheck="false" required aria-describedby="dnd-command-hint"></label>
+      <p id="dnd-command-hint" data-command-hint>現在練習 /dd check</p>
+      <div class="practice-actions" data-suggestions><button type="button" data-command-suggestion>/dd check</button></div>
+      <fieldset data-command-options hidden disabled>
       <div class="hp-fields">
         <label>kind <select name="kind"><option value="check">能力／技能檢定</option><option value="save">豁免檢定</option><option value="attack">攻擊檢定</option><option value="initiative">先攻</option></select></label>
         <label>mode <select name="mode"><option value="normal">普通</option><option value="advantage">優勢</option><option value="disadvantage">劣勢</option></select></label>
@@ -16,13 +20,14 @@ export const DND_PRACTICE = `<section class="guide-example dnd-practice" aria-la
         <label>dc <input name="dc" type="number" value="15" min="0" step="1"></label>
       </div>
       <p><code>ability</code> 是屬性修正；<code>proficiency</code> 是這次實際加入的熟練加值；其他加減放進 <code>other</code>。</p>
-      <button class="button" type="submit">送出指令</button>
+      </fieldset>
+      <button type="submit">送出指令</button>
     </form>
     <section id="dnd-panel" class="table-card" aria-labelledby="dnd-panel-title" hidden>
       <h3 id="dnd-panel-title" tabindex="-1">骰塔｜D&D 判定面板</h3>
       <p id="dnd-panel-parameters"></p>
       <div id="dnd-result" role="status" aria-atomic="true"></div>
-      <div class="practice-actions"><button class="button" type="button" data-roll>擲骰</button><button class="button secondary" type="button" data-edit>調整數值</button><button class="button secondary" type="button" data-mode>切換優劣勢</button><button class="button secondary" type="button" data-reset>重新練習</button></div>
+      <div class="practice-actions"><button class="button" type="button" data-roll>擲骰</button><button class="button secondary practice-secondary" type="button" data-edit>調整數值</button><button class="button secondary practice-secondary" type="button" data-mode>切換優劣勢</button><button class="button secondary" type="button" data-reset>重新練習</button></div>
     </section>
     <p id="dnd-practice-error" role="alert" hidden></p>
     <dialog id="dnd-edit"><form>

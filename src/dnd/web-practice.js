@@ -1,3 +1,4 @@
+import { appendPracticeMessage, bindPracticeCommand } from "/commands/practice-ui.js";
 import { dndCheckCalculation, dndCheckRequest, nextDndMode, rollDndCheck } from "./check-rules.js";
 
 const practice = document.querySelector("[data-dnd-practice]");
@@ -8,6 +9,11 @@ const result = practice.querySelector("#dnd-result");
 const error = practice.querySelector("#dnd-practice-error");
 const dialog = practice.querySelector("#dnd-edit");
 const edit = dialog.querySelector("form");
+const history = practice.querySelector("[data-scene-history]");
+const prompt = practice.querySelector("[data-scene-prompt]");
+const initialPrompt = prompt.textContent;
+const updateComposer = bindPracticeCommand(form, () => "/dd check");
+updateComposer();
 let request;
 
 form.addEventListener("submit", (event) => {
@@ -17,6 +23,10 @@ form.addEventListener("submit", (event) => {
   try {
     request = readRequest(form);
     render();
+    history.hidden = false;
+    const values = [...new FormData(form)].filter(([name, value]) => name !== "command" && value !== "");
+    appendPracticeMessage(history.querySelector("ol"), "你", ["/dd check", ...values.map(([name, value]) => name + ":" + value)].join(" "));
+    prompt.textContent = "在骰塔的面板按「擲骰」，也可以切換優劣勢。";
     form.hidden = true;
     panel.hidden = false;
     panel.querySelector("h3").focus();
@@ -47,7 +57,18 @@ edit.addEventListener("submit", (event) => {
   try { request = dndCheckRequest({ ...request, ...numericFields(edit) }); render(); dialog.close(); }
   catch (cause) { showError(practice.querySelector("#dnd-edit-error"), cause.message); }
 });
-practice.querySelector("[data-reset]").addEventListener("click", () => { request = undefined; result.textContent = ""; panel.hidden = true; form.hidden = false; form.reset(); form.elements.command.focus(); });
+practice.querySelector("[data-reset]").addEventListener("click", () => {
+  request = undefined;
+  result.textContent = "";
+  panel.hidden = history.hidden = true;
+  history.querySelector("ol").replaceChildren();
+  prompt.textContent = initialPrompt;
+  form.hidden = false;
+  form.reset();
+  showError(error);
+  updateComposer();
+  form.elements.command.focus();
+});
 
 function readRequest(source) { return dndCheckRequest({ kind: source.elements.kind.value, mode: source.elements.mode.value, version: "2014", ...numericFields(source) }); }
 function numericFields(source) { return { ability: Number(source.elements.ability.value), proficiency: Number(source.elements.proficiency.value), other: Number(source.elements.other.value), dc: source.elements.dc.value === "" ? undefined : Number(source.elements.dc.value) }; }

@@ -1,3 +1,4 @@
+import { appendPracticeMessage } from "/commands/practice-ui.js";
 import { canMarkGrowth, classifyCocCheck, growthSucceeds, meleeWinner, rank, rollCocPercentile, successful } from "./check-rules.js";
 import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "./weapon-presets.js";
 
@@ -38,14 +39,8 @@ function say(name, text) {
 }
 
 function appendMessage(name, text) {
-  const item = document.createElement("li");
-  const label = document.createElement("strong");
-  label.textContent = name;
-  item.append(label, document.createTextNode("\n" + text));
-  chat.append(item);
   results.hidden = false;
-  chat.scrollTop = chat.scrollHeight;
-  return item;
+  return appendPracticeMessage(chat, name, text);
 }
 
 function editPanel(panel, text) {
