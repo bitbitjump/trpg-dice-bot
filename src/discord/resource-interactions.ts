@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { splitDiscordMessage } from "../engine.ts";
+import { buffScheduleLabel } from "../coc/resources.ts";
 import type { TrpgService } from "../trpg/service.ts";
 import type { CocPlayerState, TrpgSession } from "../trpg/types.ts";
 import type { FeatureInteraction } from "./feature-interactions.ts";
@@ -228,7 +229,7 @@ export class ResourceInteractions {
       const player = session.players.find((item) => item.userId === userId)!;
       lines.push("", `<@${userId}>`, `HP ${player.hpCurrent ?? "—"}/${player.hpMax ?? "—"}${player.hpDead ? "【死亡】" : player.hpDying ? "【瀕死、昏迷】" : player.hpMajorWound ? "【重傷】" : player.hpUnconscious ? "【昏迷】" : ""}｜MP ${player.mpCurrent ?? "—"}/${player.mpMax ?? "—"}｜SAN ${player.sanCurrent ?? "—"}｜Luck ${player.luckCurrent ?? "—"}`);
       if ((player.insanityRoundsRemaining ?? 0) > 0 || (player.insanityMinutesRemaining ?? 0) > 0) lines.push(`瘋狂發作剩 ${player.insanityRoundsRemaining ?? 0} 輪｜臨時性瘋狂剩 ${player.insanityMinutesRemaining ?? 0} 遊戲分鐘`);
-      for (const buff of (player.buffs ?? []).filter((item) => !item.hidden).slice(0, 2)) lines.push(`效果：${safe(buff.note || "未命名").slice(0, 70)}｜${safe(buff.expression).slice(0, 40)}｜每 ${buff.everyRounds} 回合`);
+      for (const buff of (player.buffs ?? []).filter((item) => !item.hidden).slice(0, 2)) lines.push(`效果：${safe(buff.note || "未命名").slice(0, 70)}｜${safe(buff.expression).slice(0, 40)}｜${buffScheduleLabel(buff.everyRounds)}`);
       const extraBuffs = (player.buffs ?? []).filter((item) => !item.hidden).length - 2;
       if (extraBuffs > 0) lines.push(`另有 ${extraBuffs} 項效果，可指定玩家查看詳細狀態。`);
     }

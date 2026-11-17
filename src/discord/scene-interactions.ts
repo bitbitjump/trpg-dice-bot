@@ -4,6 +4,7 @@ import type { CocHelpIndex } from "../coc/help.ts";
 import { MonsterPresetIndex } from "../coc/monster-presets.ts";
 import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "../coc/weapon-presets.js";
 import { splitDiscordMessage } from "../engine.ts";
+import { buffScheduleLabel } from "../coc/resources.ts";
 import { combatCard, type CombatCard } from "./combat-card.ts";
 import type { TrpgService } from "../trpg/service.ts";
 import type { TrpgSession } from "../trpg/types.ts";
@@ -576,7 +577,7 @@ export class SceneInteractions {
         const state = session.players.find((item) => item.userId === actor.id) ?? session.npcs?.find((item) => item.id === actor.id);
         const effects = (state && "buffs" in state ? state.buffs : undefined)?.filter((buff) => !buff.hidden) ?? [];
         roster.push(`${sceneActorLabel(session, actor.id)}｜DEX ${actor.dex ?? "待補"}｜${combat.phase === "preparing" ? isCombatActorReady(session, actor) ? "✅ 準備完成" : "尚未準備" : actor.done ? "已完成" : `剩 ${actor.remaining} 次攻擊`}｜HP ${state?.hpCurrent ?? "—"}/${state?.hpMax ?? "—"}${state?.hpDead ? "【死亡】" : state?.hpDying ? "【瀕死】" : state?.hpUnconscious ? "【昏迷】" : ""}${actor.surprise ? "【突襲／措手不及】" : ""}`);
-        if (effects.length) roster.push(`↳ ${effects.slice(0, 2).map((buff) => `${safe(buff.note || "未命名效果").slice(0, 55)}（每 ${buff.everyRounds} 輪）`).join("、")}${effects.length > 2 ? ` 等 ${effects.length} 項` : ""}`);
+        if (effects.length) roster.push(`↳ ${effects.slice(0, 2).map((buff) => `${safe(buff.note || "未命名效果").slice(0, 55)}（${buffScheduleLabel(buff.everyRounds)}）`).join("、")}${effects.length > 2 ? ` 等 ${effects.length} 項` : ""}`);
       }
       if (combat.phase === "running") {
         const current = combat.order?.map((id) => combat.actors?.find((actor) => actor.id === id)).find((actor) => actor && !actor.done);

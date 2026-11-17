@@ -144,8 +144,7 @@ function setup(practice) {
     data = { ...data, ...values };
     try {
       reply.lastChild.textContent = "\n" + renderReply(step.reply);
-      if (data.repeatStep) delete data.repeatStep;
-      else index++;
+      index++;
     } catch (problem) {
       data = previous;
       throw problem;
@@ -411,19 +410,17 @@ function simulate(kind, data, command) {
       const healed = isMedicine ? die(3) : 1;
       return "1D100 = " + roll + "｜門檻 " + target + "\n回復 " + healed + " HP｜" + data.hp + " → " + Math.min(Number(hp[2]), Number(hp[1]) + healed) + "/" + hp[2];
     }
-    case "buff": {
+    case "buffRegistered": {
       const every = num("every");
-      if (!Number.isSafeInteger(every) || every <= 0) throw new Error("回合頻率需為正整數。請重新練習並修改。");
-      const round = data.round = (data.round ?? 1) + 1;
-      if (round % every !== 0) {
-        data.repeatStep = true;
-        return "進入第 " + round + " 輪。效果登記為每 " + every + " 輪，本輪未觸發。";
-      }
+      if (!Number.isSafeInteger(every) || every < 0) throw new Error("頻率請填 0 或正整數。");
+      return "已登記「" + data.effectName + "」｜" + data.resource + " " + data.expression + "｜" + (every === 0 ? "只手動。" : "每 " + every + " 輪。");
+    }
+    case "buff": {
       const roll = dice(data.expression);
       const change = data.resource === "HP"
         ? "\nHP 8/10 → " + Math.max(0, Math.min(10, 8 + roll.total)) + "/10"
         : data.resource === "無" ? "\n僅提醒。" : "\n" + data.resource + " 套用變動 " + roll.total;
-      return "進入第 " + round + " 輪。\n" + (command === "/cc hbuff" ? "只有 KP 看得到｜" : "") + data.effectName + "｜" + roll.text + change;
+      return "已套用一次。\n" + (command === "/cc hbuff" ? "只有 KP 看得到｜" : "") + data.effectName + "｜" + roll.text + change;
     }
     case "opposed": {
       const a = classifyCocCheck(num("a_value"), die(100)), b = classifyCocCheck(num("b_value"), die(100));

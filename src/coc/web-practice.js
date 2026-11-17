@@ -281,14 +281,52 @@ function markRecord() {
   return "growth-list";
 }
 
+function buffPanel() {
+  state.buffPanel = say("骰塔（僅小雨可見）", "【公開效果管理】\n目前沒有登記的效果。");
+  state.buffPanel.hidden = perspective.value === "kp";
+}
+
 const steps = {
+  "buff-standalone": {
+    actor: "小雨", command: "/cc buff",
+    prompt: "你在跑團前試算一個陷阱。角色 HP 是 10/12，中了陷阱扣 1D4 HP。直接輸入 /cc buff。",
+    run() {
+      state.buffPanel = say("骰塔（僅小雨可見）", "【效果試算】\n可填效果骰式和角色目前值。");
+      return "buff-standalone-open";
+    },
+  },
+  "buff-standalone-open": {
+    actor: "小雨", inline: true, prompt: "按「套用一次」填試算資料。",
+    buttons: [["套用一次", () => "buff-standalone-form"]],
+  },
+  "buff-standalone-form": {
+    actor: "小雨", inline: true, submit: "送出表單",
+    prompt: "骰式填 -1D4，資源選 HP，基準填 10/12。看看結果和剩餘 HP。",
+    fields: [["效果骰式", "例如 -1D4"], ["作用資源", "", [["HP", "HP"]]], ["目前／最大", "例如 10/12"]],
+    run(data) {
+      if (data["效果骰式"].trim().toUpperCase() !== "-1D4") throw new Error("這題請填 -1D4。");
+      const baseline = hitPoints(data["目前／最大"]);
+      const rolled = die(4);
+      editPanel(state.buffPanel, "【效果試算】\n本次擲骰：-1D4 = -" + rolled
+        + "\nHP " + baseline.hp + " → " + Math.max(0, baseline.hp - rolled) + "／" + baseline.max);
+      return "complete";
+    },
+  },
+  "buff-travel": {
+    actor: "小雨", command: "/cc buff",
+    prompt: "探索途中，你碰到有毒的機關，現在 HP 10/12。KP 說離開房間時扣 1D4 HP。先開效果管理。",
+    run() {
+      state.buffCombat = say("骰塔", "【調查員狀態】\n小雨｜HP 10/12");
+      buffPanel();
+      return "buff-add";
+    },
+  },
   buff: {
     actor: "小雨", command: "/cc buff",
     prompt: "你是小雨。戰鬥第 1 輪踩到毒刺，目前 HP 10/12。KP 說中毒每兩輪扣 1D4 HP。先開效果管理。",
     run() {
       state.buffCombat = say("骰塔", "【戰鬥｜第 1 輪】\n小雨｜HP 10/12");
-      state.buffPanel = say("骰塔（僅小雨可見）", "【公開效果管理】\n目前沒有登記的效果。");
-      state.buffPanel.hidden = perspective.value === "kp";
+      buffPanel();
       return "buff-add";
     },
   },
@@ -298,20 +336,42 @@ const steps = {
   },
   "buff-form": {
     actor: "小雨", inline: true, submit: "送出表單",
-    prompt: "對象留空代表自己。效果骰式填 -1D4，選 HP，備註填中毒，頻率填 2。",
-    fields: [["效果骰式", "例如 -1D4"], ["作用資源", "", [["HP", "HP"], ["none", "無（只提示）"]]],
-      ["效果名稱／備註", "例如 中毒", undefined, true], ["每幾輪觸發", "例如 2"]],
-    demo: { "效果骰式": "-1D4", "作用資源": "HP", "效果名稱／備註": "中毒", "每幾輪觸發": "2" },
+    get prompt() {
+      const frequency = lesson.value === "buff-travel" ? "頻率填 0，等劇情到了再手動套用。" : "頻率填 2，按戰鬥輪次結算。";
+      return "對象留空代表自己。效果骰式填 -1D4，選 HP，備註填中毒。" + frequency;
+    },
+    get fields() { return [["效果骰式", "例如 -1D4"], ["作用資源", "", [["HP", "HP"], ["none", "無（只提示）"]]],
+      ["效果名稱／備註", "例如 中毒", undefined, true], ["每幾輪觸發", lesson.value === "buff-travel" ? "0 代表只手動" : "例如 2"]]; },
+    get demo() { return { "效果骰式": "-1D4", "作用資源": "HP", "效果名稱／備註": "中毒", "每幾輪觸發": lesson.value === "buff-travel" ? "0" : "2" }; },
     run(data) {
       const expression = data["效果骰式"].trim().toUpperCase();
       if (expression !== "-1D4") throw new Error("這題的效果骰式請填 -1D4。");
-      const every = integer(data["每幾輪觸發"], 1, 999);
-      if (every !== 2) throw new Error("這題請填 2，等進入第 2、4 輪時觸發。");
+      const traveling = lesson.value === "buff-travel";
+      const every = integer(data["每幾輪觸發"], 0, 999);
+      if (every !== (traveling ? 0 : 2)) throw new Error(traveling ? "這題請填 0，代表只手動。" : "這題請填 2，等進入第 2、4 輪時觸發。");
       state.buffEffect = { expression, every, resource: data["作用資源"], name: data["效果名稱／備註"].trim() || "未命名效果" };
       state.buffRound = 1;
-      editPanel(state.buffPanel, "【公開效果管理】\n" + state.buffEffect.name + "｜" + expression + "｜每 2 輪");
-      return "buff-next";
+      editPanel(state.buffPanel, "【公開效果管理】\n" + state.buffEffect.name + "｜" + expression + "｜" + (traveling ? "只手動" : "每 2 輪"));
+      return traveling ? "buff-travel-timing" : "buff-next";
     },
+  },
+  "buff-travel-timing": {
+    actor: "KP", prompt: "你是 KP。調查員離開房間，到了約定的中毒時機。",
+    buttons: [["宣告毒發", () => "buff-select"]],
+  },
+  "buff-apply": {
+    actor: "小雨", inline: true, prompt: "選到中毒後，按「套用一次」。看看狀態面板和剛才的 HP 有什麼差別。",
+    buttons: [["套用一次", () => {
+      const before = state.player.hp;
+      const rolled = die(4);
+      if (state.buffEffect.resource === "HP") state.player.hp = Math.max(0, before - rolled);
+      const detail = "本次擲骰：-1D4 = -" + rolled
+        + (state.buffEffect.resource === "HP" ? "\nHP " + before + " → " + state.player.hp : "\n只提示，資源未改變。");
+      editPanel(state.buffPanel, "【公開效果管理】\n" + state.buffEffect.name + "\n" + detail);
+      editPanel(state.buffCombat, "【調查員狀態】\n小雨｜HP " + state.player.hp + "/12");
+      state.buffManuallyApplied = true;
+      return "buff-remove";
+    }]],
   },
   "buff-next": {
     actor: "KP", inline: true,
@@ -347,14 +407,15 @@ const steps = {
     prompt: "從效果清單選擇剛建立的效果。",
     get fields() { return [["效果", "", [["selected", state.buffEffect.name]]]]; },
     demo: { "效果": "selected" },
-    run() { return "buff-remove"; },
+    run() { return lesson.value === "buff-travel" && !state.buffManuallyApplied ? "buff-apply" : "buff-remove"; },
   },
   "buff-remove": {
-    actor: "小雨", inline: true, prompt: "按「刪除」。下一輪本來會觸發，等 KP 推進確認。",
+    actor: "小雨", inline: true,
+    get prompt() { return lesson.value === "buff-travel" ? "解毒後按「刪除」，讓你以後不會誤選這個效果。" : "按「刪除」。下一輪本來會觸發，等 KP 推進確認。"; },
     buttons: [["刪除", () => {
       state.buffEffect = undefined;
       editPanel(state.buffPanel, "【公開效果管理】\n已刪除選定效果。");
-      return "buff-next";
+      return lesson.value === "buff-travel" ? "complete" : "buff-next";
     }]],
   },
   start: {

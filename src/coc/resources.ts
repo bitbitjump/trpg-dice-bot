@@ -1,4 +1,6 @@
-import type { CocPlayerState, ResourceEvent, TrpgSession } from "../trpg/types.ts";
+import { rollExpression } from "../engine.ts";
+import type { RandomSource } from "../rng.ts";
+import type { CocBuff, CocPlayerState, ResourceEvent, ResourceName, TrpgSession } from "../trpg/types.ts";
 
 export function usesPulpCombat(session: TrpgSession, targetId: string): boolean {
   return session.combat?.active === true && session.combat.rules === "pulp" && session.playerUserIds.includes(targetId);
@@ -68,4 +70,31 @@ export function applyMpSpend(player: CocPlayerState, amount: number, pulp = fals
   const summary = `MP ${old} → ${player.mpCurrent}｜消耗 ${amount}`;
   addResourceEvent(player, { resource: "MP", oldValue: old, newValue: player.mpCurrent, summary });
   return overflow ? `${summary}\n超出 ${overflow} 點 → 轉為 HP 傷害\n${applyHpDamage(player, overflow, pulp)}` : summary;
+}
+
+export function buffScheduleLabel(everyRounds: number): string {
+  return everyRounds === 0 ? "只手動" : `每 ${everyRounds} 輪`;
+}
+
+export function applyCocBuff(player: CocPlayerState, buff: CocBuff, random: RandomSource, pulp = false): { dice: string; change: string } {
+  const rolled = rollExpression({ expression: buff.expression }, random).results[0]!;
+  if (!buff.resource) return { dice: rolled.compact, change: "只提示，資源未改變。" };
+  if (typeof rolled.value !== "number") throw new Error("效果骰式必須產生整數");
+  return { dice: rolled.compact, change: resourceDelta(player, buff.resource, rolled.value, pulp) };
+}
+
+function resourceDelta(player: CocPlayerState, resource: ResourceName, delta: number, pulp = false): string {
+  if (!Number.isSafeInteger(delta)) throw new Error("效果數值必須是安全整數");
+  if (!delta) return `${resource} 未改變`;
+  if (resource === "HP") return delta < 0 ? applyHpDamage(player, -delta, pulp) : applyHpHealing(player, delta);
+  if (resource === "MP" && delta < 0) return applyMpSpend(player, -delta, pulp);
+  const key = resource === "MP" ? "mpCurrent" : resource === "SAN" ? "sanCurrent" : "luckCurrent";
+  const old = player[key]; if (old === undefined) throw new Error(`${resource} 未知`);
+  if (resource === "MP" && player.mpMax === undefined) throw new Error("MP 最大值未知");
+  const next = resource === "MP" ? Math.max(old, Math.min(player.mpMax!, old + delta)) : Math.max(0, Math.min(resource === "Luck" ? 99 : Number.MAX_SAFE_INTEGER, old + delta));
+  player[key] = next;
+  if (resource === "SAN" && delta < 0 && player.dayStartSan !== undefined) player.daySanLoss = (player.daySanLoss ?? 0) - delta;
+  const summary = `${resource} ${old} → ${next}`;
+  addResourceEvent(player, { resource, oldValue: old, newValue: next, summary });
+  return summary;
 }

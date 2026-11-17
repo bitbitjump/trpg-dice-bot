@@ -332,7 +332,7 @@ export class DiscordHandlers {
     if (!sub) throw new Error("缺少 cc 子指令");
     if (sub.name === "sc") { await this.handleSc(interaction, sub); return; }
     const context = guildContext(interaction);
-    if (["status", "hp", "mp", "luck", "buff", "hbuff", "time", "heal", "combat", "chase", "npc"].includes(sub.name)) {
+    if (["status", "hp", "mp", "luck", "hbuff", "time", "heal", "combat", "chase", "npc"].includes(sub.name)) {
       const session = await this.trpg.getSession(context.guildId, context.channelId);
       if (session?.system === "dx3") throw new Error("目前團務是 DX3；請使用 /dx 指令");
     }

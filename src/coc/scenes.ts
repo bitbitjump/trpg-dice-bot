@@ -3,7 +3,7 @@ import { rollExpression } from "../engine.ts";
 import { parseDiceExpression } from "../parser.ts";
 import { runCocCheck, runCocPercentileCheck as percentile } from "./checks.ts";
 import { meleeWinner, rank, successful } from "./check-rules.js";
-import { applyHpDamage, applyHpHealing, applyMpSpend, addResourceEvent, usesPulpCombat } from "./resources.ts";
+import { applyHpDamage, applyCocBuff, usesPulpCombat } from "./resources.ts";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
 import type { CocPlayerState, TrpgSession } from "../trpg/types.ts";
 import type { TrpgService } from "../trpg/service.ts";
@@ -550,15 +550,19 @@ export class CocScenes {
         if (player.insanityRoundsRemaining !== undefined) player.insanityRoundsRemaining = Math.max(0, player.insanityRoundsRemaining - 1);
         if (session.combat?.phase !== "running") continue;
         for (const buff of player.buffs ?? []) {
-          if (round % buff.everyRounds !== 0) continue;
-          const rolled = rollExpression({ expression: buff.expression }, this.random).results[0]!;
-          const detail = `<@${player.userId}>｜${buff.note || "未命名效果"}：${rolled.compact}`;
-          if (!buff.resource) { (buff.hidden ? privateLines : publicLines).push(`${detail}｜本輪觸發`); continue; }
+          if (buff.everyRounds <= 0 || round % buff.everyRounds !== 0) continue;
+          const target = `<@${player.userId}>`;
+          const name = buff.note || "未命名效果";
           try {
-            const changed = resourceDelta(player, buff.resource, rolled.value as number, usesPulpCombat(session, player.userId));
-            if (buff.hidden) { privateLines.push(`${detail}\n${changed}`); if (!/未知|未改變/u.test(changed)) publicLines.push(`<@${player.userId}>\n${changed}`); }
-            else publicLines.push(`${detail}\n${changed}`);
-          } catch (error) { (buff.hidden ? privateLines : publicLines).push(`${buff.hidden ? detail : `<@${player.userId}>`}｜未套用：${error instanceof Error ? error.message : "資料不足"}`); }
+            const { dice, change } = applyCocBuff(player, buff, this.random, usesPulpCombat(session, player.userId));
+            const detail = `${target}｜${name}：${dice}\n${change}`;
+            (buff.hidden ? privateLines : publicLines).push(detail);
+            if (buff.hidden && buff.resource && !/未改變/u.test(change)) publicLines.push(`${target}\n${change}`);
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : "資料不足";
+            if (buff.hidden) privateLines.push(`${target}｜${name}｜未套用：${reason}`);
+            else publicLines.push(`${target}｜未套用：${reason}`);
+          }
         }
       }
       if (publicLines.length && session.combat?.phase === "running") session.combat.lastResult = publicLines.join("\n");
@@ -621,22 +625,6 @@ export class CocScenes {
 }
 
 export { percentile };
-
-export function resourceDelta(player: CocPlayerState, resource: "HP" | "MP" | "SAN" | "Luck", delta: number, pulp = false): string {
-  if (!Number.isSafeInteger(delta)) throw new Error("效果數值必須是安全整數");
-  if (!delta) return `${resource} 未改變`;
-  if (resource === "HP") return delta < 0 ? applyHpDamage(player, -delta, pulp) : applyHpHealing(player, delta);
-  if (resource === "MP" && delta < 0) return applyMpSpend(player, -delta, pulp);
-  const key = resource === "MP" ? "mpCurrent" : resource === "SAN" ? "sanCurrent" : "luckCurrent";
-  const old = player[key]; if (old === undefined) throw new Error(`${resource} 未知`);
-  if (resource === "MP" && player.mpMax === undefined) throw new Error("MP 最大值未知");
-  const next = resource === "MP" ? Math.max(old, Math.min(player.mpMax!, old + delta)) : Math.max(0, Math.min(resource === "Luck" ? 99 : Number.MAX_SAFE_INTEGER, old + delta));
-  player[key] = next;
-  if (resource === "SAN" && delta < 0 && player.dayStartSan !== undefined) player.daySanLoss = (player.daySanLoss ?? 0) - delta;
-  const summary = `${resource} ${old} → ${next}`;
-  addResourceEvent(player, { resource, oldValue: old, newValue: next, summary });
-  return summary;
-}
 
 export function actorLabel(session: TrpgSession, id: string): string { return session.playerUserIds.includes(id) ? `<@${id}>` : session.npcs?.find((item) => item.id === id)?.name ?? id; }
 export function resourcePlayer(session: TrpgSession, id: string): CocPlayerState {
