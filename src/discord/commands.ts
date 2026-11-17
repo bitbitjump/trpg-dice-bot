@@ -86,13 +86,7 @@ export const COMMANDS = [
         ],
       })) },
       ...["buff", "hbuff"].map((name) => ({
-        type: SUBCOMMAND, name, description: name === "hbuff" ? "建立 KP 秘密持續效果" : "建立持續效果", options: [
-          { type: STRING, name: "expression", description: "例如 -1d4、+1；省略時管理現有效果", required: false, max_length: 100 },
-          playerOption,
-          { type: STRING, name: "resource", description: "作用資源", required: false, choices: ["HP", "MP", "SAN", "Luck", "none"].map((value) => ({ name: value === "none" ? "無" : value, value })) },
-          { type: STRING, name: "note", description: "效果備註", required: false, max_length: 200 },
-          { type: INTEGER, name: "every", description: "每幾回合觸發", required: false, min_value: 1 },
-        ],
+        type: SUBCOMMAND, name, description: name === "hbuff" ? "開啟 KP 秘密效果面板" : "開啟持續效果面板",
       })),
       {
         type: SUBCOMMAND, name: "opposed", description: "一般對抗檢定", options: [
@@ -221,11 +215,6 @@ export const COMMANDS = [
       {
         type: SUBCOMMAND, name: "check", description: "開啟可調整並重複擲骰的 DX3 判定面板", options: [
           { type: STRING, name: "expression", description: "選填骰式，例如 10DX+5@8>=20", required: false, max_length: 100 },
-          { type: INTEGER, name: "dice", description: "骰數；可覆蓋 expression", required: false, min_value: 1, max_value: 10_000 },
-          { type: INTEGER, name: "critical", description: "Critical 值；預設 10", required: false, min_value: 2, max_value: 10 },
-          { type: INTEGER, name: "modifier", description: "達成值修正；預設 0", required: false },
-          { type: INTEGER, name: "target", description: "目標值；省略時只計算達成值", required: false },
-          { type: STRING, name: "note", description: "判定備註", required: false, max_length: 100 },
         ],
       },
       { type: SUBCOMMAND, name: "status", description: "顯示 DX3 團務狀態與個人操作面板" },
@@ -304,7 +293,7 @@ export const COMMANDS = [
   { name: "servers", description: "查看骰塔目前加入的伺服器（限擁有者）" },
 ];
 
-function rollOptions(): unknown[] {
+function rollOptions() {
   return [
     { type: STRING, name: "expression", description: "例如 777d6、4d6kh3、1d6!、10d6>=5", required: true, max_length: 500 },
     { type: INTEGER, name: "times", description: "執行次數", required: false, min_value: 1 },

@@ -4,13 +4,14 @@ import type { CocHelpIndex } from "../coc/help.ts";
 import { MonsterPresetIndex } from "../coc/monster-presets.ts";
 import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "../coc/weapon-presets.js";
 import { splitDiscordMessage } from "../engine.ts";
+import { combatCard, type CombatCard } from "./combat-card.ts";
 import type { TrpgService } from "../trpg/service.ts";
 import type { TrpgSession } from "../trpg/types.ts";
 import type { FeatureInteraction } from "./feature-interactions.ts";
 import { deferComponentUpdate, deferInteractionResponse, discordRequest, editDiscordMessage, replyInteraction, sendInteractionFollowup, showComponentWarning, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
 
 type Kind = "combat" | "chase";
-type ScenePanel = { content: string; components: unknown[] };
+type ScenePanel = { content: string; components: unknown[]; embeds?: CombatCard[] };
 class MissingScenePanel extends Error {
   readonly messageId: string;
   constructor(messageId: string) {
@@ -225,7 +226,7 @@ export class SceneInteractions {
       if (!scene?.panel) continue;
       const action = this.base(guild, scene.panel.channelId, session, kind);
       const panel = this.publicPanel(action, session, scene.panel.page);
-      const key = `${guild}:${scope}:${kind}`, signature = JSON.stringify([scene.panel.messageId, scene.revision, panel.content]);
+      const key = `${guild}:${scope}:${kind}`, signature = JSON.stringify([scene.panel.messageId, scene.revision, panel.content, panel.embeds]);
       if (forceScene !== kind && this.published.get(key) === signature) continue;
       try { await editDiscordMessage(this.token, scene.panel.channelId, scene.panel.messageId, { ...panel, allowed_mentions: { parse: [] } }); }
       catch (error) {
@@ -246,7 +247,8 @@ export class SceneInteractions {
     const last = scene.lastResult ? splitDiscordMessage(scene.lastResult, 1830)[0] : undefined;
     const heading = kind === "combat" ? "**【戰鬥已結束】**" : "**【追逐已結束】**";
     const content = last ? `${heading}\n\n**【最近結果】**\n${last}` : heading;
-    try { await editDiscordMessage(this.token, channelId, messageId, { content, components: [], allowed_mentions: { parse: [] } }); }
+    const message = kind === "combat" ? combatCard("CoC｜戰鬥已結束", "", last) : { content };
+    try { await editDiscordMessage(this.token, channelId, messageId, { ...message, components: [], allowed_mentions: { parse: [] } }); }
     catch (error) { if (!missingDiscordMessage(error)) throw error; }
   }
 
@@ -558,6 +560,7 @@ export class SceneInteractions {
     const count = Math.max(1, Math.ceil(actors.length / 8)); page = Math.min(Math.max(page, 0), count - 1);
     const displayed = actors.slice(page * 8, (page + 1) * 8);
     let combatStartDisabled = false;
+    const roster: string[] = [];
     if (action.scene === "combat") {
       const combat = session.combat!;
       lines.push(combat.rules === "pulp" ? "規則：Pulp Cthulhu（玩家英雄傷勢）" : "規則：CoC 7 版");
@@ -571,7 +574,9 @@ export class SceneInteractions {
       }
       for (const actor of displayed as NonNullable<typeof combat.actors>) {
         const state = session.players.find((item) => item.userId === actor.id) ?? session.npcs?.find((item) => item.id === actor.id);
-        lines.push(`${sceneActorLabel(session, actor.id)}｜DEX ${actor.dex ?? "待補"}｜${combat.phase === "preparing" ? isCombatActorReady(session, actor) ? "✅ 準備完成" : "尚未準備" : actor.done ? "已完成" : `剩 ${actor.remaining} 次攻擊`}｜HP ${state?.hpCurrent ?? "—"}/${state?.hpMax ?? "—"}${state?.hpDead ? "【死亡】" : state?.hpDying ? "【瀕死】" : state?.hpUnconscious ? "【昏迷】" : ""}${actor.surprise ? "【突襲／措手不及】" : ""}`);
+        const effects = (state && "buffs" in state ? state.buffs : undefined)?.filter((buff) => !buff.hidden) ?? [];
+        roster.push(`${sceneActorLabel(session, actor.id)}｜DEX ${actor.dex ?? "待補"}｜${combat.phase === "preparing" ? isCombatActorReady(session, actor) ? "✅ 準備完成" : "尚未準備" : actor.done ? "已完成" : `剩 ${actor.remaining} 次攻擊`}｜HP ${state?.hpCurrent ?? "—"}/${state?.hpMax ?? "—"}${state?.hpDead ? "【死亡】" : state?.hpDying ? "【瀕死】" : state?.hpUnconscious ? "【昏迷】" : ""}${actor.surprise ? "【突襲／措手不及】" : ""}`);
+        if (effects.length) roster.push(`↳ ${effects.slice(0, 2).map((buff) => `${safe(buff.note || "未命名效果").slice(0, 55)}（每 ${buff.everyRounds} 輪）`).join("、")}${effects.length > 2 ? ` 等 ${effects.length} 項` : ""}`);
       }
       if (combat.phase === "running") {
         const current = combat.order?.map((id) => combat.actors?.find((actor) => actor.id === id)).find((actor) => actor && !actor.done);
@@ -656,7 +661,14 @@ export class SceneInteractions {
     }
     else if (scene.phase === "running") controls.push(this.button(action, "obstacle", "新增障礙", { owner: session.kpUserId }));
     if (count > 1) controls.push(this.button(action, "page", "切換名單頁", { page: (page + 1) % count }));
-    if (count > 1) lines.push(`第 ${page + 1}/${count} 頁`);
+    if (count > 1) lines.push(`名單第 ${page + 1}/${count} 頁`);
+    if (action.scene === "combat") {
+      if (detail && detail.length > 1000) controls.push(this.button(action, "combat-details", "完整結果"));
+      const description = [...lines.slice(1), ...(roster.length ? ["", "**參戰名單**", ...roster] : [])].join("\n");
+      const title = scene.phase === "preparing" ? "CoC｜戰鬥準備" : `CoC｜戰鬥 · 第 ${scene.round} 輪`;
+      rows.push(row(...controls));
+      return { ...combatCard(title, description, detail), components: rows.slice(0, 5) };
+    }
     let content = lines.join("\n");
     if (detail) {
       const result = `\n\n**【最近結果】**\n${detail}`;

@@ -36,8 +36,8 @@ export class TrpgService {
       const existing = data.sessions.find((session) => session.scopeId === scopeId && session.active);
       if (existing) {
         if (!existing.combatOnly) throw new Error("目前此範圍已有進行中的團務");
-        if (system !== "coc") throw new Error("CoC 獨立戰鬥不能轉成 DX3 團務");
-        if (existing.kpUserId !== kpUserId) throw new Error("請由目前獨立戰鬥的 KP 正式開團");
+        if (system !== existing.system) throw new Error("請以獨立戰鬥相同的系統開團，或先結束該場戰鬥");
+        if (existing.kpUserId !== kpUserId) throw new Error("請由目前獨立戰鬥的 KP／GM 正式開團");
         delete existing.combatOnly;
         for (const userId of uniqueIds(playerUserIds)) {
           if (userId === kpUserId || existing.playerUserIds.includes(userId)) continue;
@@ -98,11 +98,11 @@ export class TrpgService {
     });
   }
 
-  async mutateSession<T>(guildId: string, scopeId: string, operation: (session: TrpgSession, data: GuildTrpgData) => T, standaloneCombatKp?: string): Promise<T> {
+  async mutateSession<T>(guildId: string, scopeId: string, operation: (session: TrpgSession, data: GuildTrpgData) => T, standaloneCombat?: { hostId: string; system: TrpgSession["system"] }): Promise<T> {
     return this.store.update(guildId, (data) => {
       let session = data.sessions.find((item) => item.scopeId === scopeId && item.active);
-      if (!session && standaloneCombatKp) {
-        session = { ...newSession(scopeId, standaloneCombatKp, []), combatOnly: true };
+      if (!session && standaloneCombat) {
+        session = { ...newSession(scopeId, standaloneCombat.hostId, [], standaloneCombat.system), combatOnly: true };
         data.sessions.push(session);
       }
       if (!session) throw new Error("目前此範圍沒有進行中的團務");
@@ -237,7 +237,7 @@ export class TrpgService {
       const index = data.sessions.findIndex((session) => session.scopeId === scopeId && session.active);
       if (index < 0) throw new Error("目前此範圍沒有進行中的團務");
       const session = data.sessions[index]!;
-      if (session.combatOnly) throw new Error("目前只有獨立戰鬥，請用 /cc combat action:end 結束");
+      if (session.combatOnly) throw new Error(`目前只有獨立戰鬥，請從 /${session.system === "dx3" ? "dx" : "cc"} combat 面板結束`);
       if (session.kpUserId !== actorId) throw new Error("只有目前團務 KP 可以結束團務");
       data.sessions.splice(index, 1);
       for (const thread of data.threads.filter((item) => item.originScopeId === scopeId)) thread.active = false;
@@ -425,16 +425,20 @@ export class TrpgService {
     inputSan: number,
     newSan: number,
     loss: number,
+    expectedSessionId?: string,
   ): Promise<string | undefined> {
     const session = await this.getSession(guildId, scopeId);
-    if (!session || !session.playerUserIds.includes(userId) || session.players.find((player) => player.userId === userId)?.sanCurrent === undefined) return;
+    if (!session || session.system !== "coc" || !session.playerUserIds.includes(userId) || session.players.find((player) => player.userId === userId)?.sanCurrent === undefined) return;
+    if (expectedSessionId !== undefined && session.sessionId !== expectedSessionId) return;
     return this.store.update(guildId, (data) => {
-      const currentSession = requireSession(data, scopeId);
+      const currentSession = data.sessions.find((item) => item.scopeId === scopeId && item.active && item.sessionId === session.sessionId);
+      if (!currentSession?.playerUserIds.includes(userId)) return;
       const player = findPlayer(currentSession, userId);
-      if (player.sanCurrent !== undefined && player.sanCurrent !== inputSan) {
+      if (player.sanCurrent === undefined) return;
+      if (player.sanCurrent !== inputSan) {
         throw new Error(`輸入 SAN ${inputSan} 與目前狀態 ${player.sanCurrent} 不一致`);
       }
-      const oldValue = player.sanCurrent ?? inputSan;
+      const oldValue = player.sanCurrent;
       player.sanCurrent = newSan;
       if (player.dayStartSan !== undefined) player.daySanLoss = (player.daySanLoss ?? 0) + loss;
       addEvent(player, { resource: "SAN", summary: `SAN ${oldValue} → ${newSan}｜/cc sc 損失 ${loss}`, oldValue, newValue: newSan });

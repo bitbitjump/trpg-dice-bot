@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { FeatureInteraction } from "../discord/feature-interactions.ts";
+import { combatCard } from "../discord/combat-card.ts";
 import {
   deferComponentUpdate,
   deferInteractionResponse,
   discordRequest,
   editDiscordMessage,
   replyInteraction,
+  sendInteractionFollowup,
   showInteractionModal,
   updateDeferredComponentMessage,
 } from "../discord/rest.ts";
@@ -30,6 +32,7 @@ export class Dx3CombatInteractions {
   private readonly service: Dx3CombatService;
   private readonly actions = new Map<string, Action>();
   private readonly published = new Map<string, string>();
+  private readonly opening = new Map<string, Promise<void>>();
   private readonly token: string;
   private readonly applicationId: string;
 
@@ -45,9 +48,8 @@ export class Dx3CombatInteractions {
 
   async open(interaction: FeatureInteraction, command: "start" | "next" | "end" = "start"): Promise<void> {
     const { guild, channel, actor } = context(interaction);
-    const before = await this.service.getSession(guild, channel);
+    await deferInteractionResponse(interaction, true);
     if (command === "next") {
-      await deferInteractionResponse(interaction, true);
       try {
         const round = await this.service.nextRound(guild, channel, actor);
         await this.refresh(guild, channel, true);
@@ -58,48 +60,57 @@ export class Dx3CombatInteractions {
       return;
     }
     if (command === "end") {
-      await deferInteractionResponse(interaction, true);
       try {
         const ended = await this.service.end(guild, channel, actor);
-        await this.close(ended);
-        await updateDeferredComponentMessage(this.applicationId, interaction, "DX3 戰鬥已結束；團務角色資料仍保留。", []);
+        await this.close(guild, channel, ended);
+        await updateDeferredComponentMessage(this.applicationId, interaction, "DX3 戰鬥已結束。", []);
       } catch (error) {
         await updateDeferredComponentMessage(this.applicationId, interaction, message(error), []);
       }
       return;
     }
 
-    let combat = before.dx3?.combat;
-    if (!combat) combat = await this.service.open(guild, channel, actor);
-    const live = await this.service.getSession(guild, channel);
-    combat = live.dx3!.combat!;
-    if (combat.panel) {
-      await deferInteractionResponse(interaction, true);
-      await this.refresh(guild, channel, true);
-      await updateDeferredComponentMessage(
-        this.applicationId,
-        interaction,
-        `DX3 戰鬥面板已存在：[前往面板](https://discord.com/channels/${guild}/${combat.panel.channelId}/${combat.panel.messageId})`,
-        [],
-      );
-      return;
-    }
-    await deferInteractionResponse(interaction, false);
-    const panel = this.panel(live, guild, channel);
-    await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components);
-    const original = await discordRequest<{ id: string }>(`/webhooks/${this.applicationId}/${interaction.token}/messages/@original`);
-    await this.service.bindPanel(guild, channel, combat.id, channel, original.id);
-    this.published.set(`${guild}:${channel}`, signature(combat, panel.content));
+    const key = `${guild}:${channel}`;
+    const next = (this.opening.get(key)?.catch(() => {}) ?? Promise.resolve()).then(async () => {
+      const before = await this.service.getSession(guild, channel);
+      if (!before?.dx3?.combat) await this.service.open(guild, channel, actor);
+      const live = (await this.service.getSession(guild, channel))!;
+      const combat = live.dx3!.combat!;
+      let reference = combat.panel;
+      if (reference) {
+        try { await this.refresh(guild, channel, true); }
+        catch (error) {
+          if (!missingMessage(error)) throw error;
+          reference = undefined;
+        }
+      }
+      if (!reference) {
+        const panel = this.panel(live, guild, channel);
+        const created = await discordRequest<{ id: string }>(`/channels/${channel}/messages`, {
+          token: this.token, method: "POST",
+          body: { ...panel, allowed_mentions: { parse: [] }, nonce: interaction.id, enforce_nonce: true },
+        });
+        reference = { channelId: channel, messageId: created.id };
+        await this.service.bindPanel(guild, channel, combat.id, channel, created.id);
+        this.published.set(key, signature(combat, panel.embeds));
+      }
+      await updateDeferredComponentMessage(this.applicationId, interaction,
+        `DX3 戰鬥面板已就緒。[前往面板](https://discord.com/channels/${guild}/${reference.channelId}/${reference.messageId})`, []);
+    });
+    this.opening.set(key, next);
+    try { await next; }
+    catch (error) { await updateDeferredComponentMessage(this.applicationId, interaction, message(error), []); }
+    finally { if (this.opening.get(key) === next) this.opening.delete(key); }
   }
 
   async refresh(guild: string, scope: string, force = false): Promise<void> {
-    let session: TrpgSession;
+    let session: TrpgSession | undefined;
     try { session = await this.service.getSession(guild, scope); } catch { return; }
-    const combat = session.dx3?.combat;
-    if (!combat?.panel) return;
+    const combat = session?.dx3?.combat;
+    if (!session || !combat?.panel) return;
     const panel = this.panel(session, guild, combat.panel.channelId);
     const key = `${guild}:${scope}`;
-    const next = signature(combat, panel.content);
+    const next = signature(combat, panel.embeds);
     if (!force && this.published.get(key) === next) return;
     await editDiscordMessage(this.token, combat.panel.channelId, combat.panel.messageId, {
       ...panel,
@@ -122,8 +133,8 @@ export class Dx3CombatInteractions {
     let deferred = false;
     try {
       const session = await this.service.getSession(action.guild, action.scope);
-      const combat = session.dx3?.combat;
-      if (!combat || combat.id !== action.combat) throw new Error("DX3 戰鬥已變更，請重新開啟面板");
+      const combat = session?.dx3?.combat;
+      if (!session || !combat || combat.id !== action.combat) throw new Error("DX3 戰鬥已變更，請重新開啟面板");
       if (combat.revision !== action.revision) throw new Error("戰鬥面板已更新，請使用最新按鈕");
 
       if (interaction.type === 3 && ["config", "enemy", "hp", "hp-select"].includes(action.kind)) {
@@ -146,27 +157,21 @@ export class Dx3CombatInteractions {
       else if (action.kind === "end") {
         const ended = await this.service.end(action.guild, action.scope, actor);
         this.published.delete(`${action.guild}:${action.scope}`);
-        await updateDeferredComponentMessage(this.applicationId, interaction, endedPanel(ended), []);
+        const panel = endedPanel(ended);
+        await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, [], panel.embeds);
         return true;
       } else throw new Error("不支援的 DX3 戰鬥操作");
 
       const live = await this.service.getSession(action.guild, action.scope);
+      if (!live?.dx3?.combat) throw new Error("DX3 戰鬥已結束");
       const panel = this.panel(live, action.guild, action.channel);
-      await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components);
-      this.published.set(`${action.guild}:${action.scope}`, signature(live.dx3!.combat!, panel.content));
+      await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components, panel.embeds);
+      this.published.set(`${action.guild}:${action.scope}`, signature(live.dx3.combat, panel.embeds));
     } catch (error) {
       if (!deferred) {
         await replyInteraction(this.applicationId, interaction, [message(error)], true);
       } else {
-        try {
-          const live = await this.service.getSession(action.guild, action.scope);
-          const combat = live.dx3?.combat;
-          if (!combat) throw error;
-          const panel = this.panel(live, action.guild, action.channel);
-          await updateDeferredComponentMessage(this.applicationId, interaction, `${panel.content}\n\n⚠️ ${message(error)}`, panel.components);
-        } catch {
-          await updateDeferredComponentMessage(this.applicationId, interaction, message(error), []);
-        }
+        await sendInteractionFollowup(this.applicationId, interaction.token, message(error), true);
       }
     }
     return true;
@@ -227,7 +232,7 @@ export class Dx3CombatInteractions {
     throw new Error("不支援的 DX3 戰鬥表單");
   }
 
-  private panel(session: TrpgSession, guild: string, channel: string): { content: string; components: unknown[] } {
+  private panel(session: TrpgSession, guild: string, channel: string) {
     const combat = session.dx3!.combat!;
     const base: Omit<Action, "kind" | "expires"> = {
       guild, scope: session.scopeId, channel, combat: combat.id, revision: combat.revision,
@@ -236,7 +241,11 @@ export class Dx3CombatInteractions {
       ? combat.order.map((id) => combat.actors.find((item) => item.id === id)).filter(Boolean) as Dx3CombatActor[]
       : combat.actors;
     const current = combat.phase === "running" && combat.actors.some((item) => !item.done) ? currentActor(combat) : undefined;
-    const lines = [`**【DX3 戰鬥｜${combat.phase === "preparing" ? "準備" : `第 ${combat.round} 輪`}】**`];
+    const title = combat.phase === "preparing" ? "DX3｜戰鬥準備" : `DX3｜戰鬥 · 第 ${combat.round} 輪`;
+    const lines = [`${session.combatOnly ? "獨立戰鬥" : "團務戰鬥"}｜GM <@${session.kpUserId}>`];
+    if (combat.phase === "preparing") lines.push(`準備完成 ${actors.filter((actor) => actor.ready).length}/${actors.length}`);
+    else lines.push(`**目前行動：${current ? actorLabel(session, current) : "全員完成"}**`);
+    if (actors.length) lines.push("", "**參戰名單**");
     if (!actors.length) lines.push("目前還沒有參戰者。玩家請按「加入戰鬥」，GM 可新增敵人。");
     for (const actor of actors) {
       const hp = actorHp(session, actor);
@@ -244,7 +253,6 @@ export class Dx3CombatInteractions {
       const state = combat.phase === "preparing" ? actor.ready ? "準備完成" : "尚未準備" : actor.done ? "已完成" : actor.waiting ? "待機" : "未行動";
       lines.push(`${marker}${actorLabel(session, actor)}｜行動 ${actor.actionValue ?? "—"}｜HP ${hp.current}/${hp.max}｜${state}`);
     }
-    if (combat.lastResult) lines.push("", `最近狀態：${safe(combat.lastResult)}`);
 
     const action = (kind: string, extra: Partial<Action> = {}) => this.id({
       ...base,
@@ -263,7 +271,7 @@ export class Dx3CombatInteractions {
       ));
       components.push(row(
         button("新增敵人", action("enemy"), 2),
-        button("開始戰鬥", action("start"), 1),
+        button("開始戰鬥", action("start"), 1, !actors.length || actors.some((actor) => !actor.ready)),
         button("結束戰鬥", action("end"), 4),
       ));
       const enemies = combat.actors.filter((item) => item.npc);
@@ -278,7 +286,7 @@ export class Dx3CombatInteractions {
       ));
       if (actors.length) components.push(select(action("hp-select"), "GM：調整參戰者 HP", actors.slice(0, 25).map((item) => ({ label: actorName(session, item).slice(0, 100), value: item.id }))));
     }
-    return { content: lines.join("\n"), components };
+    return { ...combatCard(title, lines.join("\n"), combat.lastResult), components };
   }
 
   private id(action: Action): string {
@@ -289,12 +297,12 @@ export class Dx3CombatInteractions {
     return `dxcombat:${id}`;
   }
 
-  private async close(combat: Dx3CombatState): Promise<void> {
+  private async close(guild: string, scope: string, combat: Dx3CombatState): Promise<void> {
+    this.published.delete(`${guild}:${scope}`);
     if (!combat.panel) return;
-    this.published.clear();
     await editDiscordMessage(this.token, combat.panel.channelId, combat.panel.messageId, {
-      content: endedPanel(combat), components: [], allowed_mentions: { parse: [] },
-    });
+      ...endedPanel(combat), components: [], allowed_mentions: { parse: [] },
+    }).catch((error) => { if (!missingMessage(error)) throw error; });
   }
 }
 
@@ -326,13 +334,12 @@ function actorLabel(session: TrpgSession, actor: Dx3CombatActor): string {
   return `**<@${actor.id}>${name ? `｜${safe(name)}` : ""}**`;
 }
 
-function endedPanel(combat: Dx3CombatState): string {
-  return `**【DX3 戰鬥已結束】**${combat.lastResult ? `\n最近狀態：${safe(combat.lastResult)}` : ""}`;
-}
+function endedPanel(combat: Dx3CombatState) { return combatCard("DX3｜戰鬥已結束", "", combat.lastResult); }
 
-function signature(combat: Dx3CombatState, content: string): string { return JSON.stringify([combat.id, combat.revision, content]); }
+function missingMessage(error: unknown): boolean { return error instanceof Error && /\b10008\b|Unknown Message/u.test(error.message); }
+function signature(combat: Dx3CombatState, embeds: unknown[]): string { return JSON.stringify([combat.id, combat.revision, embeds]); }
 function row(...components: unknown[]): unknown { return { type: 1, components }; }
-function button(label: string, custom_id: string, style: number): unknown { return { type: 2, label, custom_id, style }; }
+function button(label: string, custom_id: string, style: number, disabled = false): unknown { return { type: 2, label, custom_id, style, disabled }; }
 function select(custom_id: string, placeholder: string, options: unknown[]): unknown { return { type: 1, components: [{ type: 3, custom_id, placeholder, options }] }; }
 function field(custom_id: string, label: string, preset: string, requiredField: boolean, max_length = 20): unknown { return { type: 1, components: [{ type: 4, custom_id, label, value: preset, style: 1, required: requiredField, max_length }] }; }
 function modalValue(interaction: FeatureInteraction, id: string): string | undefined { for (const row of interaction.data?.components ?? []) for (const item of row.components ?? []) if (item.custom_id === id) return item.value?.trim(); }

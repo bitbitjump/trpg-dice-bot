@@ -61,7 +61,7 @@ export class CocScenes {
         for (const npc of session.npcs ?? []) { npc.id ??= `npc-${randomUUID()}`; session.combat.actors!.push(combatActor(npc.id, npc.dex, npc.attacks)); }
       }
       if (kind === "chase" && (!session.chase?.phase || !session.chase.active)) session.chase = { id: randomUUID(), active: true, round: 1, phase: "preparing", revision: 0, locations: [], actors: [], obstacles: [], order: [], gap: 2 };
-    }, kind === "combat" ? actor : undefined);
+    }, kind === "combat" ? { hostId: actor, system: "coc" } : undefined);
   }
 
   async setCombatParticipation(guild: string, scope: string, actor: string, join: boolean): Promise<void> {

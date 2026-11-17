@@ -200,7 +200,7 @@ export const COC_GUIDE_SECTIONS = [
       <li><strong>已綁角卡：</strong> <code>/cc check target:偵查 note:翻書桌</code>。技能名稱要對應自己的角卡；忘記名稱可以先用 <code>/cc sheet</code> 查。</li>
       <li><strong>手動輸入：</strong> <code>/cc check target:60 skill:偵查 note:翻書桌</code>。骰塔會擲 1D100，列出成功等級和門檻。技能 60 的一般／困難／極難門檻是 60／30／12，困難用技能 ÷ 2，極難用技能 ÷ 5，都捨去小數。KP 說這次要困難成功時，就用 30 判斷。</li>
       <li><strong>獎勵骰／懲罰骰：</strong> KP 說「加一顆獎勵骰」時，把 <code>bonus</code> 選「獎勵骰 1 顆」。獎懲骰共用同一顆個位骰，只多擲十位骰。獎勵採較低結果，懲罰採較高結果。</li>
-      <li><strong>SAN 檢定：</strong> <code>/cc sc san:55 loss:0/1d6</code>。填目前 SAN，以及成功、失敗各會損失多少。骰塔會擲並顯示剩餘 SAN。</li>
+      <li><strong>SAN 檢定：</strong> <code>/cc sc san:55 loss:0/1d6</code>，未開團也能擲。填目前 SAN，以及成功、失敗各會損失多少。骰塔顯示剩餘 SAN；如果角色已有 CoC SAN 狀態，會同步。</li>
       <li><strong>只要骰點數：</strong> 聊天室直接打 <code>2d6</code>，或用 <code>/r expression:1d100</code>。這兩種只回骰值；要留下 CoC 技能檢定紀錄，請用 <code>/cc check</code>。</li>
     </ul>`,
   },
@@ -210,7 +210,7 @@ export const COC_GUIDE_SECTIONS = [
     content: `<p class="guide-note"><strong>自動記檢定，手動標記成長。</strong> 已開團時，登記玩家在該團頻道使用 <code>/cc check</code>，成功和失敗都會留下本場紀錄。戰鬥面板的攻防骰不會自動列入這份清單。</p>
     <ol>
       <li><strong>打開就看到成功紀錄。</strong> 用 <code>/cc growth</code>，預設直接列出本場成功技能。選中一筆後按「標記選定紀錄」，骰塔會沿用擲骰時記下的技能名稱和數值。同一技能在同一場只需標一次。</li>
-      <li><strong>只有無名檢定需要補名。</strong> 若擲骰時只填了數字，清單會顯示原骰值和技能值，選中後只要補技能名稱。失敗、大失敗、花 Luck 改成成功、屬性檢定、克蘇魯神話及信用評級都不能取得標記。</li>
+      <li><strong>只有無名檢定需要補名。</strong> 若擲骰時只填了數字，清單會顯示原骰值和技能值，選中後只要補技能名稱。失敗、大失敗、用獎勵骰成功、花 Luck 改成成功、屬性檢定、克蘇魯神話及信用評級都不能取得標記。</li>
       <li><strong>KP 宣布可以成長時再結算。</strong> 玩家開 <code>/cc growth</code> 按「開始成長」，或用 <code>/cc growth mode:marked</code> 處理自己的標記。若 KP 允許結算面板以外的技能（例如戰鬥中使用過的格鬥），可在面板按「手動新增」。</li>
       <li><strong>把新數值填回角卡。</strong> 成長檢定擲 1D100，高於目前技能值或擲出 96–100 時加 1D10。骰塔顯示新值，玩家自行更新 Google 試算表，再用 <code>/cc sheet-sync</code>。處理過的標記會清除。</li>
     </ol>
@@ -224,6 +224,11 @@ export const COC_GUIDE_SECTIONS = [
       <li>速度檢定送出後擲一次，結果列出基礎 MOV ＋ 檢定修正。開始追逐後，每輪 AP 是 <code>1 + 自己的調整後 MOV − 場上最低 MOV</code>。例如自己的 MOV 是 9，最低是 7，每輪有 3 AP。</li>
       <li>輪到自己就在同一面板按「移動」或「處理障礙」。普通移動花 1 AP，處理障礙花 1 AP，可再花 0～2 AP 換獎勵骰。骰值、AP 和位置會更新在同一則追逐面板。</li>
     </ol>`,
+  },
+  {
+    id: "buff",
+    title: "持續效果｜中毒、流血與秘密效果",
+    content: `<p>在 CoC 團務或獨立戰鬥中，輸入 <code>/cc buff</code>，按「新增效果」。例如中毒填 <code>-1D4</code>、資源選 HP、每 2 輪。進入第 2、4、6…輪，各擲一次並扣 HP。正值加、負值扣，選「無」只提示。</p><p>戰鬥前可先登記，效果在戰鬥推進時才觸發。KP 的 <code>/cc hbuff</code> 走同樣流程，效果名稱和來源只給 KP 看。清單可修改或刪除已登記效果。</p>`,
   },
   {
     id: "combat",

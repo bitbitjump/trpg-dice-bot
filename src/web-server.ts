@@ -7,6 +7,7 @@ import { parseDiceTable } from "./tables/table-parser.ts";
 import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE, COC_SESSION_EXAMPLE } from "./coc/web-guide.ts";
 import { DX3_EXPLANATION, DX3_GUIDE_CSS, DX3_GUIDE_PATH, DX3_PRACTICE } from "./dx3/web-guide.ts";
 import { DND_EXPLANATION, DND_GUIDE_CSS, DND_GUIDE_PATH, DND_PRACTICE } from "./dnd/web-guide.ts";
+import { COMMAND_PRACTICE_CSS, renderCommandPractice } from "./web-command-practice.ts";
 import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc/help.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
@@ -14,7 +15,9 @@ type WebManagementSession = { token: string; expiresAt: number };
 type RuleLibrary = { id: string; label: string; index: CocHelpIndex; example: string; description?: string };
 const WAKE_URL = "https://dice-tower-bitbitjump.onrender.com/";
 const RULES_PATH = "/rules";
+const GLOBAL_PRACTICE_PATH = "/commands/global";
 const guideScripts = new Map([
+  ["/commands/command-practice.js", readFileSync(new URL("./web-command-practice.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/practice.js`, readFileSync(new URL("./coc/web-practice.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./coc/check-rules.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/weapon-presets.js`, readFileSync(new URL("./coc/weapon-presets.js", import.meta.url))],
@@ -175,10 +178,13 @@ async function handleRequest(
         response.end(renderRulesPage(options.displayName, options.ruleLibraries, url.searchParams));
         return;
       }
-      if (request.method === "GET" && (url.pathname === COC_GUIDE_PATH || url.pathname === DX3_GUIDE_PATH || url.pathname === DND_GUIDE_PATH)) {
+      if (request.method === "GET" && [COC_GUIDE_PATH, DX3_GUIDE_PATH, DND_GUIDE_PATH, GLOBAL_PRACTICE_PATH].includes(url.pathname)) {
         applySecurityHeaders(response, true);
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(url.pathname === DX3_GUIDE_PATH ? renderDx3Guide(options.displayName) : url.pathname === DND_GUIDE_PATH ? renderDndGuide(options.displayName) : renderCocGuide(options.displayName));
+        response.end(url.pathname === DX3_GUIDE_PATH ? renderDx3Guide(options.displayName)
+          : url.pathname === DND_GUIDE_PATH ? renderDndGuide(options.displayName)
+          : url.pathname === GLOBAL_PRACTICE_PATH ? renderGlobalPractice(options.displayName)
+          : renderCocGuide(options.displayName));
         return;
       }
       const guideScript = request.method === "GET" ? guideScripts.get(url.pathname) : undefined;
@@ -607,7 +613,7 @@ function renderCommandsPage(displayName: string): string {
     ["Double Cross 3rd", [
       ["/trpg session start system:Double Cross 3rd", "建立 DX3 團務與玩家加入面板"],
       ["/dx status", "公開團務狀態；個人面板可調整 HP／行動值／侵蝕與登場"],
-      ["/dx combat", "開啟或查看 DX3 戰鬥面板，追蹤 HP、行動值、待機與回合"],
+      ["/dx combat", "未開團也可開啟戰鬥卡片，追蹤 HP、行動值、待機與回合"],
       ["/dx check", "開啟可重複調整、原地更新的 DX3 判定面板"],
       ["/dx check expression:10DX+5@8>=20", "以常用骰式帶入骰數、修正、Critical 與目標值"],
       ["/dx combo", "保存、編輯、使用 Combo，並在使用後增加侵蝕率"],
@@ -638,6 +644,7 @@ function renderCommandsPage(displayName: string): string {
         : title === "Dungeons & Dragons 5e" ? `<p><a class="back" href="${RULES_PATH}?system=dnd">D&D 規則詞條</a></p>` : ""),
   )).join("");
   return page(displayName, `<h1>骰塔指令說明</h1>
+    <a class="invite secondary" href="${GLOBAL_PRACTICE_PATH}">全域指令練習</a>
     <a class="invite secondary" href="${COC_GUIDE_PATH}">CoC 7 版帶團指南</a>
     <a class="invite secondary" href="${DX3_GUIDE_PATH}">DX3 判定指南與練習</a>
     <a class="invite secondary" href="${DND_GUIDE_PATH}">D&D 5e 指南與練習</a>
@@ -786,27 +793,46 @@ function renderCocGuide(displayName: string): string {
   const sections = COC_GUIDE_SECTIONS.map((section) => accordionSection(
     section.id, section.title, `<div class="guide-instructions">${section.content}</div>`,
   )).join("");
-  return renderTrainingGuide(displayName, "CoC 7 版帶團指南", COC_PRACTICE,
+  return renderTrainingGuide(displayName, "CoC 7 版帶團指南", "cc", COC_PRACTICE,
     `${COC_SESSION_EXAMPLE}<h2>指令及欄位細節</h2>${sections}${accordionScript()}`);
 }
 
 function renderDx3Guide(displayName: string): string {
-  return renderTrainingGuide(displayName, "DX3 判定指南", DX3_PRACTICE, DX3_EXPLANATION, DX3_GUIDE_CSS);
+  return renderTrainingGuide(displayName, "DX3 指令指南", "dx", DX3_PRACTICE, DX3_EXPLANATION, DX3_GUIDE_CSS);
 }
 
 function renderDndGuide(displayName: string): string {
-  return renderTrainingGuide(displayName, "D&D 5e 指南", DND_PRACTICE, DND_EXPLANATION, DND_GUIDE_CSS);
+  return renderTrainingGuide(displayName, "D&D 5e 指南", "dd", DND_PRACTICE, DND_EXPLANATION, DND_GUIDE_CSS);
 }
 
-function renderTrainingGuide(displayName: string, title: string, practice: string, explanation: string, css = ""): string {
+function renderGlobalPractice(displayName: string): string {
+  return page(`${displayName}｜全域指令練習`, `<h1>全域指令練習</h1>${renderCommandPractice("global")}`, COC_GUIDE_CSS + COMMAND_PRACTICE_CSS);
+}
+
+function renderTrainingGuide(displayName: string, title: string, group: "cc" | "dx" | "dd", practice: string, explanation: string, css = ""): string {
   return page(`${displayName}｜${title}`, `<h1>${title}</h1>
     <div class="guide-tabs" aria-label="指南區域">
       <a href="#practice" aria-current="page">練習</a><a href="#explain">講解</a>
     </div>
-    <div id="practice">${practice}</div>
+    <div id="practice">
+      <div class="guide-switch" aria-label="練習方式">
+        <button type="button" class="button secondary" data-exercise="commands" aria-pressed="true">逐個指令</button>
+        <button type="button" class="button secondary" data-exercise="scenario" aria-pressed="false">情境練習</button>
+      </div>
+      <div id="exercise-commands">${renderCommandPractice(group)}</div>
+      <div id="exercise-scenario" hidden>${practice}</div>
+    </div>
     <div id="explain">${explanation}</div>
     <script>
       const tabs = [...document.querySelectorAll('.guide-tabs a')];
+      const exercises = [...document.querySelectorAll('[data-exercise]')];
+      for (const button of exercises) button.addEventListener('click', () => {
+        for (const choice of exercises) {
+          const active = choice === button;
+          choice.setAttribute('aria-pressed', String(active));
+          document.getElementById('exercise-' + choice.dataset.exercise).hidden = !active;
+        }
+      });
       function showGuidePanel() {
         const current = location.hash === '#explain' ? '#explain' : '#practice';
         for (const tab of tabs) {
@@ -828,7 +854,7 @@ function renderTrainingGuide(displayName: string, title: string, practice: strin
       addEventListener('hashchange', showGuidePanel);
       addEventListener('popstate', showGuidePanel);
       showGuidePanel();
-    </script>`, COC_GUIDE_CSS + css);
+    </script>`, COC_GUIDE_CSS + COMMAND_PRACTICE_CSS + css);
 }
 
 function accordionSection(id: string, title: string, content: string): string {

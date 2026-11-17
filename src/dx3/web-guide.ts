@@ -45,9 +45,9 @@ export const DX3_PRACTICE = `<section class="guide-example dx3-practice" aria-la
 export const DX3_EXPLANATION = `<section class="guide-instructions" aria-labelledby="dx3-how-title">
   <h2 id="dx3-how-title">在 Discord 怎麼用</h2>
   <ol>
-    <li>輸入 <code>/dx check</code>。在 <code>expression</code> 填 <code>4DX+3@8&gt;=20</code>，表示擲 4 顆 D10、Critical 門檻 8、達成值加 3、目標值 20。也可以分別填 <code>dice</code>、<code>critical</code>、<code>modifier</code>、<code>target</code>。</li>
+    <li>輸入 <code>/dx check</code>。在 <code>expression</code> 填 <code>4DX+3@8&gt;=20</code>，表示擲 4 顆 D10、Critical 門檻 8、達成值加 3、目標值 20。也可以留空，在面板按「調整數值」分開填。</li>
     <li>送出會開一張判定面板。按「擲骰」結算，臨時要改數值就按「調整數值」。設定和新的擲骰結果會更新同一張面板。</li>
-    <li>正式跑團先用 <code>/trpg session start system:Double Cross 3rd</code> 開團；<code>/dx combat</code> 會建立持續戰鬥面板，依行動值追蹤玩家／敵人、HP、待機與回合。</li>
+    <li>未開團也可用 <code>/dx combat</code>。GM 開啟戰鬥卡片，玩家自行加入並輸入 HP 和行動值。需要共用角色資料、Combo、Lois 和 Backtrack 時，用 <code>/trpg session start system:Double Cross 3rd</code> 開團。</li>
     <li>查規則可輸入 <code>/dx help term:Critical</code>，或直接到<a href="/rules?system=dx3">網頁查 DX3 詞條</a>。<code>/dx help term:robot</code> 會列出 DX3 指令。</li>
   </ol>
   <div class="guide-example">

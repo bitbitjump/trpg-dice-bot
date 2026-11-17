@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { combatCard } from "./combat-card.ts";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
 import { CocHelpIndex, formatKpReference, formatPublicHelpEntry, type CocHelpEntry } from "../coc/help.ts";
 import { canMarkGrowth, growthSucceeds } from "../coc/check-rules.js";
@@ -442,6 +443,12 @@ export class FeatureInteractions {
       const ended = await this.trpg.endSession(action.guildId, action.scopeId, actorId);
       this.actions.delete(id);
       await updateDeferredComponentMessage(this.applicationId, interaction, "團務已結束。狀態、戰鬥／追逐、近期資源紀錄與成長標記已清除；團務筆記、持有物及既有備份仍保留。", []);
+      const battle = ended.system === "dx3" ? ended.dx3?.combat : ended.combat;
+      if (battle?.panel) {
+        const card = combatCard(`${ended.system === "dx3" ? "DX3" : "CoC"}｜戰鬥已結束`, "", battle.lastResult);
+        await editDiscordMessage(this.token, battle.panel.channelId, battle.panel.messageId, { ...card, components: [], allowed_mentions: { parse: [] } })
+          .catch(() => console.warn("團務戰鬥面板未能關閉"));
+      }
       if (ended.signupPanel) {
         await editDiscordMessage(this.token, ended.signupPanel.channelId, ended.signupPanel.messageId, { content: `**【${ended.system === "dx3" ? "DX3" : "CoC"} 團務已結束】**`, components: [], allowed_mentions: { parse: [] } })
           .catch(() => console.warn("團務報名面板未能關閉"));

@@ -257,7 +257,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - Render 休眠與冷啟動說明
 - 申請安裝按鈕
 - 基本指令摘要
-- 指令頁 `/commands`、CoC 帶團指南 `/commands/coc`、DX3 判定指南與練習 `/commands/dx3`，以及獨立的公開詞條查詢 `/rules`。網頁與 Discord 的 `/cc help` 共用同一份詞條索引，網頁顯示詞條正文及可展開的靜態 KP 快速參考。Discord 公開按鈕只發送一般規則與相關詞條。
+- 指令頁 `/commands`、全域練習 `/commands/global`、CoC 指南 `/commands/coc`、DX3 指南 `/commands/dx3`、D&D 指南 `/commands/dnd`，以及獨立的公開詞條查詢 `/rules`。指南與練習入口須可直接開啟，練習與資料規則見 `01_GLOBAL.md`。網頁與 Discord 的 `/cc help` 共用同一份詞條索引，網頁顯示詞條正文及可展開的靜態 KP 快速參考。Discord 公開按鈕只發送一般規則與相關詞條。
 - Discord 戰鬥的怪物範本也從同一份 CoC 詞條 CSV 建立。新增或調整怪物、神祇與主持詞條時，只需修改 CSV 並部署主服務。
 - CoC 帶團指南的練習在瀏覽器執行，使用練習用角色和怪物。公開頁面不會將操作送到 Discord 或改動伺服器團務。發布後可從「從開團到收團」驗證報名面板，從「戰鬥準備、攻防與增援」驗證怪物搜尋與原訊息更新。
 

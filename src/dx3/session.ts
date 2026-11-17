@@ -298,7 +298,7 @@ export function formatDx3Player(player: Dx3PlayerState): string {
 }
 
 function requireDx3(session: TrpgSession): void {
-  if (session.system !== "dx3") throw new Error("目前團務不是 DX3；請以 /trpg session start system:Double Cross 3rd 開團");
+  if (session.system !== "dx3" || session.combatOnly) throw new Error("此功能使用 DX3 團務角色資料；請先正式開團");
 }
 
 function authorizePlayer(session: TrpgSession, actorId: string, targetId: string): void {
