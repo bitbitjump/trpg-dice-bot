@@ -9,10 +9,6 @@ export const DND_HELP_FILES = [
   "dnd_職業.csv",
   "dnd_工具.csv",
   "dnd_世界觀.csv",
-  "dnd_背景.csv",
-  "dnd_職業進程.csv",
-  "dnd_法術.csv",
-  "dnd_專長.csv",
 ] as const;
 
 export function loadDndHelp(): Promise<CocHelpIndex> {
@@ -22,19 +18,32 @@ export function loadDndHelp(): Promise<CocHelpIndex> {
 async function loadDetailedDndHelp(): Promise<CocHelpIndex> {
   const base = await SharedHelpIndex.loadMany(DND_HELP_FILES.map((name) => new URL(`../../data/${name}`, import.meta.url)));
   const detailed = await loadSrdHelpEntries();
-  const replaceableKinds = new Set(["spell", "feat", "class", "species", "background"]);
+  const replaceableKinds = new Set(["spell", "feat", "class", "subclass", "species", "background"]);
   const withoutEdition = (term: string) => normalizeHelpTerm(term).replace(/(?:（?2024）?|新版)$/u, "");
-  for (const generated of detailed.entries.filter((entry) => entry.sourceBasis.includes("5.2.1"))) {
+  for (const generated of detailed.entries) {
+    const edition = generated.sourceBasis.includes("5.2.1") ? "2024" : "2014";
     const generatedTerms = new Set([generated.key, ...generated.aliases].map(withoutEdition));
     const summary = base.allEntries().find((entry) => entry.kind === generated.kind
+      && entry.category.split("/").includes(edition)
       && [entry.key, ...entry.aliases].some((term) => generatedTerms.has(withoutEdition(term))));
-    if (summary) generated.publicText = `中文摘要：${summary.publicText}\n\n${generated.publicText}`;
+    if (!summary) continue;
+    for (const alias of [summary.key, ...summary.aliases]) {
+      if (normalizeHelpTerm(alias) !== normalizeHelpTerm(generated.key)
+        && !generated.aliases.some((current) => normalizeHelpTerm(current) === normalizeHelpTerm(alias))) generated.aliases.push(alias);
+    }
+    generated.publicText = edition === "2014"
+      ? summary.publicText
+      : `繁中摘要：${summary.publicText}\n\n${generated.publicText}`;
   }
   const retained = base.allEntries().filter((entry) => !replaceableKinds.has(entry.kind)
-    || ![entry.key, ...entry.aliases].some((term) => detailed.replacedTerms.has(normalizeHelpTerm(term))));
+    || ![entry.key, ...entry.aliases].some((term) => detailed.replacedTerms.has(withoutEdition(term))));
   const usedTerms = new Map<string, string>();
   for (const entry of retained) for (const term of [entry.key, ...entry.aliases]) usedTerms.set(normalizeHelpTerm(term), entry.key);
   for (const entry of detailed.entries) {
+    if (usedTerms.has(normalizeHelpTerm(entry.key))) {
+      const label = entry.kind === "spell" ? "法術" : entry.kind;
+      entry.key += `（${label}）`;
+    }
     entry.aliases = entry.aliases.map((alias) => {
       const normalized = normalizeHelpTerm(alias);
       if (!usedTerms.has(normalized) || usedTerms.get(normalized) === entry.key) return alias;

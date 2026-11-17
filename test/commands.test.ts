@@ -77,6 +77,12 @@ test("Help 指令分為機器人總覽、全域指令與 CoC 詞條", () => {
   ]);
   assert.deepEqual(dd.options.find((item: any) => item.name === "build").options.map((item: any) => item.name), ["class", "level", "subclass", "species", "background", "version"]);
   assert.deepEqual(dd.options.find((item: any) => item.name === "growth").options.map((item: any) => [item.name, item.required]), [["class", false], ["level", false], ["subclass", false], ["species", false], ["background", false], ["version", false]]);
+  for (const command of ["growth", "build"]) {
+    const species = dd.options.find((item: any) => item.name === command).options.find((item: any) => item.name === "species");
+    assert.equal(species.choices, undefined);
+    assert.equal(species.max_length, 100);
+    assert.match(species.description, /自由輸入/u);
+  }
   assert.deepEqual(dd.options.find((item: any) => item.name === "spell").options.map((item: any) => item.name), ["term", "class", "level", "school", "version"]);
   assert.deepEqual(dd.options.find((item: any) => item.name === "feat").options.map((item: any) => item.name), ["term", "category", "version"]);
   assert.deepEqual(dd.options.find((item: any) => item.name === "choose").options.map((item: any) => [item.name, item.required]), [["kind", true], ["name", true], ["action", false]]);

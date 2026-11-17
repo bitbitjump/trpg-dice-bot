@@ -48,9 +48,11 @@ export class CocHelpIndex {
     const headers = rows.shift();
     if (!headers) throw new Error("CoC 詞條 CSV 沒有表頭");
     const column = new Map(headers.map((header, index) => [header.trim(), index]));
-    for (const required of ["key", "aliases", "category", "kind", "public_text", "kp_quick_reference", "related", "source_basis"]) {
+    for (const required of ["key", "aliases", "category", "kind", "public_text", "related", "source_basis"]) {
       if (!column.has(required)) throw new Error(`CoC 詞條 CSV 缺少欄位 ${required}`);
     }
+    const quickReferenceColumn = column.has("kp_quick_reference") ? "kp_quick_reference" : column.has("dm_quick_reference") ? "dm_quick_reference" : undefined;
+    if (!quickReferenceColumn) throw new Error("CoC 詞條 CSV 缺少欄位 kp_quick_reference 或 dm_quick_reference");
     const value = (row: string[], name: string) => row[column.get(name) ?? -1]?.trim() ?? "";
     const entries = rows.filter((row) => row.some((cell) => cell.trim())).map((row) => ({
       key: value(row, "key"),
@@ -58,7 +60,7 @@ export class CocHelpIndex {
       category: value(row, "category"),
       kind: value(row, "kind"),
       publicText: value(row, "public_text"),
-      kpQuickReference: value(row, "kp_quick_reference") || undefined,
+      kpQuickReference: value(row, quickReferenceColumn) || undefined,
       related: splitList(value(row, "related")),
       sourceBasis: value(row, "source_basis"),
       sourceLocator: value(row, "source_locator") || undefined,

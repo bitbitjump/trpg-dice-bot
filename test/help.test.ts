@@ -14,7 +14,12 @@ test("D&D CSV 合併為同一個 Discord 與網站搜尋索引", async () => {
   assert.equal(help.search("火球術").type, "entry");
   assert.equal(help.search("警覺").type, "entry");
   assert.equal(help.search("法師升級進程").type, "entry");
-  assert.match(help.get("突襲")!.publicText, /2024[\s\S]*2014/u);
+  const surprise = help.search("突襲");
+  assert.equal(surprise.type, "entry");
+  if (surprise.type === "entry") {
+    assert.match(surprise.entry.publicText, /2014/u);
+    assert.match(surprise.entry.sourceBasis, /5\.2\.1[\s\S]*5\.1/u);
+  }
   assert.match(help.get("力竭")!.sourceBasis, /5\.2\.1[\s\S]*5\.1/u);
   const terms = new Map<string, Set<string>>();
   for (const entry of help.allEntries()) {

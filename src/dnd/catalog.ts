@@ -204,10 +204,12 @@ function formatCatalog(help: CocHelpIndex, root: string, filter: DndCatalogFilte
 
 function findEntry(help: CocHelpIndex, category: string, query: string): CocHelpEntry | undefined {
   const normalized = normalizeHelpTerm(query.replace(/\([^)]*\)|（[^）]*）/gu, ""));
-  return help.allEntries().find((entry) => (entry.category === category || entry.category.startsWith(`${category}/`)) && [entry.key, ...entry.aliases].some((name) => {
-    const candidate = normalizeHelpTerm(name);
-    return normalized === candidate || normalized.includes(candidate) || candidate.includes(normalized);
-  }));
+  const entries = help.allEntries().filter((entry) => entry.category === category || entry.category.startsWith(`${category}/`));
+  return entries.find((entry) => [entry.key, ...entry.aliases].some((name) => normalized === normalizeHelpTerm(name)))
+    ?? entries.find((entry) => [entry.key, ...entry.aliases].some((name) => {
+      const candidate = normalizeHelpTerm(name);
+      return normalized.includes(candidate) || candidate.includes(normalized);
+    }));
 }
 function parseProgression(notes?: string): Array<{ level: number; features: string }> {
   const metadata = progressionMetadata(notes);
@@ -258,6 +260,6 @@ function subclassEntries(help: CocHelpIndex, className: string, version: DndEdit
 }
 function clean(value?: string): string | undefined { return value?.normalize("NFKC").trim() || undefined; }
 function summary(value: string): string {
-  const text = value.split(/\n(?:職業能力|職業表欄位|效果（SRD 原文）)[：:]?/u)[0]!.replace(/\n+/gu, " ").trim();
+  const text = value.split(/\n(?:職業能力|職業表欄位|效果(?:（SRD 原文）)?)[：:]?/u)[0]!.replace(/\n+/gu, " ").trim();
   return text.length > 500 ? text.slice(0, 499).trimEnd() + "…" : text;
 }

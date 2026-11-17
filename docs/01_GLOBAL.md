@@ -613,16 +613,17 @@ Help 分為全域入口、全域指令、系統指令與系統規則四層：
 - 預設只有指令執行者能看到查詢結果。
 - 私密版本可包含該系統定義的 GM／KP 快速參考。
 - Help 系統不得因查詢而保存使用者 ID、查詢內容或閱讀紀錄。
-- `kp_quick_reference` 的定位包含 GM／DM／KP 桌邊提示、村規，以及怪物完整數值、攻擊、護甲、SAN 損失、隱藏能力等不應直接公開到頻道的資訊；不另設與其定位重複的 `private` 欄位。
+- 各系統以主持者稱呼命名 CSV 速查欄位：CoC 使用 `kp_quick_reference`，D&D 使用 `dm_quick_reference`；共用讀取器可接受兩者並映射到 `gmQuickReference`，但文件、資料檔與介面不得把 D&D 的 DM 誤稱為 KP，或把 CoC 的 KP 誤稱為 DM。
+- 系統專屬 quick-reference 欄位用於主持者桌邊提示、村規，以及怪物完整數值、攻擊、護甲、SAN 損失、隱藏能力等不應直接公開到頻道的資訊；不另設與其定位重複的 `private` 欄位。
 
 若 guild 主動啟用「團務 Help 保護」，Bot 只在收到 Slash Command／Interaction 時做一次權限判斷，不得因此持續讀取或監控聊天室。啟用時由團務成員明確登記 KP 與玩家，並指定作用範圍：
 
 - `channel`：只套用於啟用時所在的 Discord 對話範圍。一般文字頻道即該頻道；Forum 內啟用時以當前貼文／Thread 為該次團務範圍；在語音頻道的文字聊天室啟用時，以該 Voice Channel 的聊天室為範圍。
 - `category`：套用於指定 Discord Category 之下的文字頻道、Forum 貼文／Threads，以及 Voice Channel 的文字聊天室。
 - 不得因為某個頻道屬於團務範圍，就解析其中的一般訊息、語音內容或成員發言。範圍判斷只使用 Discord Interaction 提供的 guild／channel／parent／category 識別資訊。
-- 查詢者若在符合目前範圍的進行中團務被登記為玩家，私密 Help 只顯示 `publicText` 與一般 related，不顯示 `gmQuickReference`／`kp_quick_reference`。
-- 查詢者若是該團 KP，或不是該團登記玩家，仍可在自己的 ephemeral Help 中看到 `kp_quick_reference`。
-- 沒有符合目前頻道／類別的進行中團務時，維持一般 Help 行為，不額外限制 `kp_quick_reference`。
+- 查詢者若在符合目前範圍的進行中團務被登記為玩家，私密 Help 只顯示 `publicText` 與一般 related，不顯示 `gmQuickReference` 或該系統的 quick-reference 欄位。
+- 查詢者若是該團主持者（例如 CoC 的 KP、D&D 的 DM），或不是該團登記玩家，仍可在自己的 ephemeral Help 中看到該系統的 quick-reference。
+- 沒有符合目前頻道／類別的進行中團務時，維持一般 Help 行為，不額外限制 quick-reference。
 - 若同時存在 category scope 與更精確的 channel／Forum Thread／Voice Channel scope，以更精確的 scope 為準。
 - 團務結束後立即停用該 scope 並刪除該團務成員對照資料，不保留歷史名單。
 
@@ -702,7 +703,7 @@ type HelpEntry = {
 - `gmQuickReference`：Discord 依私密 Help 權限顯示，名稱可依系統顯示為 GM／DM／KP 快速參考。網站的靜態規則詞條可依系統規格顯示展開式速查。
 - `related`：顯示「想了解可以查」的其他詞條。
 - 系統文件可擴充欄位，但不得改變私密／公開資料隔離原則。
-- `gmQuickReference`／各系統的 `kp_quick_reference` 是否對查詢者可見，應在回覆組裝階段依目前團務 scope 做權限判斷；資料檔本身不需要複製成玩家版與 KP 版。
+- `gmQuickReference`／各系統的 quick-reference 是否對查詢者可見，應在回覆組裝階段依目前團務 scope 做權限判斷；資料檔本身不需要複製成玩家版與主持者版。CSV 欄位名稱仍保留系統語意：CoC 為 `kp_quick_reference`，D&D 為 `dm_quick_reference`。
 
 ### 6.7 共用元件確認規則
 

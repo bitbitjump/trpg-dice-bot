@@ -1,24 +1,64 @@
-key,aliases,category,kind,public_text,kp_quick_reference,related,source_basis,source_locator,notes
-武器,Weapons,裝備/武器,topic,武器列出傷害骰、傷害類型、武器屬性與可能的精通屬性。是否加入熟練加值取決於角色是否熟練。,,攻擊檢定;傷害;武器精通,SRD 5.2.1,Equipment,
-簡易武器,Simple Weapons,裝備/武器,category,簡易武器通常較容易使用。實際熟練由種族、職業或專長提供。,,武器;軍用武器,SRD 5.2.1,Equipment,
-軍用武器,Martial Weapons,裝備/武器,category,軍用武器通常需要專門訓練才能把熟練加值加入攻擊檢定。,,武器;簡易武器,SRD 5.2.1,Equipment,
-匕首,Dagger,裝備/武器/簡易近戰,weapon,匕首是輕型、靈巧且可投擲的穿刺武器。傷害與精通屬性依版本裝備表。,,武器;輕型;靈巧,SRD 5.2.1,Equipment,
-長劍,Longsword,裝備/武器/軍用近戰,weapon,長劍是可單手或雙手使用的軍用劈砍武器。,,武器;兩用,SRD 5.2.1,Equipment,
-短弓,Shortbow,裝備/武器/簡易遠程,weapon,短弓是使用箭矢的雙手遠程武器。,,武器;彈藥,SRD 5.2.1,Equipment,
-長弓,Longbow,裝備/武器/軍用遠程,weapon,長弓是具有較長射程與重型屬性的軍用遠程武器。,,武器;彈藥;重型,SRD 5.2.1,Equipment,
-徒手,Unarmed,裝備/武器,weapon,沒有使用武器時仍可進行徒手打擊。徒手打擊的傷害與特殊選項依核心規則。,,徒手打擊,SRD 5.2.1,Equipment,
-護甲,Armor,裝備/護甲,topic,護甲會決定基礎 AC、可加入的敏捷修正與可能的力量或隱匿限制。穿著未熟練護甲會受到規則限制。,,護甲等級;盾牌,SRD 5.2.1,Equipment,
-輕甲,Light Armor,裝備/護甲,category,輕甲通常允許把完整敏捷修正加入 AC。,,護甲;護甲等級,SRD 5.2.1,Equipment,
-中甲,Medium Armor,裝備/護甲,category,中甲通常只允許把有限的敏捷修正加入 AC。,,護甲;護甲等級,SRD 5.2.1,Equipment,
-重甲,Heavy Armor,裝備/護甲,category,重甲通常不把敏捷修正加入 AC 並可能具有力量需求與隱匿劣勢。,,護甲;護甲等級;劣勢,SRD 5.2.1,Equipment,
-盾牌,Shield,裝備/護甲,item,持用盾牌通常提高 AC。角色須符合盾牌熟練與持用條件。,,護甲等級;護甲,SRD 5.2.1,Equipment,
-工具,Tools;工具熟練,裝備/工具,topic,工具與相應熟練可用於製作、辨識或其他適合的能力檢定。DM 依情境決定屬性與 DC。,,能力檢定;熟練加值,SRD 5.2.1,Equipment,
+key,aliases,category,kind,public_text,dm_quick_reference,related,source_basis,source_locator,notes
+武器,Weapon;Weapons,裝備,topic,Weapon，分簡易與軍用，並具有近戰／遠程與各種武器特性。若對該武器熟練，攻擊檢定可加入熟練加值。,,武器熟練;攻擊檢定;傷害;武器精通,BR14 / SRD5.1；SRD 5.2.1,Weapons；Equipment,
+武器熟練,Weapon Proficiency,裝備,detail,Weapon Proficiency，對某武器具有熟練時，使用該武器做攻擊檢定可以加入熟練加值。熟練不會直接提高武器傷害，除非其他能力另有說明。,"【攻擊】加入熟練加值
+【傷害】通常不加熟練",武器;熟練加值,BR14 / SRD5.1,Weapon Proficiency,
+盾牌,,裝備,detail,Shield，通常提供 AC +2；同時只能從一面盾牌獲得此加值，並需要相應熟練才能正常使用。,,AC;護甲;護甲等級,BR14 / SRD5.1；SRD 5.2.1,Shields；Equipment,
+護甲,Armor,裝備,topic,Armor，會決定或影響 AC；角色若穿戴自己不熟練的護甲，會受到多項限制，包括對部分檢定與豁免的劣勢，且不能正常施法。,具體 AC 算式以護甲類型與角色特性為準。,AC;盾牌;護甲熟練;護甲等級,BR14 / SRD5.1；SRD 5.2.1,Armor；Equipment,
+護甲熟練,Armor Proficiency,裝備,detail,Armor Proficiency，穿戴不熟練的護甲時，角色在涉及力量或敏捷的能力檢定、豁免與攻擊檢定具有劣勢，且不能施放法術。,,護甲;施法,BR14 / SRD5.1,Armor Proficiency,
+工具,Tools,裝備/工具,topic,工具與相應熟練可用於製作、辨識或其他適合的能力檢定。DM 依情境決定屬性與 DC。,,能力檢定;熟練加值,SRD 5.2.1,Equipment,
 盜賊工具,Thieves' Tools;竊賊工具,裝備/工具,item,盜賊工具可用於處理鎖與陷阱。檢定使用的屬性與 DC 由情境決定。,,工具;能力檢定,SRD 5.2.1,Equipment,
+非熟練武器,Weapon without Proficiency;不熟練武器,裝備/武器,detail,Weapon without Proficiency，角色可以使用自己不熟練的武器，但攻擊檢定不能加入熟練加值。武器本身的傷害骰與其他特性不會因此消失。,【攻擊檢定】不加熟練加值,武器熟練;熟練加值,PHB14,,
+軍用武器,Martial Weapon;Martial Weapons,裝備/武器,detail,Martial Weapons，軍用武器通常需要較完整的戰鬥訓練，種類與傷害選擇也更廣。角色只有在職業、種族、專長或其他能力給予熟練時，才把熟練加值加入使用該武器的攻擊檢定。,,武器熟練;簡易武器;武器,PHB14；SRD 5.2.1,Equipment,
+徒手,Unarmed,裝備/武器,weapon,沒有使用武器時仍可進行徒手打擊。徒手打擊的傷害與特殊選項依核心規則。,,徒手打擊,SRD 5.2.1,Equipment,
+銀製武器,Silvered Weapon;Silvered Weapons;銀武器,裝備/武器,detail,Silvered Weapons，部分怪物對普通非魔法武器具有抗性或免疫，但會特別排除銀製武器。銀製武器不等於魔法武器。,【加工費】100 gp／件武器或10枚彈藥,魔法武器;抗性,PHB14,,
+簡易武器,Simple Weapon;Simple Weapons,裝備/武器,detail,Simple Weapons，簡易武器通常容易學會使用，許多職業都能取得全部或部分簡易武器熟練。是否把熟練加值加入攻擊檢定仍取決於角色是否真的具有該武器熟練。,,武器熟練;軍用武器;武器,PHB14；SRD 5.2.1,Equipment,
+魔法武器,Magical Weapon;魔法兵器,裝備/武器,detail,Magical Weapon，具有魔法性質，常能繞過部分生物對非魔法鈍擊、穿刺、揮砍傷害的抗性或免疫。,,銀製武器;抗性;免疫,PHB14,,
+長劍,Longsword,裝備/武器/軍用近戰,weapon,長劍是可單手或雙手使用的軍用劈砍武器。,,武器;兩用,SRD 5.2.1,Equipment,
+長弓,Longbow,裝備/武器/軍用遠程,weapon,長弓是具有較長射程與重型屬性的軍用遠程武器。,,武器;彈藥;重型,SRD 5.2.1,Equipment,
+匕首,Dagger,裝備/武器/簡易近戰,weapon,匕首是輕型、靈巧且可投擲的穿刺武器。傷害與精通屬性依版本裝備表。,,武器;輕型;靈巧,SRD 5.2.1,Equipment,
+短弓,Shortbow,裝備/武器/簡易遠程,weapon,短弓是使用箭矢的雙手遠程武器。,,武器;彈藥,SRD 5.2.1,Equipment,
+投擲,Thrown,裝備/武器特性,detail,Thrown，具有投擲特性的武器可投擲進行遠程攻擊；若是近戰武器，通常使用其近戰攻擊相同的能力調整值。,,遠程攻擊,BR14 / SRD5.1,Weapon Properties,
+投擲武器,Thrown Weapon;Thrown Property;投擲特性,裝備/武器特性,detail,Thrown Property，具有投擲特性的武器可以丟出去做遠程攻擊。攻擊與傷害使用的能力值通常和該武器近戰使用時相同；例如手斧仍用 STR，匕首因為有靈巧特性可選 STR 或 DEX。,,遠程攻擊;武器,PHB14,,
+兩用,Versatile;多用途;Versatile Weapon;雙手持握,裝備/武器特性,detail,Versatile Weapon，武器可以單手或雙手使用。雙手持握並用它攻擊時，改用武器條目括號內較大的傷害骰；它不是『雙持』，也不會因此多一次攻擊。,,雙手;武器;傷害,BR14 / SRD5.1；SRD 5.2.1,Weapon Properties；Equipment,
+重型,Heavy,裝備/武器特性,detail,Heavy，具有重型（Heavy）特性的武器對小型或更小生物不利：2014 規則中，小型生物使用重型武器攻擊時具有劣勢。它和武器重量數值本身是不同規則。,【小型生物】攻擊劣勢,優勢與劣勢;武器;規則版本,BR14 / SRD5.1；SRD 5.2.1 與 SRD 5.1,Weapon Properties；Equipment,
+特殊武器特性,Special Weapon Property;Special,裝備/武器特性,detail,Special，具有特殊特性的武器會在自己的武器說明中列出額外規則，不能只靠通用武器特性推導。,,武器,PHB14,,
+裝填,Loading,裝備/武器特性,detail,Loading，具有裝填特性的武器，無論角色原本能做多少次攻擊，當使用動作、附贈動作或反應射擊時通常只能發射一發。,,彈藥,BR14 / SRD5.1,Weapon Properties,
+輕型,Light Weapon,裝備/武器特性,detail,Light Weapon，武器小巧易操控，2014 5e 的雙持戰鬥通常要求兩把武器都具有輕型特性。,,雙持戰鬥;武器;規則版本,BR14 / SRD5.1；SRD 5.2.1 與 SRD 5.1,Weapon Properties；Equipment,
+彈藥,Ammunition,裝備/武器特性,detail,Ammunition，武器進行遠程攻擊時需要相應彈藥；依規則可在戰後回收部分已使用彈藥。,"【基本規則】
+具有「彈藥」特性的武器，每次攻擊需要消耗對應彈藥。戰鬥結束後，花 1 分鐘搜尋戰場，通常可回收已使用彈藥的一半。
+
+【常見例子】
+短弓／長弓：箭。
+輕弩／重弩／手弩：弩矢。
+投石索：投石索彈丸。
+
+【注意】
+是否逐發記錄、是否限制隨身總量，通常是團務資源管理選項；不等於「彈藥」武器特性本身。",遠程攻擊;武器,BR14 / SRD5.1；SRD 5.2.1,Weapon Properties；Equipment,
+雙手,Two-Handed;two handed,裝備/武器特性,detail,two handed，具有雙手（Two-Handed）特性的武器，在『進行攻擊』時需要雙手持握。這不代表角色在所有時間都必須兩手黏在武器上；未攻擊時可以暫時空出一手做其他合理操作。,【攻擊時】需要雙手,武器,BR14 / SRD5.1,Weapon Properties,
+觸及,Reach;觸及武器;Reach Weapon;長兵器,裝備/武器特性,detail,Reach Weapon，表示近戰攻擊能打到多遠。一般生物近戰觸及是 5 呎；具有觸及特性的武器在『使用該武器攻擊時』通常增加 5 呎觸及，也會改變該武器能觸發藉機攻擊的距離。,"【一般近戰】5呎
+【Reach武器】通常+5呎",藉機攻擊,BR14 / SRD5.1,Weapon Properties,
+靈巧,Finesse,裝備/武器特性,detail,Finesse，使用靈巧武器攻擊時，可選擇力量或敏捷作為攻擊與傷害的能力調整值；兩者必須使用同一項。,,力量;敏捷;武器;攻擊檢定;傷害,BR14 / SRD5.1；SRD 5.2.1,Weapon Properties；Equipment,
+生活方式開銷,Lifestyle Expenses;Lifestyle,裝備/金錢,detail,Lifestyle Expenses，角色在冒險間需要支付住宿、飲食與日常生活成本。不同生活方式從赤貧到貴族會有不同每日開銷，也會影響角色通常接觸到的環境與社交圈。,,貨幣;休整活動,PHB14,,
+貨幣,Coinage;Coins;貨幣換算,裝備/金錢,topic,Coinage，2014 核心貨幣常用 cp、sp、ep、gp、pp。標準換算為 10 cp = 1 sp、5 sp = 1 ep、2 ep = 1 gp、10 gp = 1 pp；大多數日常價格以 gp、sp 或 cp 表示。,【換算】10cp=1sp；5sp=1ep；2ep=1gp；10gp=1pp,生活方式開銷,PHB14,,
+弩矢盒,Crossbow Bolt Case;Bolt Case,裝備/冒險裝備,equipment,弩矢盒用來攜帶與保護弩矢；2014 基本裝備表的標準弩矢盒可裝 20 支弩矢。,,,PHB14 / SRD5.1,Adventuring Gear,
+坐騎與載具,Mounts and Vehicles;Mounts;Vehicles,裝備/旅行,topic,Mounts and Vehicles，坐騎能提高旅行與載運能力，載具則有自己的速度、載重、乘員與價格。進入戰鬥後，騎乘者和坐騎的行動改用騎乘戰鬥規則處理。,,騎乘戰鬥;旅行速度,PHB14,,
+彈藥上限,彈藥限制;彈藥攜帶上限;Ammo Limit;Ammunition Limit;Ammo Cap,裝備/彈藥,optional_rule,Ammunition Limit，是限制角色可隨身攜帶多少箭、弩矢或其他消耗性彈藥的團務規則。2014 5e 沒有為角色設定一個通用的固定彈藥總上限；實際能攜帶多少通常受容器容量、負重與 DM 採用的資源管理方式影響。,"【可選規則】
+可加可不加。2014 5e 沒有統一規定「每個角色最多只能帶 X 發彈藥」。
+
+【常見做法】
+不追蹤：普通戰鬥不逐發記錄，只在特殊情況處理。
+只追蹤數量：每次攻擊扣 1 發，但不另外設角色總上限。
+依容器：箭袋、弩矢盒等各有容量；角色可攜帶多少容器再依負重與合理性判斷。
+自訂上限：團務直接設定每種彈藥的最大隨身數量。
+
+【注意】
+箭袋等容器容量不等於角色的絕對彈藥上限；若設定硬上限，應明確標示為團務／村規。",彈藥;負重;箭袋;弩矢盒;裝填,Bot Guidance / Homebrew,Optional Resource Tracking,團務／村規詞條；硬性彈藥上限不是 PHB 2014 的通用核心規則。
+中甲,Medium Armor,裝備/護甲,category,中甲通常只允許把有限的敏捷修正加入 AC。,,護甲;護甲等級,SRD 5.2.1,Equipment,
+穿脫護甲,Donning and Doffing Armor;穿甲;脫甲,裝備/護甲,detail,Donning and Doffing Armor，穿上或脫下護甲需要時間，而且護甲越重越久。盾牌也不是完全免費切換；2014 規則列有各護甲類型的穿脫時間，因此通常不能在戰鬥中瞬間換整套護甲。,,護甲;盾牌,PHB14,,
+重甲,Heavy Armor,裝備/護甲,category,重甲通常不把敏捷修正加入 AC 並可能具有力量需求與隱匿劣勢。,,護甲;護甲等級;劣勢,SRD 5.2.1,Equipment,
+重甲力量需求,Armor Strength Requirement;Heavy Armor Strength,裝備/護甲,detail,Armor Strength Requirement，部分重甲要求最低 STR。若角色力量不足，穿著該護甲時速度降低 10 呎；這和是否具有護甲熟練是兩套不同規則。,【力量不足】速度-10呎,護甲;護甲熟練,PHB14,,
+重甲隱匿劣勢,Heavy Armor Stealth Disadvantage;護甲隱匿劣勢,裝備/護甲,detail,Heavy Armor Stealth Disadvantage，部分護甲條目帶有 Stealth Disadvantage，穿著時 DEX（隱匿）檢定具有劣勢。不是所有重甲都自動如此，也不只重甲可能有這個標記；以護甲表為準。,【效果】DEX（隱匿）劣勢,護甲;隱匿,PHB14,,
+輕甲,Light Armor,裝備/護甲,category,輕甲通常允許把完整敏捷修正加入 AC。,,護甲;護甲等級,SRD 5.2.1,Equipment,
+同調,Attunement,裝備/魔法物品,rule,部分魔法物品需要同調才能使用其魔法能力。一般角色可同時同調的物品數量有限。,,魔法物品;短休,SRD 5.2.1,Magic Items,
 治療藥水,Potion of Healing;療傷藥水,裝備/魔法物品,item,飲用治療藥水會依物品條目恢復生命值。使用所需動作與可製作方式依 2024 規則處理。,,生命值;魔法物品,SRD 5.2.1,Magic Items,
 魔法物品,Magic Items,裝備/魔法物品,topic,魔法物品可能需要同調並具有特定啟動方式。個別效果只以物品條目為準。,,同調;治療藥水,SRD 5.2.1,Magic Items,
-同調,Attunement,裝備/魔法物品,rule,部分魔法物品需要同調才能使用其魔法能力。一般角色可同時同調的物品數量有限。,,魔法物品;短休,SRD 5.2.1,Magic Items,
-輕型,Light,裝備/武器屬性,property,輕型武器支援雙武器戰鬥相關規則。2024 與 2014 的操作細節不同。,,武器;規則版本,SRD 5.2.1 與 SRD 5.1,Equipment,
-靈巧,Finesse,裝備/武器屬性,property,靈巧武器允許攻擊與傷害改用力量或敏捷修正。兩者必須使用同一屬性。,,武器;攻擊檢定;傷害,SRD 5.2.1,Equipment,
-重型,Heavy,裝備/武器屬性,property,重型武器具有額外使用限制。2024 規則依力量或敏捷門檻處理而 2014 規則使用小型生物劣勢。,,武器;規則版本,SRD 5.2.1 與 SRD 5.1,Equipment,
-兩用,Versatile,裝備/武器屬性,property,兩用武器以雙手使用時採用物品條目列出的較大傷害骰。,,武器;傷害,SRD 5.2.1,Equipment,
-彈藥,Ammunition,裝備/武器屬性,property,具有彈藥屬性的武器需要相應彈藥並依射程規則攻擊。,,武器,SRD 5.2.1,Equipment,
