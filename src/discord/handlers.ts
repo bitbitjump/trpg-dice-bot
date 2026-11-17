@@ -43,7 +43,7 @@ import { Dx3SessionInteractions } from "../dx3/session-interactions.ts";
 import { Dx3CombatInteractions } from "../dx3/combat-interactions.ts";
 import { rollDx3Damage } from "../dx3/session.ts";
 import { DndInteractions } from "../dnd/interactions.ts";
-import { formatDndBuild, formatFeatCatalog, formatSpellCatalog } from "../dnd/catalog.ts";
+import { formatBackgroundCatalog, formatClassCatalog, formatDndBuild, formatFeatCatalog, formatSpeciesCatalog, formatSpellCatalog } from "../dnd/catalog.ts";
 import type { DndSheetBinding, DndSheetClient } from "../dnd/sheet-client.ts";
 import { DndSheetError } from "../dnd/sheet-client.ts";
 import type { DndSheetBindingStore } from "../dnd/sheet-binding-store.ts";
@@ -669,20 +669,30 @@ export class DiscordHandlers {
     if (sub.name === "build") {
       if (!this.dndHelp) throw new Error("D&D 角色資料尚未載入");
       const binding = await this.dndSheetBindings?.get(userId);
-      await this.reply(interaction, formatDndBuild(this.dndHelp, {
+      await this.dnd.openCatalog(interaction, formatDndBuild(this.dndHelp, {
         className: nestedOption<string>(sub, "class"), level: nestedOption<number>(sub, "level"),
         subclass: nestedOption<string>(sub, "subclass"), species: nestedOption<string>(sub, "species"), background: nestedOption<string>(sub, "background"),
-      }, binding?.character), true);
+        version: (nestedOption<string>(sub, "version") ?? "2014") as DndVersion,
+      }, binding?.character));
       return;
     }
     if (sub.name === "spell") {
       if (!this.dndHelp) throw new Error("D&D 法術資料尚未載入");
-      await this.reply(interaction, formatSpellCatalog(this.dndHelp, { term: nestedOption<string>(sub, "term"), className: nestedOption<string>(sub, "class"), level: nestedOption<number>(sub, "level"), category: nestedOption<string>(sub, "school") }), true);
+      await this.dnd.openCatalog(interaction, formatSpellCatalog(this.dndHelp, { term: nestedOption<string>(sub, "term"), className: nestedOption<string>(sub, "class"), level: nestedOption<number>(sub, "level"), category: nestedOption<string>(sub, "school"), version: (nestedOption<string>(sub, "version") ?? "2014") as DndVersion }));
       return;
     }
     if (sub.name === "feat") {
       if (!this.dndHelp) throw new Error("D&D 專長資料尚未載入");
-      await this.reply(interaction, formatFeatCatalog(this.dndHelp, { term: nestedOption<string>(sub, "term"), category: nestedOption<string>(sub, "category") }), true);
+      await this.dnd.openCatalog(interaction, formatFeatCatalog(this.dndHelp, { term: nestedOption<string>(sub, "term"), category: nestedOption<string>(sub, "category"), version: (nestedOption<string>(sub, "version") ?? "2014") as DndVersion }));
+      return;
+    }
+    if (["class", "species", "background"].includes(sub.name)) {
+      if (!this.dndHelp) throw new Error("D&D 角色選項資料尚未載入");
+      const filter = { term: nestedOption<string>(sub, "term"), version: (nestedOption<string>(sub, "version") ?? "2014") as DndVersion };
+      const output = sub.name === "class" ? formatClassCatalog(this.dndHelp, filter)
+        : sub.name === "species" ? formatSpeciesCatalog(this.dndHelp, filter)
+        : formatBackgroundCatalog(this.dndHelp, filter);
+      await this.dnd.openCatalog(interaction, output);
       return;
     }
     if (sub.name === "choose") {
@@ -716,7 +726,7 @@ export class DiscordHandlers {
       }));
       return;
     }
-    const version = (nestedOption<string>(sub, "version") ?? "2024") as DndVersion;
+    const version = (nestedOption<string>(sub, "version") ?? "2014") as DndVersion;
     const mode = (nestedOption<string>(sub, "mode") ?? "normal") as DndMode;
     if (sub.name === "check") {
       const kind = (nestedOption<string>(sub, "kind") ?? "check") as DndCheckKind;
@@ -763,7 +773,7 @@ export class DiscordHandlers {
     if (!this.dndHelp) throw new Error("D&D 規則詞條尚未載入");
     const result = this.dndHelp.search(term);
     if (result.type === "home") {
-      await this.reply(interaction, `**D&D 5e 規則查詢｜預設 2024**\n主要分類：${result.categories.join("、")}\n請使用 \`/dd help term:<詞條或分類>\` 繼續縮小範圍。`, true);
+      await this.reply(interaction, `**D&D 5e 規則查詢｜預設 2014，2024 並存**\n主要分類：${result.categories.join("、")}\n請使用 \`/dd help term:<詞條或分類>\` 繼續縮小範圍。`, true);
       return;
     }
     if (result.type === "category") {

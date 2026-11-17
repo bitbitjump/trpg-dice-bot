@@ -45,13 +45,14 @@ export const DND_EXPLANATION = `<section class="guide-instructions" aria-labelle
   </ol>
   <div class="guide-example"><h3>其他常用指令</h3>
     <p><code>/dd login url:&lt;Google 試算表網址&gt;</code> 綁定「DND 5E 冒險者世界」角卡；接著用 <code>/dd sheet</code> 私密瀏覽能力、豁免、技能、特性與熟練。試算表必須開啟「知道連結的任何人可檢視」。</p>
-    <p><code>/dd build class:法師 level:5 species:人類 background:學者</code> 會列出截至 5 級得到的職業能力；若已綁角卡，這些欄位可省略並由角卡預填。</p>
-    <p><code>/dd spell class:法師 level:3 school:塑能</code> 依職業、環級與學派列出法術；<code>/dd spell term:火球術</code> 展開單一法術。</p>
-    <p><code>/dd feat category:起源</code> 按分類列出專長；<code>/dd feat term:警覺</code> 展開單一專長。</p>
+    <p><code>/dd build class:法師 level:5 species:人類 version:2014</code> 會列出截至 5 級得到的職業與分支能力；若已綁角卡，角色欄位可省略並由角卡預填。預設版次是 2014。</p>
+    <p><code>/dd spell class:法師 level:3 school:塑能</code> 依職業、環級、學派與版次列出法術；<code>/dd spell term:人類定身術</code> 會展開施法時間、射程、構材、持續時間、效果、升環、職業及來源。</p>
+    <p><code>/dd feat term:擒抱者</code> 查 2014 SRD 專長；<code>/dd feat category:起源 version:2024</code> 瀏覽新版起源專長。</p>
+    <p><code>/dd class term:法師</code>、<code>/dd class term:塑能學派</code>、<code>/dd species term:人類</code>、<code>/dd background term:侍僧</code> 分別展開完整職業／分支、種族／亞種及背景資料。</p>
     <p><code>/dd choose kind:法術 name:火球術</code> 把選擇保存到 Discord 角色設定；也能保存專長、技能、特性／Buff 與職業分支，<code>action</code> 可改成移除。</p>
     <p><code>/dd damage dice:1d8 ability:3</code> 會列出每顆傷害骰與各修正來源。重擊時把 <code>critical</code> 選為是。</p>
     <p><code>/dd death</code> 開啟死亡豁免面板；每次擲骰都在同一則訊息累積成功與失敗。</p>
-    <p><code>/dd help term:優勢</code> 查規則。預設是 2024 新版；若團務採 2014 舊版可在 <code>version</code> 改選。</p>
+    <p><code>/dd help term:優勢</code> 查規則。預設是 2014 舊版；需要新版時在有 <code>version</code> 的指令選 2024，或在詞條名稱加「2024／新版」。</p>
     <p><a href="/rules?system=dnd">前往 D&D 詞條查詢</a></p>
     <p>角卡只做匿名唯讀匯入；Discord 內的角色選擇保存在你與 Bot 的私訊附件，不會回寫 Google Sheet。</p>
   </div>

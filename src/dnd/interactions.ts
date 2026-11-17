@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { splitDiscordMessage } from "../engine.ts";
 import type { CocHelpEntry, CocHelpIndex } from "../coc/help.ts";
 import { formatPublicHelpEntry } from "../coc/help.ts";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
@@ -27,7 +28,8 @@ import {
 
 type CheckPanel = { type: "check"; id: string; owner: string; guild?: string; channel?: string; request: DndCheckRequest; note?: string; revision: number; expires: number; result?: string };
 type DeathPanel = { type: "death"; id: string; owner: string; guild?: string; channel?: string; request: DndDeathRequest; revision: number; expires: number; last?: string; complete?: "stable" | "dead" | "revive" };
-type Panel = CheckPanel | DeathPanel;
+type CatalogPanel = { type: "catalog"; id: string; owner: string; guild?: string; channel?: string; pages: string[]; page: number; revision: number; expires: number };
+type Panel = CheckPanel | DeathPanel | CatalogPanel;
 type PublicHelpAction = { owner: string; entryKey: string; published: boolean; expires: number };
 
 export class DndInteractions {
@@ -68,6 +70,16 @@ export class DndInteractions {
     await replyInteractionData(interaction, renderDeath(panel));
   }
 
+  async openCatalog(interaction: FeatureInteraction, content: string): Promise<void> {
+    const panel: CatalogPanel = {
+      type: "catalog", id: randomUUID(), owner: actorId(interaction), guild: interaction.guild_id, channel: interaction.channel_id,
+      pages: splitDiscordMessage(content, 1_700), page: 0, revision: 0, expires: Date.now() + 20 * 60_000,
+    };
+    this.cleanup();
+    this.panels.set(panel.id, panel);
+    await replyInteractionData(interaction, { ...renderCatalog(panel), flags: 64 });
+  }
+
   helpComponents(entry: CocHelpEntry, owner: string): unknown[] {
     this.cleanup();
     const id = randomUUID();
@@ -79,7 +91,7 @@ export class DndInteractions {
     const custom = interaction.data?.custom_id;
     if (![3, 5].includes(interaction.type) || !custom) return false;
     if (custom.startsWith("ddhelp:")) return this.handleHelp(interaction, custom.slice(7));
-    if (!custom.startsWith("ddc:") && !custom.startsWith("ddd:")) return false;
+    if (!custom.startsWith("ddc:") && !custom.startsWith("ddd:") && !custom.startsWith("ddq:")) return false;
     const [, id, action, revisionText] = custom.split(":");
     const panel = this.panels.get(id ?? "");
     if (!panel || panel.expires < Date.now() || actorId(interaction, false) !== panel.owner || panel.guild !== interaction.guild_id || panel.channel !== interaction.channel_id) {
@@ -92,7 +104,8 @@ export class DndInteractions {
     }
     panel.expires = Date.now() + 20 * 60_000;
     if (panel.type === "check") return this.handleCheck(interaction, panel, action ?? "");
-    return this.handleDeath(interaction, panel, action ?? "");
+    if (panel.type === "death") return this.handleDeath(interaction, panel, action ?? "");
+    return this.handleCatalog(interaction, panel, action ?? "");
   }
 
   private async handleCheck(interaction: FeatureInteraction, panel: CheckPanel, action: string): Promise<boolean> {
@@ -162,6 +175,16 @@ export class DndInteractions {
     return true;
   }
 
+  private async handleCatalog(interaction: FeatureInteraction, panel: CatalogPanel, action: string): Promise<boolean> {
+    if (interaction.type !== 3 || !["previous", "next"].includes(action)) return false;
+    panel.page = Math.max(0, Math.min(panel.pages.length - 1, panel.page + (action === "next" ? 1 : -1)));
+    panel.revision += 1;
+    await deferComponentUpdate(interaction);
+    const rendered = renderCatalog(panel);
+    await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
+    return true;
+  }
+
   private async handleHelp(interaction: FeatureInteraction, id: string): Promise<boolean> {
     const action = this.helpActions.get(id);
     if (!action || action.expires < Date.now() || actorId(interaction, false) !== action.owner) {
@@ -218,10 +241,21 @@ function renderDeath(panel: DeathPanel): { content: string; components: unknown[
   };
 }
 
+function renderCatalog(panel: CatalogPanel): { content: string; components: unknown[] } {
+  const footer = panel.pages.length > 1 ? `\n\n— 第 ${panel.page + 1}／${panel.pages.length} 頁 —` : "";
+  return {
+    content: panel.pages[panel.page]! + footer,
+    components: panel.pages.length > 1 ? [row(
+      { ...button("上一頁", customId(panel, "previous"), 2), disabled: panel.page === 0 },
+      { ...button("下一頁", customId(panel, "next"), 1), disabled: panel.page === panel.pages.length - 1 },
+    )] : [],
+  };
+}
+
 function checkComponents(panel: CheckPanel): unknown[] {
   return [row(button("擲骰", customId(panel, "roll"), 1), button("調整數值", customId(panel, "edit"), 2), button("切換優劣勢", customId(panel, "mode"), 2))];
 }
-function customId(panel: Panel, action: string): string { return `${panel.type === "check" ? "ddc" : "ddd"}:${panel.id}:${action}:${panel.revision}`; }
+function customId(panel: Panel, action: string): string { return `${panel.type === "check" ? "ddc" : panel.type === "death" ? "ddd" : "ddq"}:${panel.id}:${action}:${panel.revision}`; }
 function checkFields(panel: CheckPanel): unknown[] { return [
   field("ability", "屬性修正", String(panel.request.ability), true),
   field("proficiency", "熟練加值（未熟練填 0）", String(panel.request.proficiency), true),

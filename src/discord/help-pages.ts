@@ -4,7 +4,7 @@ export const BOT_HELP_HOME = [
   "",
   "**目前收錄的 TRPG 系統**",
   "- Call of Cthulhu 7版（CoC 7版）：所有專用功能使用 `/cc`。",
-  "- Dungeons & Dragons 5e：2024 新版為預設並相容 2014 舊版；使用 `/dd`。",
+  "- Dungeons & Dragons 5e：2014 舊版為預設，2024 新版並存；使用 `/dd`。",
   "- Double Cross 3rd（DX3）：判定、團務狀態、戰鬥、Combo、Lois 與 Backtrack 使用 `/dx`。",
   "",
   "使用 `/help robot` 查看全域指令。",
@@ -30,13 +30,13 @@ export const BOT_HELP_ROBOT = [
   "**系統入口**",
   "- CoC 7版：`/cc`。",
   "- 使用 `/cc help robot` 查看 CoC 專用指令。",
-  "- D&D 5e：`/dd`。預設 2024 新版；使用 `/dd help term:robot` 查看專用指令。",
+  "- D&D 5e：`/dd`。預設 2014 舊版；使用 `/dd help term:robot` 查看專用指令。",
   "- DX3：`/dx`。使用 `/dx help term:robot` 查看 DX3 專用指令。",
 ].join("\n");
 
 export const DD_HELP_ROBOT = [
   "**【D&D 5e｜可用指令】**",
-  "- 預設採 2024 新版規則；需要時可在 `version` 選 2014 舊版。",
+  "- 預設採 2014 舊版規則；需要時可在 `version` 選 2024 新版。兩版資料不混用。",
   "- `/dd check`：開啟能力／技能檢定面板；可改為豁免、攻擊或先攻。",
   "- `ability` 填屬性修正；`proficiency` 填本次實際加入的熟練加值；`other` 填其他總修正。",
   "- `mode` 可選普通、優勢或劣勢；`dc` 在攻擊檢定代表 AC。",
@@ -45,9 +45,10 @@ export const DD_HELP_ROBOT = [
   "- 重擊時在 `/dd damage` 把 `critical` 選為是；只把傷害骰數加倍，不重複固定修正。",
   "- `/dd death`：開啟死亡豁免面板並在原訊息追蹤成功／失敗。",
   "- `/dd login url:<Google 試算表>`、`/dd sheet`、`/dd sheet-sync`、`/dd logout`：綁定、查看、同步或清除 D&D 角卡。來源角卡保持唯讀。",
-  "- `/dd build`：選職業、等級、分支、種族與背景，列出截至該等級的 2024 職業能力；已綁角卡時可自動預填。",
-  "- `/dd spell`：按法術名稱、職業、環級或學派查詢；`level:0` 代表戲法。",
-  "- `/dd feat`：按名稱或起源、一般、戰鬥風格、史詩恩惠分類查專長。",
+  "- `/dd build`：選職業、等級、分支、種族、背景與版次，列出截至該等級的能力；已綁角卡時可自動預填。",
+  "- `/dd spell`：按法術名稱、職業、環級、學派與版次查詢；單項會列施法時間、射程、構材、持續時間、效果、升環、職業與來源。",
+  "- `/dd feat`：按名稱、分類與版次查專長；2024 才有起源、戰鬥風格與史詩恩惠分類。",
+  "- `/dd class`、`/dd species`、`/dd background`：展開職業／分支、種族／亞種及背景的完整 SRD 資料卡。",
   "- `/dd choose`：綁定角卡後，把法術、專長、技能、特性／Buff 或職業分支加入／移出 Discord 角色設定。",
   "- `/dd help term:<詞條>`：查詢規則、職業、背景、法術、專長、生物、工具或世界觀；省略詞條會列出分類。",
 ].join("\n");

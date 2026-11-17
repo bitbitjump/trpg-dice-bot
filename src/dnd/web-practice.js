@@ -49,7 +49,7 @@ edit.addEventListener("submit", (event) => {
 });
 practice.querySelector("[data-reset]").addEventListener("click", () => { request = undefined; result.textContent = ""; panel.hidden = true; form.hidden = false; form.reset(); form.elements.command.focus(); });
 
-function readRequest(source) { return dndCheckRequest({ kind: source.elements.kind.value, mode: source.elements.mode.value, version: "2024", ...numericFields(source) }); }
+function readRequest(source) { return dndCheckRequest({ kind: source.elements.kind.value, mode: source.elements.mode.value, version: "2014", ...numericFields(source) }); }
 function numericFields(source) { return { ability: Number(source.elements.ability.value), proficiency: Number(source.elements.proficiency.value), other: Number(source.elements.other.value), dc: source.elements.dc.value === "" ? undefined : Number(source.elements.dc.value) }; }
 function render() { parameters.textContent = `${label(request.kind)}｜${label(request.mode)}｜屬性 ${signed(request.ability)}｜熟練 ${signed(request.proficiency)}｜其他 ${signed(request.other)}｜${request.kind === "initiative" ? "無目標值" : `目標 ${request.dc ?? "未設定"}`}`; result.textContent = ""; }
 function label(value) { return ({ check: "能力／技能檢定", save: "豁免檢定", attack: "攻擊檢定", initiative: "先攻", normal: "普通", advantage: "優勢", disadvantage: "劣勢" })[value]; }

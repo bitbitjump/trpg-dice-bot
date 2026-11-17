@@ -141,8 +141,8 @@ export const COMMANDS = [
             { name: "普通", value: "normal" }, { name: "優勢", value: "advantage" }, { name: "劣勢", value: "disadvantage" },
           ] },
           { type: INTEGER, name: "dc", description: "DC；攻擊時填 AC；先攻會忽略", required: false, min_value: 0, max_value: 999 },
-          { type: STRING, name: "version", description: "預設使用 2024 新版", required: false, choices: [
-            { name: "2024 新版", value: "2024" }, { name: "2014 舊版", value: "2014" },
+          { type: STRING, name: "version", description: "預設使用 2014 舊版", required: false, choices: [
+            { name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" },
           ] },
           { type: STRING, name: "note", description: "技能、武器或判定備註", required: false, max_length: 100 },
         ],
@@ -154,8 +154,8 @@ export const COMMANDS = [
           { type: INTEGER, name: "magic", description: "魔法加值；預設 0", required: false, min_value: -999, max_value: 999 },
           { type: INTEGER, name: "other", description: "其他傷害修正；預設 0", required: false, min_value: -999, max_value: 999 },
           { type: BOOLEAN, name: "critical", description: "重擊時把傷害骰數加倍", required: false },
-          { type: STRING, name: "version", description: "預設使用 2024 新版", required: false, choices: [
-            { name: "2024 新版", value: "2024" }, { name: "2014 舊版", value: "2014" },
+          { type: STRING, name: "version", description: "預設使用 2014 舊版", required: false, choices: [
+            { name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" },
           ] },
           { type: STRING, name: "note", description: "武器、法術或傷害備註", required: false, max_length: 100 },
         ],
@@ -167,8 +167,8 @@ export const COMMANDS = [
           { type: STRING, name: "mode", description: "普通、優勢或劣勢", required: false, choices: [
             { name: "普通", value: "normal" }, { name: "優勢", value: "advantage" }, { name: "劣勢", value: "disadvantage" },
           ] },
-          { type: STRING, name: "version", description: "預設使用 2024 新版", required: false, choices: [
-            { name: "2024 新版", value: "2024" }, { name: "2014 舊版", value: "2014" },
+          { type: STRING, name: "version", description: "預設使用 2014 舊版", required: false, choices: [
+            { name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" },
           ] },
         ],
       },
@@ -184,16 +184,31 @@ export const COMMANDS = [
         { type: STRING, name: "subclass", description: "職業分支；可留空或手動輸入", required: false, max_length: 100 },
         { type: STRING, name: "species", description: "種族；省略時從角卡預填", required: false, choices: ["人類", "矮人", "精靈", "半身人", "龍裔", "侏儒", "歌利亞", "獸人", "提夫林"].map((value) => ({ name: value, value })) },
         { type: STRING, name: "background", description: "背景；省略時從角卡預填", required: false, choices: ["侍僧", "罪犯", "學者", "士兵"].map((value) => ({ name: value, value })) },
+        { type: STRING, name: "version", description: "預設 2014 舊版", required: false, choices: [{ name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" }] },
       ] },
       { type: SUBCOMMAND, name: "spell", description: "按名稱、職業、環級或學派查法術", options: [
         { type: STRING, name: "term", description: "法術名稱；省略時列出符合分類的法術", required: false, max_length: 100 },
         { type: STRING, name: "class", description: "限制職業法術表", required: false, choices: ["吟遊詩人", "牧師", "德魯伊", "聖騎士", "遊俠", "術士", "契術師", "法師"].map((value) => ({ name: value, value })) },
         { type: INTEGER, name: "level", description: "0 是戲法，1–9 是法術環級", required: false, min_value: 0, max_value: 9 },
         { type: STRING, name: "school", description: "限制法術學派", required: false, choices: ["防護", "咒法", "預言", "惑控", "塑能", "幻術", "死靈", "變化"].map((value) => ({ name: value, value })) },
+        { type: STRING, name: "version", description: "預設 2014 舊版", required: false, choices: [{ name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" }] },
       ] },
       { type: SUBCOMMAND, name: "feat", description: "按名稱或分類查專長", options: [
         { type: STRING, name: "term", description: "專長名稱；省略時列出符合分類的專長", required: false, max_length: 100 },
         { type: STRING, name: "category", description: "專長分類", required: false, choices: ["起源", "一般", "戰鬥風格", "史詩恩惠"].map((value) => ({ name: value, value })) },
+        { type: STRING, name: "version", description: "預設 2014 舊版", required: false, choices: [{ name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" }] },
+      ] },
+      { type: SUBCOMMAND, name: "class", description: "查完整職業或職業分支資料", options: [
+        { type: STRING, name: "term", description: "職業或分支名稱；省略時列出全部", required: false, max_length: 100 },
+        { type: STRING, name: "version", description: "預設 2014 舊版", required: false, choices: [{ name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" }] },
+      ] },
+      { type: SUBCOMMAND, name: "species", description: "查完整種族與亞種特性", options: [
+        { type: STRING, name: "term", description: "種族名稱；省略時列出全部", required: false, max_length: 100 },
+        { type: STRING, name: "version", description: "預設 2014 舊版", required: false, choices: [{ name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" }] },
+      ] },
+      { type: SUBCOMMAND, name: "background", description: "查完整背景利益與熟練", options: [
+        { type: STRING, name: "term", description: "背景名稱；省略時列出全部", required: false, max_length: 100 },
+        { type: STRING, name: "version", description: "預設 2014 舊版", required: false, choices: [{ name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" }] },
       ] },
       { type: SUBCOMMAND, name: "choose", description: "把角色選擇保存到已綁定的 Discord 角色設定", options: [
         { type: STRING, name: "kind", description: "選擇類型", required: true, choices: [

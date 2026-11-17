@@ -6,7 +6,7 @@ export function dndCheckRequest(input = {}) {
   const request = {
     kind: input.kind ?? "check",
     mode: input.mode ?? "normal",
-    version: input.version ?? "2024",
+    version: input.version ?? "2014",
     ability: input.ability ?? 0,
     proficiency: input.proficiency ?? 0,
     other: input.other ?? 0,
@@ -63,7 +63,7 @@ export function dndDamageRequest(input = {}) {
     ability: input.ability ?? 0,
     magic: input.magic ?? 0,
     other: input.other ?? 0,
-    version: input.version ?? "2024",
+    version: input.version ?? "2014",
   };
   if (!VERSIONS.has(request.version)) throw new Error("D&D 規則版本無效");
   for (const [key, label] of [["ability", "屬性修正"], ["magic", "魔法加值"], ["other", "其他修正"]]) {
@@ -88,7 +88,7 @@ export function dndDeathRequest(input = {}) {
     successes: input.successes ?? 0,
     failures: input.failures ?? 0,
     mode: input.mode ?? "normal",
-    version: input.version ?? "2024",
+    version: input.version ?? "2014",
   };
   integer(request.successes, "成功次數", 0, 3);
   integer(request.failures, "失敗次數", 0, 3);

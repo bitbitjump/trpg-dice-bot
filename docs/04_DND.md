@@ -2,11 +2,11 @@
 
 ## 1. 版本與來源
 
-骰塔同時支援 2024 與 2014 的第五版規則。沒有明確選擇時一律採 2024 新版：
+骰塔同時支援 2014 與 2024 的第五版規則。依產品決定，沒有明確選擇時一律採 2014 舊版：
 
 - 2024：System Reference Document 5.2.1。
 - 2014：System Reference Document 5.1。
-- 同名規則有差異時以 2024 為預設並在詞條內明確標示舊版差異。
+- 同名規則有差異時以 2014 為預設；2024 內容以版次分類、名稱後綴或 `version:2024` 明確選取，兩版不可混在同一結果。
 - 繁體中文名稱可參考社群常用譯名，但規則內容不得以非官方網站取代 SRD 核對。
 
 SRD 5.2.1 與 SRD 5.1 均由 Wizards of the Coast LLC 以 Creative Commons Attribution 4.0 International（CC BY 4.0）提供：
@@ -15,7 +15,7 @@ SRD 5.2.1 與 SRD 5.1 均由 Wizards of the Coast LLC 以 Creative Commons Attri
 - [System Reference Document 5.1](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf)
 - [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
 
-本專案的短篇中文摘要是重新整理的查詢內容，不宣稱替代正式規則書。首版收錄遊戲桌上最常查的核心規則、狀態、職業、生物、工具與世界觀索引；不是 SRD 全文鏡像。後續可以直接增加 CSV 列而不改 Discord 指令或網站架構。
+規則卡的繁中標題與既有短篇摘要是重新整理的查詢內容；完整效果欄使用 CC BY 4.0 的 SRD 英文原文。結構化資料由 Open5e 的 `srd-2014` 與 `srd-2024` 文件產生，專案保留來源、授權及可重跑的更新腳本。社群參考站只提供繁中名稱與資訊架構參考，不將非 SRD 的付費規則全文批次匯入。
 
 ## 2. Discord 指令
 
@@ -29,16 +29,22 @@ D&D 專用根指令固定為 `/dd`：
 /dd death
 /dd login url:<Google 試算表網址>
 /dd sheet
-/dd build class:法師 level:5 species:人類 background:學者
-/dd spell class:法師 level:3 school:塑能
-/dd feat category:起源
+/dd build class:法師 level:5 subclass:塑能學派 species:人類 version:2014
+/dd spell term:人類定身術 version:2014
+/dd spell class:法師 level:3 school:塑能 version:2014
+/dd feat term:擒抱者 version:2014
+/dd feat category:起源 version:2024
+/dd class term:法師
+/dd class term:塑能學派
+/dd species term:人類
+/dd background term:侍僧
 /dd choose kind:法術 name:火球術
 /dd help
 /dd help term:優勢
 /dd help term:robot
 ```
 
-`version` 省略時為 `2024`。選擇 `2014` 時面板與結果會標明舊版，但共通 D20 算法仍使用相同引擎。
+`version` 省略時為 `2014`。選擇 `2024` 時面板與結果會標明新版；共通 D20 算法仍使用相同引擎。
 
 ## 3. `/dd check`
 
@@ -80,9 +86,11 @@ D&D 專用根指令固定為 `/dd`：
 
 來源試算表永遠唯讀。網址、快取與 Discord 角色選擇保存在該玩家與 Bot 的 Discord 私訊附件，不寫入 Render 磁碟、GitHub 或 Bot 擁有者私訊，也不直接回寫 Google Sheet。
 
-`/dd build` 的 `class`、`level`、`subclass`、`species`、`background` 都可手動修改；已綁角卡時省略欄位會預填。輸出包含職業、種族、背景摘要，以及截至該職業等級取得的 2024 能力與需要選擇的等級。
+`/dd build` 的 `class`、`level`、`subclass`、`species`、`background`、`version` 都可手動修改；已綁角卡時省略角色欄位會預填。輸出包含職業、種族、背景摘要，以及截至該職業等級取得的核心職業與分支能力。預設讀取 2014 進程；手動選 2024 才切換新版。
 
-`/dd spell` 支援單一法術中英文名稱查詢，或依職業、0–9 環與學派過濾。`/dd feat` 支援名稱與起源、一般、戰鬥風格、史詩恩惠分類。分類結果只列名稱，避免刷頻；查單項才展開摘要。
+`/dd spell` 支援單一法術中英文名稱查詢，或依職業、0–9 環、學派與版次過濾。單項資料卡列出中英文名稱、環階、學派、儀式、施法時間、射程、V／S／M 構材、材料說明、持續時間、專注、豁免／攻擊、傷害、完整 SRD 效果、升環、可用職業與來源。2014 收錄 319 個 SRD 法術，2024 收錄 339 個。
+
+`/dd feat` 支援名稱、分類與版次；2014 SRD 僅公開一項專長，2024 SRD 公開 17 項。`/dd class` 展開核心職業、SRD 分支、生命骰、豁免、逐級能力與職業表欄位；兩版各含 12 個核心職業及 12 個 SRD 分支。`/dd species` 展開種族／亞種特性；2014 有 13 筆，2024 有 9 筆。`/dd background` 展開技能、工具、裝備、專長等利益；2014 SRD 有 1 筆、2024 SRD 有 4 筆。這些數量只代表 SRD 公開內容，不假稱涵蓋所有付費出版物。
 
 `/dd choose` 在綁定角卡後保存法術、專長、技能、特性／Buff 或職業分支；`action` 可選加入或移除。法術與專長必須先能由正式 CSV 詞條精確解析，避免把錯字當成角色選項。這些選擇保存在 D&D 角卡綁定附件中，重新同步角卡時會保留。
 
@@ -99,8 +107,12 @@ Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 7. `data/dnd_職業進程.csv`
 8. `data/dnd_法術.csv`
 9. `data/dnd_專長.csv`
+10. `data/dnd_srd_2014.json`
+11. `data/dnd_srd_2024.json`
+12. `data/dnd_zh_names.json`
+13. `data/DND_SRD_LICENSE.md`
 
-每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`related` 與 `source_basis`。跨檔的 key 與 alias 不得重複。來源使用 `SRD 5.2.1`、`SRD 5.1`、兩者並列或明確的專案政策。具商標性的設定內容不因社群參考站出現就自動匯入。
+CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`related` 與 `source_basis`。JSON 詳細資料由 `scripts/update-dnd-srd.mjs` 產生，繁中名稱索引由 `scripts/update-dnd-zh-names.mjs` 產生。合併後的 key 與 alias 不得重複。具商標性或非 SRD 的內容不因社群參考站出現就自動匯入。
 
 單一 Discord 詞條先以私密訊息顯示並提供「公開這條規則」按鈕。分類與候選結果不一次展開大量全文。
 
@@ -108,7 +120,7 @@ Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 
 網站指令頁新增 D&D 分組與 `/commands/dnd`。指南提供「練習」與「講解」：
 
-- 逐個練習涵蓋 `/dd check`、`/dd damage`、`/dd death` 與 `/dd help`。檢定也提供可反覆調整數字、切換優劣勢與重擲的情境練習。
+- 逐個練習涵蓋所有 `/dd` 子指令，包括角卡、角色支援、完整法術／專長／職業／種族／背景查詢。檢定另提供可反覆調整數字、切換優劣勢與重擲的情境練習。
 - 說明 `ability`、`proficiency`、`other`、`mode` 與 `dc` 的填法。
 - 詞條頁可切換 D&D 資料庫並顯示來源基準。
 
@@ -124,6 +136,8 @@ Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 - `/dd login` 能拒絕空白／不支援／非公開角卡；`/dd sheet` 不公開來源網址。
 - `/dd build` 能從角卡預填且手動欄位優先，只列截至指定等級的能力。
 - `/dd spell` 與 `/dd feat` 可按分類列出並按中英文名稱展開。
+- `/dd spell term:人類定身術` 的詳細度包含施法時間、射程、構材、持續時間、效果、升環、職業與來源；`version:2024` 會切到新版而不混用。
+- `/dd class`、`/dd species`、`/dd background` 可展開完整 SRD 能力，且 `/dd build` 會合併截至等級的核心與分支能力。
 - `/dd choose` 只接受有效法術／專長名稱，並在角卡同步後保留 Discord 選擇。
 - `/help`、`/help robot`、`/dd help`、網站指令頁、網站指南與詞條庫都能找到 D&D。
 - 完整 `npm test` 通過後才可合併。

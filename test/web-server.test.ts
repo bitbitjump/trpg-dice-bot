@@ -346,9 +346,13 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，KP 參考可展開且保留
   assert.match(dx3, /name="system" value="dx3"/u);
   assert.match(dx3, /href="\/rules\?system=dx3">瀏覽所有分類<\/a>/u);
   const dnd = await (await fetch(`${base}/rules?system=dnd&q=優勢`)).text();
-  assert.match(dnd, /<h2>優勢<\/h2>/u);
+  assert.match(dnd, /<h2>優勢 <small>Advantage<\/small><\/h2>/u);
   assert.match(dnd, /來源基準：SRD 5\.2\.1/u);
   assert.match(dnd, /href="\/commands\/dnd">D&D 5e 指南與練習<\/a>/u);
+  const dndSpell = await (await fetch(`${base}/rules?system=dnd&q=${encodeURIComponent("人類定身術")}`)).text();
+  assert.match(dndSpell, /class="rule-entry dnd-rule-card"/u);
+  assert.match(dndSpell, /<h2>人類定身術 <small>Hold Person<\/small><\/h2>/u);
+  assert.match(dndSpell, /施法時間：[\s\S]*射程：[\s\S]*構材：[\s\S]*持續時間：[\s\S]*升環施法：[\s\S]*SRD 5\.1/u);
   assert.equal(wakes, 0);
 });
 
