@@ -58,7 +58,7 @@ export const DND_EXPLANATION = `<section class="guide-instructions" aria-labelle
     <p><code>/dd choose kind:法術 name:火球術</code> 把選擇保存到 Discord 角色設定；也能保存專長、技能、特性／Buff 與職業分支，<code>action</code> 可改成移除。</p>
     <p><code>/dd damage dice:1d8 ability:3</code> 會列出每顆傷害骰與各修正來源。重擊時把 <code>critical</code> 選為是。</p>
     <p><code>/dd death</code> 開啟死亡豁免面板；每次擲骰都在同一則訊息累積成功與失敗。</p>
-    <p><code>/dd help term:優勢</code> 查規則。查「種族」「職業」「法術」等大分類時會先列常見選項；長詞條先顯示短摘要，再從私密面板一次展開一項。公開按鈕只送出摘要，DM 完整資料只會私密回覆。預設是 2014 舊版；需要新版時在有 <code>version</code> 的指令選 2024，或在詞條名稱加「2024／新版」。</p>
+    <p><code>/dd help term:優勢</code> 查規則。查「種族」「職業」「法術」等大分類時會先列常見選項；長詞條先顯示短摘要，再從私密面板一次展開一項。生物與玩家物種都能由 DM 開啟私密怪物 HP 面板，選 1–20 級、體魄基準後再按鈕微調或手填；公開按鈕只送出摘要，不會公開血量。預設是 2014 舊版；需要新版時在有 <code>version</code> 的指令選 2024，或在詞條名稱加「2024／新版」。</p>
     <p><a href="/rules?system=dnd">前往 D&D 詞條查詢</a></p>
     <p>角卡只做匿名唯讀匯入；Discord 內的角色選擇保存在你與 Bot 的私訊附件，不會回寫 Google Sheet。</p>
   </div>

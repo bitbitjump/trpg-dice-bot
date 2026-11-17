@@ -1,5 +1,6 @@
 import type { CocHelpEntry, CocHelpIndex, HelpSearchResult } from "../coc/help.ts";
-import { formatHelpEntry, formatKpReference } from "../coc/help.ts";
+import { formatHelpEntry } from "../coc/help.ts";
+import { isDndMonsterHpEntry } from "./monster-hp.ts";
 
 export type DndHelpDetail = { label: string; body: string };
 
@@ -36,7 +37,9 @@ export function formatDndHelpSummary(entry: CocHelpEntry): string {
   lines.push(`分類：${safe(entry.category.replaceAll("/", " › "))}`);
   if (details.length) {
     lines.push(`可查特性：${details.map((detail) => safe(detail.label)).join("、")}`);
-    lines.push("從下方選單一次查看一項；完整數值與 DM 補充只會私密回覆。");
+    lines.push(isDndMonsterHpEntry(entry)
+      ? "從下方選單一次查看一項；怪物 HP 由 DM 私密面板調整。"
+      : "從下方選單一次查看一項，避免一次貼出整篇內容。");
   }
   if (entry.related.length) lines.push(`相關：${entry.related.slice(0, 8).map(safe).join("、")}`);
   return fit(lines.join("\n"), 1_850);
@@ -45,23 +48,12 @@ export function formatDndHelpSummary(entry: CocHelpEntry): string {
 export function formatDndPublicSummary(entry: CocHelpEntry): string {
   const text = formatDndHelpSummary(entry);
   return shouldSummarizeDndHelp(entry)
-    ? text.replace(/\n從下方選單一次查看一項；完整數值與 DM 補充只會私密回覆。/u, "\n需要細節時請用 `/dd help term:<詞條>` 私下查詢。")
+    ? text.replace(/\n從下方選單一次查看一項[^\n]*/u, "\n需要細節時請用 `/dd help term:<詞條>` 私下查詢。")
     : text;
 }
 
 export function formatDndHelpDetail(entry: CocHelpEntry, detail: DndHelpDetail): string {
   return fit(`${formatDndHelpSummary(entry)}\n\n**特性｜${safe(detail.label)}**\n${detail.body}`, 1_900);
-}
-
-export function formatDndDmDetail(entry: CocHelpEntry): string {
-  const lines = [`**${safe(entry.key)}｜DM 詳細（私密）**`, entry.publicText];
-  if (entry.kpQuickReference) lines.push("", "**DM 快速參考**", "", formatKpReference(entry.kpQuickReference));
-  lines.push("", "此內容只供目前查詢者私下查看，不提供公開轉貼按鈕。");
-  return lines.join("\n");
-}
-
-export function hasDndDmDetail(entry: CocHelpEntry): boolean {
-  return Boolean(entry.kpQuickReference) || shouldSummarizeDndHelp(entry);
 }
 
 export function formatDndCategory(

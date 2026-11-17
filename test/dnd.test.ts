@@ -14,6 +14,7 @@ import { SequenceRandomSource } from "../src/rng.ts";
 import { DndInteractions } from "../src/dnd/interactions.ts";
 import { loadDndHelp } from "../src/dnd/help.ts";
 import { dndHelpDetails, formatDndBroadCategory, formatDndCategory, formatDndHelpSummary, formatDndPublicSummary } from "../src/dnd/help-presentation.ts";
+import { formatDndMonsterHp, isDndMonsterHpEntry, suggestDndMonsterHp } from "../src/dnd/monster-hp.ts";
 import type { FeatureInteraction } from "../src/discord/feature-interactions.ts";
 
 test("D&D 普通、優勢與劣勢會選正確 D20 並列出修正來源", () => {
@@ -205,7 +206,19 @@ test("D&D 長詞條先顯示摘要，分類優先建議常見核心項目", asyn
   assert.match(formatDndBroadCategory(help, "專長")!, /常見建議：幸運、擒抱者、哨兵/u);
 });
 
-test("D&D DM 詳細只私密回覆，公開操作永遠只送精簡摘要", async () => {
+test("D&D 怪物 HP 依等級與體魄提供可調整的私密建議", async () => {
+  assert.deepEqual(suggestDndMonsterHp(1, "standard"), {
+    level: 1, profile: "standard", label: "標準", hitDie: 8, firstLevel: 8, perLevel: 5, hp: 8,
+  });
+  assert.equal(suggestDndMonsterHp(5, "standard").hp, 28);
+  const help = await loadDndHelp();
+  assert.equal(isDndMonsterHpEntry(help.get("精靈")!), true);
+  assert.equal(isDndMonsterHpEntry(help.get("狼")!), true);
+  assert.equal(isDndMonsterHpEntry(help.get("吟遊詩人")!), false);
+  assert.match(formatDndMonsterHp(help.get("精靈")!, 5, "standard", 10), /等級建議：8 \+ \(5 − 1\) × 5 = \*\*28 HP\*\*[\s\S]*採用最大 HP：38/u);
+});
+
+test("D&D 生物的 DM 怪物血量面板可選等級、微調與手填，公開摘要不含 HP", async () => {
   const calls: Array<{ url: string; body: any }> = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -214,26 +227,44 @@ test("D&D DM 詳細只私密回覆，公開操作永遠只送精簡摘要", asyn
   };
   try {
     const help = await loadDndHelp();
-    const bard = help.get("吟遊詩人")!;
+    const elf = help.get("精靈")!;
     const controller = new DndInteractions("app", help);
     const base = { guild_id: "guild", channel_id: "channel", member: { user: { id: "dm" } } };
-    const components = controller.helpComponents(bard, "dm", true) as any[];
+    const components = controller.helpComponents(elf, "dm", true) as any[];
+    assert.throws(() => componentId(controller.helpComponents(help.get("吟遊詩人")!, "dm", true) as any[], "DM：怪物血量"), /找不到按鈕/u);
 
-    const dmId = componentId(components, "私下看 DM 詳細");
+    const dmId = componentId(components, "DM：怪物血量");
     await controller.handle(interaction("dm-detail", 3, { ...base, data: { custom_id: dmId } }));
     const deferred = calls.find((call) => call.body?.type === 5);
     const firstPrivate = calls.find((call) => /\/messages\/@original$/u.test(call.url));
     assert.equal(deferred!.body.data.flags, 64);
-    assert.match(firstPrivate!.body.content, /吟遊詩人｜DM 詳細（私密）/u);
-    assert.match(calls.map((call) => call.body?.content ?? "").join("\n"), /提醒玩家分清楚技能專精/u);
+    assert.match(firstPrivate!.body.content, /DM 私密｜精靈怪物 HP[\s\S]*戰鬥等級：1[\s\S]*採用最大 HP：8/u);
+
+    calls.length = 0;
+    const levelMenu = componentWithPlaceholder(firstPrivate!.body.components, "選擇戰鬥等級");
+    await controller.handle(interaction("hp-level", 3, { ...base, data: { custom_id: levelMenu.custom_id, values: ["5"] } }));
+    const levelFive = calls.at(-1)!.body;
+    assert.match(levelFive.content, /戰鬥等級：5[\s\S]*採用最大 HP：28/u);
+
+    calls.length = 0;
+    await controller.handle(interaction("hp-plus", 3, { ...base, data: { custom_id: componentId(levelFive.components, "HP +10") } }));
+    const adjusted = calls.at(-1)!.body;
+    assert.match(adjusted.content, /本場調整：\+10[\s\S]*採用最大 HP：38/u);
+
+    calls.length = 0;
+    await controller.handle(interaction("hp-edit", 3, { ...base, data: { custom_id: componentId(adjusted.components, "手動輸入") } }));
+    const modal = calls.at(-1)!.body;
+    assert.deepEqual(modal.data.components.map((row: any) => row.components[0].value), ["5", "38"]);
+    await controller.handle(interaction("hp-submit", 5, { ...base, data: { custom_id: modal.data.custom_id, components: modalValues({ level: "8", hp: "65" }) } }));
+    assert.match(calls.at(-1)!.body.content, /戰鬥等級：8[\s\S]*採用最大 HP：65/u);
 
     calls.length = 0;
     const publicId = componentId(components, "公開精簡摘要");
-    await controller.handle(interaction("public-summary", 3, { ...base, data: { custom_id: publicId, }, message: { content: formatDndHelpSummary(bard) } } as any));
+    await controller.handle(interaction("public-summary", 3, { ...base, data: { custom_id: publicId, }, message: { content: formatDndHelpSummary(elf) } } as any));
     const publicCall = calls.find((call) => /\/webhooks\/app\/token-public-summary$/u.test(call.url) && call.body?.content);
     assert.ok(publicCall);
-    assert.equal(publicCall!.body.content, formatDndPublicSummary(bard));
-    assert.doesNotMatch(publicCall!.body.content, /提醒玩家分清楚技能專精|DM 快速參考|生命骰：d8/u);
+    assert.equal(publicCall!.body.content, formatDndPublicSummary(elf));
+    assert.doesNotMatch(publicCall!.body.content, /採用最大 HP|等級建議|DM 私密/u);
   } finally { globalThis.fetch = originalFetch; }
 });
 
