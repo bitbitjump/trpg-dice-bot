@@ -44,7 +44,12 @@ export const DD_HELP_ROBOT = [
   "- `/dd damage dice:1d8 ability:3`：列出每顆傷害骰、屬性、魔法、其他修正與總傷害。",
   "- 重擊時在 `/dd damage` 把 `critical` 選為是；只把傷害骰數加倍，不重複固定修正。",
   "- `/dd death`：開啟死亡豁免面板並在原訊息追蹤成功／失敗。",
-  "- `/dd help term:<詞條>`：查詢規則、職業、生物、工具或世界觀；省略詞條會列出分類。",
+  "- `/dd login url:<Google 試算表>`、`/dd sheet`、`/dd sheet-sync`、`/dd logout`：綁定、查看、同步或清除 D&D 角卡。來源角卡保持唯讀。",
+  "- `/dd build`：選職業、等級、分支、種族與背景，列出截至該等級的 2024 職業能力；已綁角卡時可自動預填。",
+  "- `/dd spell`：按法術名稱、職業、環級或學派查詢；`level:0` 代表戲法。",
+  "- `/dd feat`：按名稱或起源、一般、戰鬥風格、史詩恩惠分類查專長。",
+  "- `/dd choose`：綁定角卡後，把法術、專長、技能、特性／Buff 或職業分支加入／移出 Discord 角色設定。",
+  "- `/dd help term:<詞條>`：查詢規則、職業、背景、法術、專長、生物、工具或世界觀；省略詞條會列出分類。",
 ].join("\n");
 
 export const DX3_HELP_ROBOT = [

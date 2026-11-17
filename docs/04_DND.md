@@ -27,6 +27,12 @@ D&D 專用根指令固定為 `/dd`：
 /dd damage dice:1d8 ability:3 note:長劍
 /dd damage dice:1d8 ability:3 critical:是 note:長劍重擊
 /dd death
+/dd login url:<Google 試算表網址>
+/dd sheet
+/dd build class:法師 level:5 species:人類 background:學者
+/dd spell class:法師 level:3 school:塑能
+/dd feat category:起源
+/dd choose kind:法術 name:火球術
 /dd help
 /dd help term:優勢
 /dd help term:robot
@@ -68,7 +74,19 @@ D&D 專用根指令固定為 `/dd`：
 
 每次擲骰、切換優劣勢與重設都更新同一面板。只有開啟面板的使用者可以操作。
 
-## 6. Help 與五份資料
+## 6. 角卡、角色支援與選項查詢
+
+`/dd login` 支援「DND 5E 冒險者世界 v2」Google 試算表的 `角色卡` 工作表。來源須開啟「知道連結的任何人可檢視」。骰塔讀取角色名稱、總等級、種族、背景、最多四個職業／分支、六項能力、豁免、技能、HP、AC、先攻、熟練與角卡特性。`/dd sheet` 以本人限定的私密分頁面板查看；`/dd sheet-sync` 重讀來源；`/dd logout` 刪除綁定。
+
+來源試算表永遠唯讀。網址、快取與 Discord 角色選擇保存在該玩家與 Bot 的 Discord 私訊附件，不寫入 Render 磁碟、GitHub 或 Bot 擁有者私訊，也不直接回寫 Google Sheet。
+
+`/dd build` 的 `class`、`level`、`subclass`、`species`、`background` 都可手動修改；已綁角卡時省略欄位會預填。輸出包含職業、種族、背景摘要，以及截至該職業等級取得的 2024 能力與需要選擇的等級。
+
+`/dd spell` 支援單一法術中英文名稱查詢，或依職業、0–9 環與學派過濾。`/dd feat` 支援名稱與起源、一般、戰鬥風格、史詩恩惠分類。分類結果只列名稱，避免刷頻；查單項才展開摘要。
+
+`/dd choose` 在綁定角卡後保存法術、專長、技能、特性／Buff 或職業分支；`action` 可選加入或移除。法術與專長必須先能由正式 CSV 詞條精確解析，避免把錯字當成角色選項。這些選擇保存在 D&D 角卡綁定附件中，重新同步角卡時會保留。
+
+## 7. Help 與資料檔
 
 Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 
@@ -77,12 +95,16 @@ Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 3. `data/dnd_職業.csv`
 4. `data/dnd_工具.csv`
 5. `data/dnd_世界觀.csv`
+6. `data/dnd_背景.csv`
+7. `data/dnd_職業進程.csv`
+8. `data/dnd_法術.csv`
+9. `data/dnd_專長.csv`
 
-每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`related` 與 `source_basis`。跨五檔的 key 不得重複。來源使用 `SRD 5.2.1`、`SRD 5.1`、兩者並列或明確的專案政策。具商標性的設定內容不因社群參考站出現就自動匯入。
+每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`related` 與 `source_basis`。跨檔的 key 與 alias 不得重複。來源使用 `SRD 5.2.1`、`SRD 5.1`、兩者並列或明確的專案政策。具商標性的設定內容不因社群參考站出現就自動匯入。
 
 單一 Discord 詞條先以私密訊息顯示並提供「公開這條規則」按鈕。分類與候選結果不一次展開大量全文。
 
-## 7. 網站
+## 8. 網站
 
 網站指令頁新增 D&D 分組與 `/commands/dnd`。指南提供「練習」與「講解」：
 
@@ -91,7 +113,7 @@ Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 - 練習可調整數字、切換優劣勢並在同一面板重擲。
 - 詞條頁可切換 D&D 資料庫並顯示來源基準。
 
-## 8. 驗收
+## 9. 驗收
 
 - 普通、優勢與劣勢選骰正確。
 - 各修正來源和總值完整顯示。
@@ -99,6 +121,10 @@ Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 - 重擊只加倍傷害骰，不加倍固定修正。
 - 死亡豁免正確處理自然 1、自然 20、三成功與三失敗。
 - Modal 帶入現值，所有面板操作編輯原訊息。
-- 五份 CSV 可合併搜尋且沒有重複 key 或未解析的 related。
+- D&D CSV 可合併搜尋且沒有重複 key、alias 或未解析的 related。
+- `/dd login` 能拒絕空白／不支援／非公開角卡；`/dd sheet` 不公開來源網址。
+- `/dd build` 能從角卡預填且手動欄位優先，只列截至指定等級的能力。
+- `/dd spell` 與 `/dd feat` 可按分類列出並按中英文名稱展開。
+- `/dd choose` 只接受有效法術／專長名稱，並在角卡同步後保留 Discord 選擇。
 - `/help`、`/help robot`、`/dd help`、網站指令頁、網站指南與詞條庫都能找到 D&D。
 - 完整 `npm test` 通過後才可合併。

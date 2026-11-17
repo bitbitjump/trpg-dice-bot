@@ -4,13 +4,16 @@ import { CocHelpIndex, formatHelpEntry, formatKpReference, formatPublicHelpEntry
 import { MonsterPresetIndex } from "../src/coc/monster-presets.ts";
 import { loadDndHelp } from "../src/dnd/help.ts";
 
-test("D&D 五份 CSV 合併為同一個 Discord 與網站搜尋索引", async () => {
+test("D&D CSV 合併為同一個 Discord 與網站搜尋索引", async () => {
   const help = await loadDndHelp();
-  assert.ok(help.count() >= 80);
+  assert.ok(help.count() >= 200);
   assert.equal(help.search("Advantage").type, "entry");
   assert.equal(help.search("戰士").type, "entry");
   assert.equal(help.search("Longsword").type, "entry");
   assert.equal(help.search("Material Plane").type, "entry");
+  assert.equal(help.search("火球術").type, "entry");
+  assert.equal(help.search("警覺").type, "entry");
+  assert.equal(help.search("法師升級進程").type, "entry");
   assert.match(help.get("突襲")!.publicText, /2024[\s\S]*2014/u);
   assert.match(help.get("力竭")!.sourceBasis, /5\.2\.1[\s\S]*5\.1/u);
   const terms = new Map<string, Set<string>>();

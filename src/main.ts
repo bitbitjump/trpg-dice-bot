@@ -20,6 +20,8 @@ import { createHttpInteractionHandler } from "./discord/http-interactions.ts";
 import { textRollScopes } from "./discord/text-roll-scope.ts";
 import { TextRollApprovalSync } from "./discord/text-roll-approvals.ts";
 import { loadDndHelp } from "./dnd/help.ts";
+import { DndSheetClient } from "./dnd/sheet-client.ts";
+import { DndSheetBindingStore } from "./dnd/sheet-binding-store.ts";
 
 const config = loadConfig();
 const tables = new DiscordChannelTableStore(config.token, config.applicationId);
@@ -47,6 +49,8 @@ const traits = await GaslightTraitIndex.load();
 const features = new FeatureInteractions(config.token, config.applicationId, trpg, help, traits);
 const sheetClient = new CocSheetClient(config.externalHttpTimeoutMs, config.externalHttpMaxRetries);
 const sheetBindings = new CocSheetBindingStore(config.token, config.applicationId);
+const dndSheetClient = new DndSheetClient(config.externalHttpTimeoutMs, config.externalHttpMaxRetries);
+const dndSheetBindings = new DndSheetBindingStore(config.token, config.applicationId);
 const heavyTasks = new BoundedTaskQueue(config.heavyTaskConcurrency, config.heavyTaskQueueLimit);
 const renderActivity = new RenderActivityTouch(config.publicUrl);
 console.log(`CoC Help 已載入 ${help.count()} 個詞條`);
@@ -69,6 +73,8 @@ const handlers = new DiscordHandlers(
   (guildId) => cloudTextRoll?.handlesGuild(guildId) ?? false,
   dx3Help,
   dndHelp,
+  dndSheetClient,
+  dndSheetBindings,
 );
 let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {

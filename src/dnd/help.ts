@@ -7,6 +7,10 @@ export const DND_HELP_FILES = [
   "dnd_職業.csv",
   "dnd_工具.csv",
   "dnd_世界觀.csv",
+  "dnd_背景.csv",
+  "dnd_職業進程.csv",
+  "dnd_法術.csv",
+  "dnd_專長.csv",
 ] as const;
 
 export function loadDndHelp(): Promise<CocHelpIndex> {
