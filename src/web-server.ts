@@ -738,7 +738,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
       <h2>${escapeHtml(entry.key)}${englishAlias ? ` <small>${escapeHtml(englishAlias)}</small>` : ""}</h2>
       ${ruleBody(entry.publicText)}
       ${occupation ? `<dl>${occupation}</dl>` : ""}
-      ${kpPanel(entry.kpQuickReference)}
+      ${selected.id === "dnd" ? "" : kpPanel(entry.kpQuickReference)}
       ${entry.related.length ? `<h3>相關詞條</h3>${links(entry.related, "q")}` : ""}
       ${selected.id === "dnd" ? `<p class="rules-category">來源基準：${escapeHtml(entry.sourceBasis)}${entry.sourceLocator ? `｜${escapeHtml(entry.sourceLocator)}` : ""}</p>` : ""}
     </article>`;
@@ -761,7 +761,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
     const parentLink = parent ? link("category", parent, "上一層分類") : `<a href="${escapeHtml(home)}">所有分類</a>`;
     const topic = category ? index.get(category.split("/").at(-1)!) : undefined;
     const overview = topic?.kind === "topic" && (topic.category === parent || topic.category === category && listing.categories.length) ? topic : undefined;
-    const intro = overview ? `<div class="rule-intro">${ruleBody(overview.publicText)}${kpPanel(overview.kpQuickReference)}</div>` : "";
+    const intro = overview ? `<div class="rule-intro">${ruleBody(overview.publicText)}${selected.id === "dnd" ? "" : kpPanel(overview.kpQuickReference)}</div>` : "";
     const entries = listing.entries.filter((entry) => entry !== overview?.key);
     content = category
       ? `<p class="rules-category">${parentLink}</p><h2>${escapeHtml(category.replaceAll("/", " › "))}</h2>${intro}`

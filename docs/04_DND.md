@@ -122,11 +122,13 @@ Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 8. `data/dnd_zh_names.json`
 9. `data/DND_SRD_LICENSE.md`
 
-CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`dm_quick_reference`、`related` 與 `source_basis`。D&D 的主持者是 DM，因此不得使用 CoC 的 `kp_quick_reference` 欄名；共用程式只在記憶體中映射為 `gmQuickReference`。法術、專長與背景收在 `dnd_規則詞條.csv`，職業進程與職業能力收在 `dnd_職業.csv`；不另拆重複的專用 CSV。JSON 詳細資料由 `scripts/update-dnd-srd.mjs` 產生，5 份繁中 CSV 由 `scripts/update-dnd-csv.mjs` 更新。
+CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`dm_quick_reference`、`related` 與 `source_basis`。D&D 的主持者是 DM，因此資料檔與使用者介面不得使用 CoC 的 `kp_quick_reference`／KP 稱呼；共用載入型別為了相容既有系統仍以 `kpQuickReference` 暫存主持人欄位。法術、專長與背景收在 `dnd_規則詞條.csv`，職業進程與職業能力收在 `dnd_職業.csv`；不另拆重複的專用 CSV。JSON 詳細資料由 `scripts/update-dnd-srd.mjs` 產生，5 份繁中 CSV 由 `scripts/update-dnd-csv.mjs` 更新。
 
 使用者提供的主 CSV 是繁中詞條與種族介紹的主要文字來源；外部資料只補足數值、能力、法術細節、來源與缺漏內容，不覆蓋作者原文。匯入時以正規化後的 key 與 alias 合併同義詞條，保留一個主要顯示名稱，不產生重複詞條；2014 資料以完整繁中內容顯示，2024 資料保留繁中摘要與英文 SRD 校對文字，且兩版不可混用。
 
-單一 Discord 詞條先以私密訊息顯示並提供「公開這條規則」按鈕。分類與候選結果不一次展開大量全文。
+單一 Discord 詞條先以私密精簡卡顯示。職業、種族、背景與生物只列短介紹及特性名稱；使用者可從選單一次展開一項，避免長文刷屏。公開按鈕只會送出精簡摘要，不含完整數值或 `dm_quick_reference`。完整規則數值與 DM 補充須由「私下看 DM 詳細」按鈕另外開啟，僅私密回覆目前操作人，且不提供公開轉貼按鈕。公開網站同樣不得渲染 `dm_quick_reference`。
+
+查詢「種族」「職業」「背景」「法術」「專長」或「生物」等大分類時，先列 2014 核心／常見建議，再列其他子分類與補充詞條；不能讓較偏門的世界設定子分類蓋過核心選項。
 
 ## 8. 網站
 
@@ -151,6 +153,8 @@ CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`d
 - `/dd growth` 只列目標等級新增的核心／分支／種族能力、職業表變化、新法術環級與必選項目；切換摘要、法術、專長、分支、版次與分頁都更新原私密訊息。
 - `/dd build` 保持相容，繼續列出截至指定等級的累積能力。
 - `/dd spell` 與 `/dd feat` 可按分類列出並按中英文名稱展開。
+- `/dd help term:種族` 等大分類優先顯示核心常見建議；長詞條先顯示精簡摘要，可在原私密面板逐項展開。
+- 公開摘要與網站不含 DM 快速參考；DM 詳細按鈕只以私密訊息回覆，且不能再公開。
 - `/dd spell term:人類定身術` 的詳細度包含施法時間、射程、構材、持續時間、效果、升環、職業與來源；`version:2024` 會切到新版而不混用。
 - `/dd class`、`/dd species`、`/dd background` 可展開完整 SRD 能力；`/dd growth` 會合併目標等級的核心、分支與種族進程，`/dd build` 則保留累積檢視。
 - `/dd choose` 只接受有效法術／專長名稱，並在角卡同步後保留 Discord 選擇。

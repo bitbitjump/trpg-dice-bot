@@ -43,6 +43,7 @@ import { Dx3SessionInteractions } from "../dx3/session-interactions.ts";
 import { Dx3CombatInteractions } from "../dx3/combat-interactions.ts";
 import { rollDx3Damage } from "../dx3/session.ts";
 import { DndInteractions } from "../dnd/interactions.ts";
+import { formatDndBroadCategory, formatDndCategory, formatDndHelpSummary } from "../dnd/help-presentation.ts";
 import { dndGrowthRequest, formatBackgroundCatalog, formatClassCatalog, formatDndBuild, formatFeatCatalog, formatSpeciesCatalog, formatSpellCatalog } from "../dnd/catalog.ts";
 import type { DndSheetBinding, DndSheetClient } from "../dnd/sheet-client.ts";
 import { DndSheetError } from "../dnd/sheet-client.ts";
@@ -157,7 +158,8 @@ export class DiscordHandlers {
     this.dx3 = new Dx3Interactions(token, applicationId, dx3Help);
     this.dx3Session = new Dx3SessionInteractions(token, applicationId, trpg);
     this.dx3Combat = new Dx3CombatInteractions(token, applicationId, trpg);
-    this.dnd = new DndInteractions(applicationId, dndHelp);
+    this.dnd = new DndInteractions(applicationId, dndHelp, undefined, (interaction, userId) =>
+      this.trpg.canViewKpReference(interaction.guild_id, interaction.channel_id, userId));
     this.dndSheetClient = dndSheetClient;
     this.dndSheetBindings = dndSheetBindings;
     if (dndSheetBindings) this.dndSheetPanel = new DndSheetPanel(applicationId, dndSheetBindings);
@@ -783,16 +785,17 @@ export class DiscordHandlers {
     }
     if (!this.dndHelp) throw new Error("D&D 規則詞條尚未載入");
     const result = this.dndHelp.search(term);
+    const broadCategory = formatDndBroadCategory(this.dndHelp, term);
+    if (broadCategory) {
+      await this.reply(interaction, broadCategory, true);
+      return;
+    }
     if (result.type === "home") {
       await this.reply(interaction, `**D&D 5e 規則查詢｜預設 2014，2024 並存**\n主要分類：${result.categories.join("、")}\n請使用 \`/dd help term:<詞條或分類>\` 繼續縮小範圍。`, true);
       return;
     }
     if (result.type === "category") {
-      const lines = [`**D&D｜${escapeMarkdown(result.label)}**`];
-      if (result.categories.length) lines.push(`子分類：${result.categories.join("、")}`);
-      if (result.entries.length) lines.push(`可查詞條：${result.entries.join("、")}`);
-      lines.push("請直接搜尋更具體的詞條；一次只展開一條規則，避免刷頻。");
-      await this.reply(interaction, lines.join("\n"), true);
+      await this.reply(interaction, formatDndCategory(this.dndHelp, result), true);
       return;
     }
     if (result.type === "candidates") {
@@ -803,10 +806,12 @@ export class DiscordHandlers {
       await this.reply(interaction, "找不到這個 D&D 詞條；骰塔不會自行生成不存在的規則。", true);
       return;
     }
+    const userId = actorId(interaction);
+    const canViewDm = await this.trpg.canViewKpReference(interaction.guild_id, interaction.channel_id, userId);
     await replyInteractionData(interaction, {
-      content: formatHelpEntry(result.entry, false).slice(0, 1_950),
+      content: formatDndHelpSummary(result.entry),
       flags: 64,
-      components: interaction.channel_id ? this.dnd.helpComponents(result.entry, actorId(interaction)) : [],
+      components: interaction.channel_id ? this.dnd.helpComponents(result.entry, userId, canViewDm) : [],
     });
   }
 

@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { splitDiscordMessage } from "../engine.ts";
 import type { CocHelpEntry, CocHelpIndex } from "../coc/help.ts";
-import { formatPublicHelpEntry } from "../coc/help.ts";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
 import type { FeatureInteraction } from "../discord/feature-interactions.ts";
 import {
   deferComponentUpdate,
+  deferInteractionResponse,
   replyInteraction,
   replyInteractionData,
   sendInteractionFollowup,
@@ -26,13 +26,22 @@ import {
   type DndDeathRequest,
 } from "./checks.ts";
 import { dndGrowthSubclassOptions, formatDndGrowthView, type DndGrowthRequest, type DndGrowthView } from "./catalog.ts";
+import {
+  dndHelpDetails,
+  formatDndDmDetail,
+  formatDndHelpDetail,
+  formatDndHelpSummary,
+  formatDndPublicSummary,
+  hasDndDmDetail,
+} from "./help-presentation.ts";
 
 type CheckPanel = { type: "check"; id: string; owner: string; guild?: string; channel?: string; request: DndCheckRequest; note?: string; revision: number; expires: number; result?: string };
 type DeathPanel = { type: "death"; id: string; owner: string; guild?: string; channel?: string; request: DndDeathRequest; revision: number; expires: number; last?: string; complete?: "stable" | "dead" | "revive" };
 type CatalogPanel = { type: "catalog"; id: string; owner: string; guild?: string; channel?: string; pages: string[]; page: number; revision: number; expires: number };
 type GrowthPanel = { type: "growth"; id: string; owner: string; guild?: string; channel?: string; request: DndGrowthRequest; view: DndGrowthView; page: number; revision: number; expires: number };
 type Panel = CheckPanel | DeathPanel | CatalogPanel | GrowthPanel;
-type PublicHelpAction = { owner: string; entryKey: string; published: boolean; expires: number };
+type PublicHelpAction = { owner: string; entryKey: string; published: boolean; canViewDm: boolean; expires: number };
+type CanViewDm = (interaction: FeatureInteraction, userId: string) => Promise<boolean>;
 
 export class DndInteractions {
   private readonly panels = new Map<string, Panel>();
@@ -41,15 +50,18 @@ export class DndInteractions {
   private readonly applicationId: string;
   private readonly help?: CocHelpIndex;
   private readonly random: RandomSource;
+  private readonly canViewDm: CanViewDm;
 
   constructor(
     applicationId: string,
     help?: CocHelpIndex,
     random: RandomSource = new CryptoRandomSource(),
+    canViewDm: CanViewDm = async () => true,
   ) {
     this.applicationId = applicationId;
     this.help = help;
     this.random = random;
+    this.canViewDm = canViewDm;
   }
 
   async openCheck(interaction: FeatureInteraction, request: DndCheckRequest, note?: string): Promise<void> {
@@ -95,11 +107,11 @@ export class DndInteractions {
     else await replyInteractionData(interaction, { ...rendered, flags: 64 });
   }
 
-  helpComponents(entry: CocHelpEntry, owner: string): unknown[] {
+  helpComponents(entry: CocHelpEntry, owner: string, canViewDm = false): unknown[] {
     this.cleanup();
     const id = randomUUID();
-    this.helpActions.set(id, { owner, entryKey: entry.key, published: false, expires: Date.now() + 20 * 60_000 });
-    return [row(button("公開這條規則", `ddhelp:${id}`, 1))];
+    this.helpActions.set(id, { owner, entryKey: entry.key, published: false, canViewDm, expires: Date.now() + 20 * 60_000 });
+    return this.renderHelpComponents(id, entry, canViewDm);
   }
 
   async handle(interaction: FeatureInteraction): Promise<boolean> {
@@ -270,23 +282,70 @@ export class DndInteractions {
     return { content: pages[panel.page]! + footer, components };
   }
 
-  private async handleHelp(interaction: FeatureInteraction, id: string): Promise<boolean> {
+  private async handleHelp(interaction: FeatureInteraction, value: string): Promise<boolean> {
+    const [id, command = "public"] = value.split(":");
     const action = this.helpActions.get(id);
     if (!action || action.expires < Date.now() || actorId(interaction, false) !== action.owner) {
       await replyInteraction(this.applicationId, interaction, ["這個 D&D 詞條操作已過期或不是你的操作。"], true);
+      return true;
+    }
+    const entry = this.help?.get(action.entryKey);
+    if (!entry) throw new Error("D&D 規則詞條已不存在");
+    action.expires = Date.now() + 20 * 60_000;
+    if (command === "detail") {
+      const selected = Number(interaction.data?.values?.[0]);
+      const detail = dndHelpDetails(entry)[selected];
+      if (!detail) throw new Error("找不到這項 D&D 特性");
+      await deferComponentUpdate(interaction);
+      await updateDeferredComponentMessage(this.applicationId, interaction, formatDndHelpDetail(entry, detail), this.renderHelpComponents(id, entry, action.canViewDm));
+      return true;
+    }
+    if (command === "summary") {
+      await deferComponentUpdate(interaction);
+      await updateDeferredComponentMessage(this.applicationId, interaction, formatDndHelpSummary(entry), this.renderHelpComponents(id, entry, action.canViewDm));
+      return true;
+    }
+    if (command === "dm") {
+      if (!action.canViewDm || !hasDndDmDetail(entry) || !await this.canViewDm(interaction, action.owner)) {
+        await replyInteraction(this.applicationId, interaction, ["你目前不能查看這筆 DM 詳細資料。"], true);
+        return true;
+      }
+      await deferInteractionResponse(interaction, true);
+      const chunks = splitDiscordMessage(formatDndDmDetail(entry), 1_850);
+      await updateDeferredComponentMessage(this.applicationId, interaction, chunks[0]!, []);
+      for (const chunk of chunks.slice(1)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk, true);
       return true;
     }
     if (action.published) {
       await replyInteraction(this.applicationId, interaction, ["這條規則已經公開過了。"], true);
       return true;
     }
-    const entry = this.help?.get(action.entryKey);
-    if (!entry) throw new Error("D&D 規則詞條已不存在");
     await deferComponentUpdate(interaction);
-    await sendInteractionFollowup(this.applicationId, interaction.token, formatPublicHelpEntry(entry));
+    await sendInteractionFollowup(this.applicationId, interaction.token, formatDndPublicSummary(entry));
     action.published = true;
-    await updateDeferredComponentMessage(this.applicationId, interaction, interaction.message?.content ?? formatPublicHelpEntry(entry), [row({ ...button("已公開", `ddhelp:${id}`, 1), disabled: true })]);
+    await updateDeferredComponentMessage(this.applicationId, interaction, interaction.message?.content ?? formatDndHelpSummary(entry), this.renderHelpComponents(id, entry, action.canViewDm));
     return true;
+  }
+
+  private renderHelpComponents(id: string, entry: CocHelpEntry, canViewDm: boolean): unknown[] {
+    const action = this.helpActions.get(id);
+    const details = dndHelpDetails(entry);
+    const components: unknown[] = [];
+    if (details.length) components.push(row({
+      type: 3,
+      custom_id: `ddhelp:${id}:detail`,
+      placeholder: "選一項特性查看詳細",
+      min_values: 1,
+      max_values: 1,
+      options: details.map((detail, index) => ({ label: detail.label.slice(0, 100), value: String(index) })),
+    }));
+    const buttons: unknown[] = [
+      { ...button(action?.published ? "已公開摘要" : "公開精簡摘要", `ddhelp:${id}:public`, 1), disabled: Boolean(action?.published) },
+      button("回到摘要", `ddhelp:${id}:summary`, 2),
+    ];
+    if (canViewDm && hasDndDmDetail(entry)) buttons.push(button("私下看 DM 詳細", `ddhelp:${id}:dm`, 2));
+    components.push(row(...buttons));
+    return components;
   }
 
   private cleanup(): void {
