@@ -15,7 +15,7 @@ SRD 5.2.1 與 SRD 5.1 均由 Wizards of the Coast LLC 以 Creative Commons Attri
 - [System Reference Document 5.1](https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf)
 - [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
 
-規則卡的繁中標題與既有短篇摘要是重新整理的查詢內容；完整效果欄使用 CC BY 4.0 的 SRD 英文原文。結構化資料由 Open5e 的 `srd-2014` 與 `srd-2024` 文件產生，專案保留來源、授權及可重跑的更新腳本。社群參考站只提供繁中名稱與資訊架構參考，不將非 SRD 的付費規則全文批次匯入。
+規則卡的 2014 舊版內容以專案內 5 份正式 CSV 的繁中知識庫為主，並匯入使用者指定的 5eclone 繁中結構化條目補足法術、職業、種族、背景與專長；每列保留來源書與頁碼。結構化的 SRD 資料由 Open5e `srd-2014` 與 `srd-2024` 文件產生，負責版次、環級、職業與進程篩選。2024 新版尚無完整繁中正文的條目先顯示繁中摘要，再附英文 SRD 供校對，不會與 2014 內容混用。
 
 ## 2. Discord 指令
 
@@ -87,7 +87,7 @@ D&D 專用根指令固定為 `/dd`：
 
 來源試算表永遠唯讀。網址、快取與 Discord 角色選擇保存在該玩家與 Bot 的 Discord 私訊附件，不寫入 Render 磁碟、GitHub 或 Bot 擁有者私訊，也不直接回寫 Google Sheet。
 
-`/dd growth` 是主要升級流程。`class`、升到的 `level`、`subclass`（可選）、`species`、`background`（可選）與 `version` 可在指令先填；全部角色欄位也能在面板按「調整角色」後手動修改。已綁角卡時，省略的職業、等級、分支、種族與背景會自動預填，但使用者輸入永遠優先。預設讀取 2014 進程；手動選 2024 或在面板切換才使用新版。
+`/dd growth` 是主要升級流程。`class`、升到的 `level`、`subclass`（可選）、`species`、`background`（可選）與 `version` 可在指令先填；全部角色欄位也能在面板按「調整角色」後手動修改。`species` 是自由文字欄位，不限制在內建選單；`/dd build` 的 `species` 亦同。已綁角卡時，省略的職業、等級、分支、種族與背景會自動預填，但使用者輸入永遠優先。預設讀取 2014 進程；手動選 2024 或在面板切換才使用新版。
 
 升級面板只呈現**升到目標等級的新增內容**，不把 1 級至目前的全部能力重複貼出。至少包含：
 
@@ -117,16 +117,14 @@ Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
 3. `data/dnd_職業.csv`
 4. `data/dnd_工具.csv`
 5. `data/dnd_世界觀.csv`
-6. `data/dnd_背景.csv`
-7. `data/dnd_職業進程.csv`
-8. `data/dnd_法術.csv`
-9. `data/dnd_專長.csv`
-10. `data/dnd_srd_2014.json`
-11. `data/dnd_srd_2024.json`
-12. `data/dnd_zh_names.json`
-13. `data/DND_SRD_LICENSE.md`
+6. `data/dnd_srd_2014.json`
+7. `data/dnd_srd_2024.json`
+8. `data/dnd_zh_names.json`
+9. `data/DND_SRD_LICENSE.md`
 
-CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`related` 與 `source_basis`。JSON 詳細資料由 `scripts/update-dnd-srd.mjs` 產生，繁中名稱索引由 `scripts/update-dnd-zh-names.mjs` 產生。合併後的 key 與 alias 不得重複。具商標性或非 SRD 的內容不因社群參考站出現就自動匯入。
+CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`dm_quick_reference`、`related` 與 `source_basis`。D&D 的主持者是 DM，因此不得使用 CoC 的 `kp_quick_reference` 欄名；共用程式只在記憶體中映射為 `gmQuickReference`。法術、專長與背景收在 `dnd_規則詞條.csv`，職業進程與職業能力收在 `dnd_職業.csv`；不另拆重複的專用 CSV。JSON 詳細資料由 `scripts/update-dnd-srd.mjs` 產生，5 份繁中 CSV 由 `scripts/update-dnd-csv.mjs` 更新。
+
+使用者提供的主 CSV 是繁中詞條與種族介紹的主要文字來源；外部資料只補足數值、能力、法術細節、來源與缺漏內容，不覆蓋作者原文。匯入時以正規化後的 key 與 alias 合併同義詞條，保留一個主要顯示名稱，不產生重複詞條；2014 資料以完整繁中內容顯示，2024 資料保留繁中摘要與英文 SRD 校對文字，且兩版不可混用。
 
 單一 Discord 詞條先以私密訊息顯示並提供「公開這條規則」按鈕。分類與候選結果不一次展開大量全文。
 
@@ -147,8 +145,9 @@ CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`r
 - 死亡豁免正確處理自然 1、自然 20、三成功與三失敗。
 - Modal 帶入現值，所有面板操作編輯原訊息。
 - D&D CSV 可合併搜尋且沒有重複 key、alias 或未解析的 related。
+- D&D CSV 使用 `dm_quick_reference`；使用者提供的種族介紹不被補充資料覆蓋，同義 key／alias 只保留一個詞條。
 - `/dd login` 能拒絕空白／不支援／非公開角卡；`/dd sheet` 不公開來源網址。
-- `/dd growth` 能從角卡預填且手動欄位優先；未綁角卡或缺欄位時可從「調整角色」完成職業、等級、分支、種族與背景。
+- `/dd growth` 能從角卡預填且手動欄位優先；未綁角卡或缺欄位時可從「調整角色」完成職業、等級、分支、種族與背景。`/dd growth` 與 `/dd build` 的種族欄位可自由輸入，不因內建資料不完整而阻擋流程。
 - `/dd growth` 只列目標等級新增的核心／分支／種族能力、職業表變化、新法術環級與必選項目；切換摘要、法術、專長、分支、版次與分頁都更新原私密訊息。
 - `/dd build` 保持相容，繼續列出截至指定等級的累積能力。
 - `/dd spell` 與 `/dd feat` 可按分類列出並按中英文名稱展開。

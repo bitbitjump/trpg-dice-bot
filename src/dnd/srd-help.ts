@@ -63,6 +63,8 @@ const FEAT_TYPE: Record<string, string> = {
 };
 const COMMON_NAME: Record<string, string> = {
   Strength: "力量", Dexterity: "敏捷", Constitution: "體質", Intelligence: "智力", Wisdom: "感知", Charisma: "魅力",
+  "Ability Score Increase": "屬性值提升", Speed: "速度", Darkvision: "黑暗視覺", Age: "年齡", Alignment: "陣營", Size: "體型", Languages: "語言",
+  "Hellish Resistance": "煉獄抗性", "Infernal Legacy": "煉獄傳承", "Fiendish Legacy": "邪魔傳承", "Otherworldly Presence": "異界風采",
 };
 
 export async function loadSrdHelpEntries(): Promise<{ entries: CocHelpEntry[]; replacedTerms: Set<string> }> {
@@ -118,8 +120,8 @@ function spellEntry(spell: SrdSpell, edition: DndEdition, translated: (name: str
   if (spell.attack_roll) lines.push("攻擊：需要法術攻擊檢定");
   if (spell.damage_roll) lines.push(`傷害骰：${spell.damage_roll}`);
   if (spell.damage_types?.length) lines.push(`傷害類型：${spell.damage_types.map((item) => translated(typeof item === "string" ? item : item.name)).join("、")}`);
-  lines.push("", "效果（SRD 原文）：", spell.desc || "—");
-  if (spell.higher_level) lines.push("", "升環施法：", spell.higher_level);
+  lines.push("", edition === "2024" ? "英文 SRD 原文（供版次校對）：" : "效果：", spell.desc || "—");
+  if (spell.higher_level) lines.push("", edition === "2024" ? "英文升環原文：" : "升環施法：", spell.higher_level);
   if (classes.length) lines.push("", `職業：${classes.join("、")}`);
   return entry(display, spell.name, edition, `法術/${edition}/${level}/${school}`, "spell", lines.join("\n"), classes, "Spell Descriptions");
 }

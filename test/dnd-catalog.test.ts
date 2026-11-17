@@ -37,7 +37,7 @@ test("D&D growth 從角卡預填但保留手動覆寫，並顯示種族等級能
   const sheet = { name: "角色", level: 3, template: "adventurers_guild_v2" as const, species: "提夫林", background: "侍僧", classes: [{ name: "法師", level: 3, subclass: "塑能學派" }], fields: [], summary: {} };
   const prefilled = dndGrowthRequest({}, sheet);
   assert.deepEqual({ className: prefilled.className, level: prefilled.level, subclass: prefilled.subclass, species: prefilled.species, background: prefilled.background, fromSheet: prefilled.fromSheet }, { className: "法師", level: 3, subclass: "塑能學派", species: "提夫林", background: "侍僧", fromSheet: true });
-  assert.match(formatDndGrowth(help, prefilled), /種族｜Infernal Legacy[\s\S]*已從綁定角卡預填/u);
+  assert.match(formatDndGrowth(help, prefilled), /種族｜煉獄傳承[\s\S]*已從綁定角卡預填/u);
   assert.equal(dndGrowthRequest({ className: "戰士", level: 4, species: "人類" }, sheet).className, "戰士");
 });
 
@@ -53,8 +53,10 @@ test("職業、分支、種族與背景可展開到完整 SRD 資料卡", async 
   const help = await loadDndHelp();
   assert.match(formatClassCatalog(help, { term: "法師" }), /生命骰[\s\S]*奧術恢復[\s\S]*施法/u);
   assert.match(formatClassCatalog(help, { term: "塑能學派" }), /法師職業分支[\s\S]*強力戲法/u);
-  assert.match(formatSpeciesCatalog(help, { term: "人類" }), /玩家種族（2014）[\s\S]*Speed/u);
-  assert.match(formatBackgroundCatalog(help, { term: "侍僧" }), /背景（2014）[\s\S]*Skill Proficiencies/u);
-  assert.match(formatSpellCatalog(help, { term: "Hold Person" }), /人類定身術[\s\S]*施法時間[\s\S]*射程[\s\S]*構材[\s\S]*持續時間[\s\S]*升環施法[\s\S]*職業/u);
+  assert.match(formatSpeciesCatalog(help, { term: "人類" }), /Human，在多數 D&D 世界中[\s\S]*玩家種族（2014）[\s\S]*速度/u);
+  assert.match(formatBackgroundCatalog(help, { term: "侍僧" }), /背景（2014）[\s\S]*技能熟練/u);
+  const holdPerson = formatSpellCatalog(help, { term: "Hold Person" });
+  assert.match(holdPerson, /人類定身術[\s\S]*施法時間[\s\S]*射程[\s\S]*構材[\s\S]*持續時間[\s\S]*效果[\s\S]*升環施法[\s\S]*職業/u);
+  assert.doesNotMatch(holdPerson, /Choose a humanoid|must succeed on a Wisdom saving throw/u);
   assert.match(formatSpellCatalog(help, { term: "Hold Person", version: "2024" }), /人類定身術（2024）[\s\S]*SRD 原文/u);
 });
