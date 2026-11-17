@@ -57,7 +57,7 @@ Discord 私訊及各 guild 隱藏頻道 → 安裝核准、角卡綁定、骰表
 - Discord Gateway 是服務主動連出的連線，使用者操作不一定會被 Render Web 入口計為入站活動；收到真人 Interaction 或有效訊息時，Bot 應以公開 Web URL 送出一次受限流的活動觸發。不得建立排程或無人操作時的循環保活，最後一次真人操作後仍須進入正常閒置倒數。
 - 不使用付費資料庫或 Persistent Disk。
 - Ephemeral filesystem 不作為永久資料庫。
-- 目前主要服務在 Oregon，公開站為 [骰塔](https://dice-tower-bitbitjump-oregon.onrender.com/)。[原喚醒網址](https://dice-tower-bitbitjump.onrender.com/) 會導向主站首頁。CoC 指令和模擬練習使用主站的 [帶團指南](https://dice-tower-bitbitjump-oregon.onrender.com/commands/coc)。
+- 目前公開站與網頁喚醒入口為 [Oregon 主站](https://dice-tower-bitbitjump-oregon.onrender.com/)。站內「喚醒機器人」直接開啟主站首頁。舊站保留原 OAuth 回呼轉送用途。CoC 指令和模擬練習使用主站的 [帶團指南](https://dice-tower-bitbitjump-oregon.onrender.com/commands/coc)。
 - 骰子 Bot 使用獨立 Hobby Workspace，不與卡牌 Bot 共用免費時數。
 - 不加入付款方式。
 

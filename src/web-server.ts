@@ -13,7 +13,6 @@ import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
 type RuleLibrary = { id: string; label: string; index: CocHelpIndex; example: string; description?: string };
-const WAKE_URL = "https://dice-tower-bitbitjump.onrender.com/";
 const RULES_PATH = "/rules";
 const GLOBAL_PRACTICE_PATH = "/commands/global";
 const guideScripts = new Map([
@@ -83,8 +82,12 @@ async function handleRequest(
         return;
       }
       if (request.method === "GET" && url.pathname === "/") {
+        const navigation = request.headers["sec-fetch-mode"] === "navigate"
+          && request.headers["sec-fetch-dest"] === "document"
+          && !request.headers["sec-purpose"] && !request.headers.purpose;
+        if (navigation) options.wakeGateway?.();
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(renderLandingPage(options.displayName, options.applicationId, Boolean(options.approvals), Boolean(options.ruleLibraries?.length)));
+        response.end(renderLandingPage(options.displayName, options.applicationId, Boolean(options.approvals), Boolean(options.ruleLibraries?.length), navigation));
         return;
       }
       if (request.method === "GET" && url.pathname === "/oauth/start" && options.approvals) {
@@ -306,7 +309,7 @@ async function handleRequest(
     }
 }
 
-function renderLandingPage(displayName: string, applicationId: string, approvalEnabled: boolean, hasRules: boolean): string {
+function renderLandingPage(displayName: string, applicationId: string, approvalEnabled: boolean, hasRules: boolean, wakingOnNavigation: boolean): string {
   const title = escapeHtml(displayName);
   const inviteUrl = approvalEnabled
     ? "/oauth/start"
@@ -322,6 +325,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
     *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:.65rem;background:#17181c;color:#f5f5f5}
     main{width:min(40rem,100%);padding:1.75rem;border:1px solid #34363f;border-radius:1rem;background:#23252b;box-shadow:0 1rem 3rem #0005}
     h1{margin:0 0 .65rem;font-size:1.5rem}p{margin:.7rem 0;line-height:1.5}#state{padding:.8rem .9rem;border-radius:.6rem;background:#30333c}.ready{color:#78e08f}.waiting{color:#ffd36a}
+    #wake-retry{margin:.4rem 0 .75rem;padding:.45rem .75rem;color:inherit;background:#3a3d46;border:1px solid #63687b;border-radius:.45rem;font:inherit;cursor:pointer}
     small{display:block;color:#b8bbc6;line-height:1.5}.command-spotlight{margin-top:1.1rem;padding:1.1rem;border:1px solid #3f4350;border-radius:.65rem;background:#2b2e35}.command-spotlight strong,.command-spotlight span{display:block}.command-spotlight code{display:inline-block;margin:.7rem 0 .45rem;padding:.3rem .5rem;border-radius:.35rem;background:#191a1f;color:#fff}.command-spotlight span{color:#d4d6dc;line-height:1.5}.command-spotlight a{display:inline-block;margin-top:.7rem;color:#aeb8ff;text-decoration:none;font-size:.9rem}.home-actions{display:grid;grid-template-columns:1fr;gap:.55rem;margin-top:1rem;padding-top:1rem;border-top:1px solid #3a3d46}
     .invite{display:grid;place-items:center;min-height:2.75rem;padding:.55rem .7rem;border-radius:.55rem;background:#5865f2;color:white;text-align:center;text-decoration:none;font-size:.92rem;font-weight:700}.invite.secondary{background:#3a3d46}.invite:hover{filter:brightness(1.12)}
     @media(max-width:40rem){main{transform:translateY(-3vh)}}
@@ -332,6 +336,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
     <h1>${title}</h1>
     <p>寫給自己和朋朋玩的 TRPG 機器人，<br>非友人還請不要打擾我，因為我沒錢。</p>
     <p id="state" class="waiting">主機醒了，正在登入 Discord……</p>
+    <button type="button" id="wake-retry" hidden>再試一次喚醒</button>
     <small>看到「已上線」後就能回到 Discord 使用指令。免費主機閒置後會再次休眠；下次開啟這個網址即可喚醒。</small>
     <section class="command-spotlight">
       <strong>隨機指令介紹</strong>
@@ -348,6 +353,37 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
   </main>
   <script>
     const state = document.querySelector('#state');
+    const retry = document.querySelector('#wake-retry');
+    let startedAt;
+    async function wake(sendRequest) {
+      retry.hidden = true;
+      startedAt = Date.now();
+      state.textContent = '主機醒了，正在登入 Discord……';
+      state.className = 'waiting';
+      if (sendRequest) {
+        try { await fetch('/api/wake', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(8000) }); }
+        catch (_) { /* A timeout can still mean the request reached the server. Check status below. */ }
+      }
+      await check();
+    }
+    async function check() {
+      try {
+        const response = await fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        const data = await response.json();
+        if (data.gateway_ready) {
+          state.textContent = '機器人已上線：' + (data.user || 'Discord Bot');
+          state.className = 'ready';
+          return;
+        }
+      } catch (_) { /* Keep checking until the current attempt expires. */ }
+      if (Date.now() - startedAt < 60000) setTimeout(check, 3000);
+      else {
+        state.textContent = '骰塔暫時還未連上 Discord。';
+        retry.hidden = false;
+      }
+    }
+    retry.addEventListener('click', () => wake(true));
+    wake(${!wakingOnNavigation});
     const commandTips = [
       ['/r','公開擲骰；可設定次數、顯示方式與擲骰原因。'],
       ['/sr','暗骰；完整結果只有你本人看得到。'],
@@ -376,22 +412,14 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       ['/dd choose','把法術、專長、技能、特性或分支保存到 Discord 角色設定。'],
       ['/privacy','查看骰塔的資料保存與隱私說明。']
     ];
-    let previous = Number(sessionStorage.getItem('dice-tower-command-tip'));
     let selected = Math.floor(Math.random()*commandTips.length);
-    if(Number.isInteger(previous)&&previous>=0&&previous<commandTips.length&&commandTips.length>1){selected=(previous+1+Math.floor(Math.random()*(commandTips.length-1)))%commandTips.length}
-    sessionStorage.setItem('dice-tower-command-tip',String(selected));
+    try {
+      const previous = Number(sessionStorage.getItem('dice-tower-command-tip') ?? NaN);
+      if(Number.isInteger(previous)&&previous>=0&&previous<commandTips.length&&commandTips.length>1){selected=(previous+1+Math.floor(Math.random()*(commandTips.length-1)))%commandTips.length}
+      sessionStorage.setItem('dice-tower-command-tip',String(selected));
+    } catch (_) { /* Some in-app browsers disallow session storage. */ }
     document.querySelector('#spotlight-command').textContent=commandTips[selected][0];
     document.querySelector('#spotlight-description').textContent=commandTips[selected][1];
-    fetch('/api/wake',{method:'POST',cache:'no-store'}).catch(()=>{});
-    async function check(){
-      try{
-        const response=await fetch('/healthz',{cache:'no-store'});const data=await response.json();
-        if(data.gateway_ready){state.textContent='機器人已上線：'+(data.user||'Discord Bot');state.className='ready';setTimeout(check,5*60*1000);return}
-        state.textContent='主機醒了，正在登入 Discord……';
-      }catch(_){state.textContent='仍在啟動中，請不要關閉這個頁面……'}
-      setTimeout(check,2000)
-    }
-    check();
   </script>
 </body>
 </html>`;
@@ -886,7 +914,7 @@ function renderNotice(title: string, message: string): string {
 
 function page(title: string, content: string, css = "", rulesActive = false): string {
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${escapeHtml(title)}</title><style>${sharedCss()}${css}</style></head><body><main><nav><a href="${WAKE_URL}">喚醒機器人</a><a href="/commands">指令說明</a><a href="${RULES_PATH}"${rulesActive ? ' aria-current="page"' : ""}>詞條查詢</a><a href="/oauth/start?mode=manage">管理骰表</a></nav>${content}</main></body></html>`;
+  <title>${escapeHtml(title)}</title><style>${sharedCss()}${css}</style></head><body><main><nav><a href="/">喚醒機器人</a><a href="/commands">指令說明</a><a href="${RULES_PATH}"${rulesActive ? ' aria-current="page"' : ""}>詞條查詢</a><a href="/oauth/start?mode=manage">管理骰表</a></nav>${content}</main></body></html>`;
 }
 
 function sharedCss(): string {

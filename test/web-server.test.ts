@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
+import { request } from "node:http";
+import { runInNewContext } from "node:vm";
 import { startWebServer } from "../src/web-server.ts";
 import { COMMANDS } from "../src/discord/commands.ts";
 import type { ApprovalManager } from "../src/approval-manager.ts";
@@ -36,9 +38,47 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   assert.doesNotMatch(html, /查看完整指令說明 →/u);
   assert.match(html, /@media\(max-width:40rem\)\{main\{transform:translateY\(-3vh\)\}\}/u);
 
+  function navigate(method: "GET" | "HEAD", purpose?: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const headers = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", ...(purpose ? { "Sec-Purpose": purpose } : {}) };
+      request(`${baseUrl}/`, { method, headers }, (response) => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => { body += chunk; });
+        response.on("end", () => resolve(body));
+        response.on("error", reject);
+      }).on("error", reject).end();
+    });
+  }
+  await navigate("HEAD");
+  await navigate("GET", "prefetch");
+  assert.equal(wakeRequests, 0);
+  assert.ok((await navigate("GET")).includes("wake(false)"));
+  assert.equal(wakeRequests, 1);
+
+  const calls: Array<[string, string]> = [];
+  const state = { textContent: "", className: "" };
+  let nextPolls = 0;
+  const script = html.match(/<script>([\s\S]+)<\/script>/u)![1]!;
+  runInNewContext(script, {
+    document: { querySelector: (selector: string) => selector === "#state" ? state : { addEventListener() {} } },
+    get sessionStorage() { throw new Error("In-app browser blocks storage"); },
+    fetch: async (input: string, options: { method?: string }) => {
+      calls.push([input, options.method ?? "GET"]);
+      return { json: async () => ({ gateway_ready: true, user: "Dice#0001" }) };
+    },
+    AbortSignal,
+    setTimeout: () => { nextPolls++; },
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, [["/api/wake", "POST"], ["/healthz", "GET"]]);
+  assert.equal(state.className, "ready");
+  assert.equal(state.textContent, "機器人已上線：Dice#0001");
+  assert.equal(nextPolls, 0);
+
   const wake = await fetch(`${baseUrl}/api/wake`, { method: "POST" });
   assert.equal(wake.status, 202);
-  assert.equal(wakeRequests, 1);
+  assert.equal(wakeRequests, 2);
 
   const health = await fetch(`${baseUrl}/healthz`);
   assert.equal(health.status, 200);
@@ -98,7 +138,7 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.equal(commands.status, 200);
   const commandsHtml = await commands.text();
   assert.match(commandsHtml, /\/cc create/u);
-  assert.match(commandsHtml, /https:\/\/dice-tower-bitbitjump\.onrender\.com\//u);
+  assert.match(commandsHtml, /<a href="\/">喚醒機器人<\/a>/u);
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>基本功能/u);
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>跨系統團務/u);
   assert.match(commandsHtml, /class="accordion-toggle"[^>]+>Call of Cthulhu 7版/u);
