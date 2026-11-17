@@ -31,10 +31,10 @@ const step = (button: string, reply: string, ...fields: PracticeField[]): Step =
 const example = (prompt: string, sample: Record<string, string>, reply: string, ...steps: Step[]): Scenario => ({ prompt, sample, reply, steps });
 
 const buffSteps = [
-  step("新增效果", "已登記「{effectName}」｜{resource} {expression}｜每 {every} 輪。", field("effectName", "效果名稱", "中毒"),
+  step("新增效果", "$buffRegistered", field("effectName", "效果名稱", "中毒"),
     field("expression", "效果骰式", "-1D4"), field("resource", "作用資源", "HP", ["無", "HP", "MP", "SAN", "Luck"]),
-    field("every", "每幾輪觸發", "2")),
-  step("下一回合（KP）", "$buff"),
+    field("every", "每幾輪觸發（0＝只手動）", "0")),
+  step("套用一次", "$buff"),
   step("刪除效果", "已從這個角色移除效果。"),
 ];
 
@@ -71,7 +71,7 @@ const scenarios: Record<string, Scenario> = {
   "/cc heal firstaid": example("場上有人受傷。送出急救指令，補填骰塔沒有的資料。", {}, "骰塔開啟急救補值表單。", step("送出急救表單", "$heal", field("value", "急救技能值", "60"), field("hp", "目前／最大 HP", "6/12"))),
   "/cc heal medicine": example("送出醫學治療，需確認技能值，以及是否延遲治療。", {}, "骰塔開啟醫學補值表單。", step("送出醫學表單", "$heal", field("value", "醫學技能值", "55"), field("hp", "目前／最大 HP", "6/12"), field("late", "較晚治療", "否", ["否", "是"]))),
   "/cc heal recovery": example("已登記一日的自然恢復。查看並確認是否套用本日恢復。", {}, "練習角色 HP 6／12，已有 1 天待確認自然恢復。", step("確認恢復", "普通傷勢｜自然恢復 1 點，HP 6／12 → 7／12。")),
-  "/cc buff": example("CoC 戰鬥準備中，你要登記每隔一輪扣血的中毒效果。", {}, "只有你看得到｜公開效果管理。", ...buffSteps),
+  "/cc buff": example("探索途中中毒。先登記只手動結算的效果，等劇情到了再套用。", {}, "只有你看得到｜公開效果管理。", ...buffSteps),
   "/cc hbuff": example("你是 KP。設定一個玩家看不到來源的持續效果。", {}, "只有 KP 看得到｜秘密效果管理。", ...buffSteps),
   "/cc opposed": example("用力量進行對抗。打開表單，登記 A、B 的數值。", {}, "請在對抗檢定表單填雙方數值。", step("送出對抗表單", "$opposed", field("a_name", "A 名稱", "小雨"), field("a_value", "A 數值", "60"), field("b_name", "B 名稱", "守衛"), field("b_value", "B 數值", "50"))),
   "/cc create": example("開啟角卡擲骰，看看每步有哪些候選，再逐步確認。", {}, "第一步｜五圍｜7 × 3D6。請先擲出一組候選值。", step("擲骰", "$createFirst"), step("確定採用", "第二步｜三圍｜4 × (2D6+6)"), step("擲骰", "$createSecond"), step("確定採用", "第三步｜幸運｜2 × 3D6"), step("擲骰", "$createThird"), step("確定採用", "三步已確認。從候選組取 5／3／1 個填自己的角色卡。")),

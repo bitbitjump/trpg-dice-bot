@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rollExpression } from "../engine.ts";
 import { parseDiceExpression } from "../parser.ts";
-import { applyHpDamage, applyHpHealing, applyMpSpend, usesPulpCombat } from "../coc/resources.ts";
+import { applyCocBuff, applyHpDamage, applyHpHealing, applyMpSpend, buffScheduleLabel, usesPulpCombat } from "../coc/resources.ts";
 import { classifyCocCheck, runCocCheck } from "../coc/checks.ts";
 import { canMarkGrowth } from "../coc/check-rules.js";
 import { CryptoRandomSource, type RandomSource } from "../rng.ts";
@@ -660,7 +660,7 @@ export class TrpgService {
     input: Omit<CocBuff, "id">,
   ): Promise<CocBuff> {
     parseDiceExpression(input.expression);
-    positiveInteger(input.everyRounds, "回合頻率");
+    nonNegativeInteger(input.everyRounds, "回合頻率");
     if (input.resource && !["HP", "MP", "SAN", "Luck"].includes(input.resource)) throw new Error("效果資源不合法");
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
       if (input.hidden && session.kpUserId !== actorId) throw new Error("只有 KP 能建立秘密狀態");
@@ -672,7 +672,7 @@ export class TrpgService {
   }
 
   async changeBuff(guildId: string, scopeId: string, actorId: string, targetId: string, buffId: string, action: "remove" | "reveal" | "edit", input?: Omit<CocBuff, "id">): Promise<void> {
-    if (input) { parseDiceExpression(input.expression); positiveInteger(input.everyRounds, "回合頻率"); if (input.resource && !["HP", "MP", "SAN", "Luck"].includes(input.resource)) throw new Error("效果資源不合法"); }
+    if (input) { parseDiceExpression(input.expression); nonNegativeInteger(input.everyRounds, "回合頻率"); if (input.resource && !["HP", "MP", "SAN", "Luck"].includes(input.resource)) throw new Error("效果資源不合法"); }
     return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
       const buff = player.buffs?.find((item) => item.id === buffId);
       if (!buff) throw new Error("找不到效果");
@@ -680,6 +680,25 @@ export class TrpgService {
       if (action === "remove") player.buffs = player.buffs!.filter((item) => item.id !== buffId);
       else if (action === "reveal") buff.hidden = false;
       else { if (!input) throw new Error("缺少效果資料"); Object.assign(buff, input); }
+    });
+  }
+
+  async applyBuff(
+    guildId: string,
+    scopeId: string,
+    actorId: string,
+    targetId: string,
+    buffId: string,
+    sessionId: string,
+    random: RandomSource = new CryptoRandomSource(),
+  ): Promise<{ buff: CocBuff; dice: string; change: string }> {
+    return this.updatePlayer(guildId, scopeId, actorId, targetId, (player, session) => {
+      if (session.sessionId !== sessionId) throw new Error("團務已變更，請重新開啟效果面板");
+      const buff = player.buffs?.find((item) => item.id === buffId);
+      if (!buff) throw new Error("找不到效果");
+      if (buff.hidden && session.kpUserId !== actorId) throw new Error("只有 KP 能管理秘密效果");
+      const result = applyCocBuff(player, buff, random, usesPulpCombat(session, targetId));
+      return { buff: { ...buff }, ...result };
     });
   }
 
@@ -907,7 +926,7 @@ function formatPlayerLine(player: CocPlayerState): string {
   const buffs = (player.buffs ?? []).filter((buff) => !buff.hidden);
   const base = `HP ${hp}｜MP ${known(player.mpCurrent)}/${known(player.mpMax)}｜SAN ${known(player.sanCurrent)}｜Luck ${known(player.luckCurrent)}${(player.insanityMinutesRemaining ?? 0) > 0 ? `\n臨時性瘋狂剩 ${player.insanityMinutesRemaining} 遊戲分鐘｜發作剩 ${player.insanityRoundsRemaining ?? 0} 輪` : ""}`;
   if (buffs.length === 0) return base;
-  return `${base}\n效果：${buffs.map((buff) => `${buff.note || "未命名"}｜${buff.expression}｜每 ${buff.everyRounds} 回合`).join("；")}`;
+  return `${base}\n效果：${buffs.map((buff) => `${buff.note || "未命名"}｜${buff.expression}｜${buffScheduleLabel(buff.everyRounds)}`).join("；")}`;
 }
 
 function known(value: number | undefined): string {

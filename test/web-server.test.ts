@@ -247,6 +247,8 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
     return stories;
   });
   assert.ok(stories[1].some((entry: any) => entry.id === "buff" && entry.native));
+  assert.ok(stories[1].some((entry: any) => entry.id === "buff-travel" && entry.native));
+  assert.ok(stories[1].some((entry: any) => entry.id === "buff-standalone" && entry.native));
   assert.ok(stories[2].some((entry: any) => entry.id === "dx-combat"));
   assert.ok(stories[3].some((entry: any) => entry.id === "dd-encounter"));
   const exercises = guidePages.flatMap((html) => {

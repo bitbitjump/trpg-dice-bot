@@ -84,7 +84,7 @@ export const COC_HELP_ROBOT = [
   "- `/cc login`、`/cc sheet`、`/cc sheet-sync`、`/cc logout`：綁定、查看、同步或清除 Google 試算表角卡。",
   "- `/cc sheet`：以自己的私密角卡選單分頁查詢屬性、技能與成功門檻；選擇欄位不擲骰。",
   "- `/cc opposed`：一般對抗檢定。",
-  "- `/cc buff`、`/cc hbuff`：開啟效果管理。按「新增效果」填骰式、資源、頻率；例如 -1D4、HP、每 2 輪。",
+  "- `/cc buff`、`/cc hbuff`：開啟效果管理。例：中毒填 -1D4、HP，頻率填 0 可在劇情到時按「套用一次」；填 2 則按戰鬥輪次結算。",
   "- `/cc time day`、`/cc time hour`、`/cc time minute`：推進遊戲內相對時間。",
   "- `/cc heal firstaid`、`/cc heal medicine`、`/cc heal recovery`：急救、醫學與自然恢復／重傷週檢。",
   "- `/cc combat`：開啟戰鬥卡片，未開團也能用；玩家在卡片自行加入。",

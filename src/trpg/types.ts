@@ -17,7 +17,7 @@ export type CocBuff = {
   expression: string;
   resource?: ResourceName;
   note: string;
-  everyRounds: number;
+  everyRounds: number; // 0 means manual only.
   hidden: boolean;
 };
 

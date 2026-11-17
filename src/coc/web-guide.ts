@@ -53,7 +53,9 @@ export const COC_PRACTICE_SCENARIOS = [
   { id: "status", title: "HP 與扣血" },
   { id: "check", title: "檢定與成長" },
   { id: "combat", title: "戰鬥準備、攻防與增援", host: "KP" },
-  { id: "buff", title: "中毒與解毒：持續效果", host: "KP" },
+  { id: "buff", title: "戰鬥中毒：按回合扣 HP", host: "KP" },
+  { id: "buff-travel", title: "探索時中毒：手動套用", host: "KP" },
+  { id: "buff-standalone", title: "沒開團也能擲：中毒傷害試算" },
 ];
 
 export const COC_PRACTICE = `<section id="coc-practice" class="practice-room" aria-labelledby="practice-title">
@@ -236,7 +238,7 @@ export const COC_GUIDE_SECTIONS = [
   {
     id: "buff",
     title: "持續效果｜中毒、流血與秘密效果",
-    content: `<p>在 CoC 團務或獨立戰鬥中，輸入 <code>/cc buff</code>，按「新增效果」。例如中毒填 <code>-1D4</code>、資源選 HP、每 2 輪。進入第 2、4、6…輪，各擲一次並扣 HP。正值加、負值扣，選「無」只提示。</p><p>戰鬥前可先登記，效果在戰鬥推進時才觸發。KP 的 <code>/cc hbuff</code> 走同樣流程，效果名稱和來源只給 KP 看。清單可修改或刪除已登記效果。</p>`,
+    content: `<p>在 CoC 團務或獨立戰鬥中，輸入 <code>/cc buff</code>，按「新增效果」。例如中毒填 <code>-1D4</code>、資源選 HP、每 2 輪。進入第 2、4、6…輪，各擲一次並扣 HP。正值加、負值扣，選「無」只提示。</p><p>未開團時可以用 <code>/cc buff</code> 試算，手填骰式與角色目前值。在已追蹤角色狀態的探索場景，回合頻率填 0。到劇情指定時間，從效果清單選擇中毒，按「套用一次」，骰塔會結算並更新已登記的 HP。KP 的 <code>/cc hbuff</code> 走同樣流程，效果名稱和來源只給 KP 看。清單可修改或刪除已登記效果。</p>`,
   },
   {
     id: "combat",
