@@ -381,6 +381,8 @@ test("網頁用同一份 CoC 索引搜尋及瀏覽，KP 參考可展開且保留
   assert.match(dndSpell, /class="rule-entry dnd-rule-card"/u);
   assert.match(dndSpell, /<h2>人類定身術 <small>Hold Person<\/small><\/h2>/u);
   assert.match(dndSpell, /施法時間：[\s\S]*射程：[\s\S]*構材：[\s\S]*持續時間：[\s\S]*升環施法：[\s\S]*SRD 5\.1/u);
+  const dndClass = await (await fetch(`${base}/rules?system=dnd&q=${encodeURIComponent("吟遊詩人")}`)).text();
+  assert.doesNotMatch(dndClass, /KP 快速參考|DM 快速參考|提醒玩家分清楚技能專精/u);
   assert.equal(wakes, 0);
 });
 

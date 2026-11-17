@@ -34,6 +34,7 @@ async function loadDetailedDndHelp(): Promise<CocHelpIndex> {
     generated.publicText = edition === "2014"
       ? summary.publicText
       : `繁中摘要：${summary.publicText}\n\n${generated.publicText}`;
+    generated.kpQuickReference = summary.kpQuickReference;
   }
   const retained = base.allEntries().filter((entry) => !replaceableKinds.has(entry.kind)
     || ![entry.key, ...entry.aliases].some((term) => detailed.replacedTerms.has(withoutEdition(term))));

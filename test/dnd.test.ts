@@ -13,6 +13,7 @@ import {
 import { SequenceRandomSource } from "../src/rng.ts";
 import { DndInteractions } from "../src/dnd/interactions.ts";
 import { loadDndHelp } from "../src/dnd/help.ts";
+import { dndHelpDetails, formatDndBroadCategory, formatDndCategory, formatDndHelpSummary, formatDndPublicSummary } from "../src/dnd/help-presentation.ts";
 import type { FeatureInteraction } from "../src/discord/feature-interactions.ts";
 
 test("D&D 普通、優勢與劣勢會選正確 D20 並列出修正來源", () => {
@@ -182,6 +183,57 @@ test("D&D growth 面板預填角色、調整後原地顯示本級選擇並可查
     assert.ok(subclassSelect.options.some((option: any) => option.label === "塑能學派"));
     await controller.handle(interaction("growth-subclass-select", 3, { ...base, data: { custom_id: subclassSelect.custom_id, values: ["塑能學派"] } }));
     assert.match(calls.at(-1)!.body.content, /職業：法師｜分支：塑能學派/u);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("D&D 長詞條先顯示摘要，分類優先建議常見核心項目", async () => {
+  const help = await loadDndHelp();
+  const tiefling = help.get("提夫林")!;
+  const summary = formatDndHelpSummary(tiefling);
+  assert.match(summary, /可查特性：年齡、陣營、體型、黑暗視覺、煉獄抗性、煉獄傳承、語言/u);
+  assert.doesNotMatch(summary, /你在看距離你60尺範圍內/u);
+  assert.ok(summary.length < 700);
+  assert.deepEqual(dndHelpDetails(tiefling).map((detail) => detail.label), ["年齡", "陣營", "體型", "黑暗視覺", "煉獄抗性", "煉獄傳承", "語言"]);
+
+  const category = help.search("種族");
+  assert.equal(category.type, "category");
+  const text = formatDndCategory(help, category as Extract<typeof category, { type: "category" }>);
+  assert.match(text, /常見建議：人類、矮人、精靈、半身人[^]*其他分類：艾伯倫居民/u);
+  assert.ok(text.indexOf("常見建議") < text.indexOf("艾伯倫居民"));
+  assert.match(formatDndBroadCategory(help, "職業")!, /常見建議：野蠻人、吟遊詩人、牧師[^]*其他分類：2014、2024、角色發展/u);
+  assert.match(formatDndBroadCategory(help, "法術")!, /常見建議：魔法飛彈、護盾術、治療傷勢/u);
+  assert.match(formatDndBroadCategory(help, "專長")!, /常見建議：幸運、擒抱者、哨兵/u);
+});
+
+test("D&D DM 詳細只私密回覆，公開操作永遠只送精簡摘要", async () => {
+  const calls: Array<{ url: string; body: any }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    calls.push({ url: String(input), body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const help = await loadDndHelp();
+    const bard = help.get("吟遊詩人")!;
+    const controller = new DndInteractions("app", help);
+    const base = { guild_id: "guild", channel_id: "channel", member: { user: { id: "dm" } } };
+    const components = controller.helpComponents(bard, "dm", true) as any[];
+
+    const dmId = componentId(components, "私下看 DM 詳細");
+    await controller.handle(interaction("dm-detail", 3, { ...base, data: { custom_id: dmId } }));
+    const deferred = calls.find((call) => call.body?.type === 5);
+    const firstPrivate = calls.find((call) => /\/messages\/@original$/u.test(call.url));
+    assert.equal(deferred!.body.data.flags, 64);
+    assert.match(firstPrivate!.body.content, /吟遊詩人｜DM 詳細（私密）/u);
+    assert.match(calls.map((call) => call.body?.content ?? "").join("\n"), /提醒玩家分清楚技能專精/u);
+
+    calls.length = 0;
+    const publicId = componentId(components, "公開精簡摘要");
+    await controller.handle(interaction("public-summary", 3, { ...base, data: { custom_id: publicId, }, message: { content: formatDndHelpSummary(bard) } } as any));
+    const publicCall = calls.find((call) => /\/webhooks\/app\/token-public-summary$/u.test(call.url) && call.body?.content);
+    assert.ok(publicCall);
+    assert.equal(publicCall!.body.content, formatDndPublicSummary(bard));
+    assert.doesNotMatch(publicCall!.body.content, /提醒玩家分清楚技能專精|DM 快速參考|生命骰：d8/u);
   } finally { globalThis.fetch = originalFetch; }
 });
 
