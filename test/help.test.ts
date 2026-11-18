@@ -15,6 +15,15 @@ test("D&D CSV 合併為同一個 Discord 與網站搜尋索引", async () => {
   assert.equal(help.search("Material Plane").type, "entry");
   assert.equal(help.search("火球術").type, "entry");
   assert.equal(help.search("警覺").type, "entry");
+  assert.match(help.get("警覺")!.category, /專長\/2014/u);
+  assert.match(help.get("罪犯")!.category, /背景\/2014/u);
+  assert.match(help.get("警覺（2024）")!.category, /專長\/2024/u);
+  const drow = help.search("卓爾");
+  assert.equal(drow.type === "entry" && drow.entry.key, "卓爾精靈");
+  for (const [query, expected] of [["雅靈", "雅靈精靈"], ["艾拉卓", "雅靈精靈"], ["影靈", "影靈精靈"], ["夏達凱", "影靈精靈"]]) {
+    const result = help.search(query);
+    assert.equal(result.type === "entry" && result.entry.key, expected);
+  }
   assert.equal(help.search("法師升級進程").type, "entry");
   const surprise = help.search("突襲");
   assert.equal(surprise.type, "entry");
@@ -37,7 +46,7 @@ test("D&D CSV 合併為同一個 Discord 與網站搜尋索引", async () => {
 
 test("D&D 全部詞條通過新手查詢與資料品質稽核", async () => {
   const help = await CocHelpIndex.load(new URL("../data/dnd_規則詞條.csv", import.meta.url));
-  assert.equal(help.count(), 2_602);
+  assert.equal(help.count(), 2_599);
   const terms = new Map<string, Set<string>>();
   for (const entry of help.allEntries()) {
     assert.ok(entry.category.trim(), `${entry.key} 缺少分類`);

@@ -5,15 +5,18 @@ import { isDndMonsterHpEntry } from "./monster-hp.ts";
 export type DndHelpDetail = { label: string; body: string };
 export type DndHelpCategoryResult = Extract<HelpSearchResult, { type: "category" }>;
 
-const SUMMARY_KINDS = new Set(["species", "class", "subclass", "background", "creature", "monster", "npc"]);
+const SUMMARY_KINDS = new Set(["species", "class", "subclass", "background", "feat", "creature", "monster", "npc"]);
 const COMMON_SUGGESTIONS: ReadonlyArray<{ matches: RegExp; entries: readonly string[] }> = [
   { matches: /(?:玩家)?種族/u, entries: ["人類", "矮人", "精靈", "半身人", "龍裔", "侏儒", "半精靈", "半獸人", "提夫林"] },
   { matches: /職業/u, entries: ["野蠻人", "吟遊詩人", "牧師", "德魯伊", "戰士", "武僧", "聖騎士", "遊俠", "遊蕩者", "術士", "契術師", "法師"] },
-  { matches: /背景/u, entries: ["侍僧", "罪犯", "民間英雄", "貴族", "學者", "士兵", "隱士", "外鄉人"] },
+  { matches: /背景/u, entries: ["侍僧", "罪犯", "平民英雄", "貴族", "學者", "士兵", "隱士", "化外之民", "公會工匠", "水手", "藝人"] },
   { matches: /技能/u, entries: ["運動", "特技", "巧手", "隱匿", "奧秘", "歷史", "調查", "自然", "宗教", "馴獸", "洞悉", "醫藥", "察覺", "求生", "欺瞞", "威嚇", "表演", "說服"] },
   { matches: /法術/u, entries: ["魔法飛彈", "護盾術", "治療傷勢", "治療真言", "偵測魔法", "人類定身術", "火球術", "反制法術", "解除魔法"] },
-  { matches: /專長/u, entries: ["警覺", "幸運", "擒抱者", "強韌", "哨兵", "戰地施法者"] },
+  { matches: /專長/u, entries: ["警覺", "幸運", "健壯", "哨兵", "戰鬥施法者", "強弩專家", "巨武大師", "神射手", "治療師", "機動性", "魔法學徒", "適應力"] },
   { matches: /生物|怪物/u, entries: ["哥布林", "獸人", "狼", "骷髏", "殭屍", "食人魔", "梟熊", "巨魔"] },
+];
+const SECONDARY_SUGGESTIONS: ReadonlyArray<{ matches: RegExp; label: string; entries: readonly string[] }> = [
+  { matches: /(?:玩家)?種族/u, label: "常見分支", entries: ["高等精靈", "木精靈", "卓爾精靈", "丘陵矮人", "山地矮人", "輕足半身人", "壯心半身人", "人類變體"] },
 ];
 const BROAD_LABELS = new Set(["種族", "玩家種族", "職業", "背景", "技能", "法術", "專長", "生物", "怪物"]);
 const CATEGORY_INTROS: ReadonlyArray<{ matches: RegExp; paragraphs: readonly string[] }> = [
@@ -53,9 +56,15 @@ export function dndHelpDetails(entry: CocHelpEntry): DndHelpDetail[] {
   if (!shouldSummarizeDndHelp(entry)) return [];
   const classLevels = levelSections(entry.publicText);
   if (classLevels.length) return classLevels.slice(0, 25);
-  return namedSections(entry.publicText)
+  const sections = namedSections(entry.publicText)
     .filter((section) => section.label !== "規則資料")
     .slice(0, 25);
+  if (sections.length) return sections;
+  if ((entry.kind === "feat" && entry.publicText.length > 60)
+    || (entry.kind === "background" && entry.publicText.length > 180)) {
+    return [{ label: entry.kind === "feat" ? "完整效果" : "完整背景資料", body: entry.publicText }];
+  }
+  return [];
 }
 
 export function formatDndHelpSummary(entry: CocHelpEntry): string {
@@ -69,7 +78,7 @@ export function formatDndHelpSummary(entry: CocHelpEntry): string {
     const visible = details.slice(0, 8).map((detail) => safe(detail.label)).join("、");
     lines.push(`可查${entry.kind === "class" || entry.kind === "subclass" ? "等級／特性" : "特性"}：${visible}${details.length > 8 ? `等（共 ${details.length} 項）` : ""}`);
     lines.push(isDndMonsterHpEntry(entry)
-      ? "-# 從下方選單一次查看一項；怪物 HP 由 DM 私密面板調整。"
+      ? `-# 從下方選單一次查看一項；${entry.kind === "species" ? "敵人／NPC" : "怪物"} HP 由 DM 私密面板調整。`
       : "-# 從下方選單一次查看一項，避免一次貼出整篇內容。");
   }
   if (entry.related.length) lines.push(`想了解可以查：${entry.related.slice(0, 8).map(safe).join("、")}`);
@@ -99,8 +108,10 @@ export function formatDndCategory(
   } else if (intro) lines.push(...intro.paragraphs);
   const common = commonSuggestions(index, result.label);
   if (common.length) lines.push("", `想了解可以查：${common.map(safe).join("、")}`);
+  const secondary = secondarySuggestions(index, result.label);
+  if (secondary?.entries.length) lines.push(`${secondary.label}：${secondary.entries.map(safe).join("、")}`);
   const speciesListing = /(?:玩家)?種族/u.test(result.label);
-  const commonSet = new Set([...common, ...(speciesListing ? ["混合祖源"] : [])]);
+  const commonSet = new Set([...common, ...(secondary?.entries ?? []), ...(speciesListing ? ["混合祖源"] : [])]);
   const more = result.entries.filter((key) => !commonSet.has(key) && !isCampaignSpecificEntry(index.get(key))).slice(0, common.length ? 8 : 16);
   if (more.length) lines.push(`${common.length ? "更多詞條" : "可查詞條"}：${more.map(safe).join("、")}`);
   return fit(lines.join("\n"), 1_900);
@@ -177,5 +188,21 @@ function isCampaignSpecificEntry(entry?: CocHelpEntry): boolean {
 function commonSuggestions(index: CocHelpIndex, label: string): string[] {
   const preferred = COMMON_SUGGESTIONS.find((group) => group.matches.test(label));
   const limit = /技能/u.test(label) ? 18 : 12;
-  return preferred?.entries.filter((key) => Boolean(index.get(key))).slice(0, limit) ?? [];
+  return uniqueResolved(index, preferred?.entries ?? []).slice(0, limit);
+}
+
+function secondarySuggestions(index: CocHelpIndex, label: string): { label: string; entries: string[] } | undefined {
+  const preferred = SECONDARY_SUGGESTIONS.find((group) => group.matches.test(label));
+  if (!preferred) return undefined;
+  return { label: preferred.label, entries: uniqueResolved(index, preferred.entries) };
+}
+
+function uniqueResolved(index: CocHelpIndex, terms: readonly string[]): string[] {
+  const resolved = terms.flatMap((term) => {
+    const exact = index.get(term);
+    if (exact) return [/\p{Script=Han}/u.test(term) ? term : exact.key];
+    const searched = index.search(term);
+    return searched.type === "entry" ? [/\p{Script=Han}/u.test(term) ? term : searched.entry.key] : [];
+  });
+  return [...new Set(resolved)];
 }

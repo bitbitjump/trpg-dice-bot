@@ -6889,7 +6889,7 @@ d6｜缺點
 使用原背景的技能、工具／語言與起始財產；將原本背景能力替換為此末日劍灣版本的替代能力。
 【使用提醒】
 此選項屬於 Doomed Forgotten Realms 的末日劍灣時間線，車卡前請確認 DM 是否採用該第三方來源。",流浪兒;城市;情報;生存,DFR:SCG,Chapter 5: Character Options — Backgrounds,第三方／DMs Guild 設定；Quill & Cauldron。此選項屬於 Doomed Forgotten Realms 的末日劍灣時間線，並非 WotC 官方 2014 5e 核心選項。
-名人冒險者後裔,Celebrity Adventurer's Scion,背景/2014/背景,background,Celebrity Adventurer's Scion，活在一位知名英雄、冒險家或公眾人物的影子下。別人可能因你的姓氏先入為主地崇拜、嫉妒或利用你；這個背景的樂趣在於『名聲是繼承來的，但成就是不是自己的還沒有答案』。,"【來源】AI
+名人冒險者後裔,Celebrity Adventurer's Scion;名人冒險家的子孫,背景/2014/背景,background,Celebrity Adventurer's Scion，活在一位知名英雄、冒險家或公眾人物的影子下。別人可能因你的姓氏先入為主地崇拜、嫉妒或利用你；這個背景的樂趣在於『名聲是繼承來的，但成就是不是自己的還沒有答案』。,"【來源】AI
 【來源類型】設定集／擴充來源
 【使用提醒】
 此選項帶有特定來源／世界觀脈絡，車卡前建議確認 DM 是否採用該來源。
@@ -7635,7 +7635,7 @@ d6｜缺點
 
 【起始財產】
 一瓶彩色墨水、墨水筆、普通衣物、10 gp",龍槍;高等巫術;法師,DSotDQ,Backgrounds,
-鬼纏者,Haunted One;受詛者;受驚者,背景/2014/背景,background,Haunted One，曾親眼見過、親身遭受或長期背負某種超自然恐怖：可能是怪物屠殺、詛咒、附身、禁忌真相，或一段無法擺脫的黑暗經歷。這個背景的核心不是『膽小』，而是你已被恐怖改變；你對邪惡有切身認識，也常讓其他受苦者看出你是見過黑暗的人。,"【來源】CoS
+鬼纏者,Haunted One;受詛者;受驚者;噩夢纏身,背景/2014/背景,background,Haunted One，曾親眼見過、親身遭受或長期背負某種超自然恐怖：可能是怪物屠殺、詛咒、附身、禁忌真相，或一段無法擺脫的黑暗經歷。這個背景的核心不是『膽小』，而是你已被恐怖改變；你對邪惡有切身認識，也常讓其他受苦者看出你是見過黑暗的人。,"【來源】CoS
 【來源類型】劇本／戰役來源
 【使用提醒】
 此選項帶有特定來源／世界觀脈絡，車卡前建議確認 DM 是否採用該來源。
@@ -8632,7 +8632,7 @@ d6｜缺點
 
 【起始財產】
 華服、偽裝工具、一套行騙道具（10 個裝彩色液體的小瓶／一組灌鉛骰／一副做記號的牌／假公爵圖章四選一）、15 gp",欺瞞;巧手;偽裝工具;背景,PHB 2014；5eclone 繁中資料（D&D 5e 2014）,Backgrounds；data/backgrounds.json｜PHB p.128,
-競爭實習生,Rival Intern,背景/2014/背景,background,Rival Intern，曾在另一個冒險公司、組織或競爭團隊中擔任低階成員，知道對手內部的一些運作方式。角色可能離職、被開除、跳槽或乾脆被當成廉價勞工，但仍保留不少『前東家』的情報。,"【來源】AI
+競爭實習生,Rival Intern;競爭對手實習生,背景/2014/背景,background,Rival Intern，曾在另一個冒險公司、組織或競爭團隊中擔任低階成員，知道對手內部的一些運作方式。角色可能離職、被開除、跳槽或乾脆被當成廉價勞工，但仍保留不少『前東家』的情報。,"【來源】AI
 【來源類型】設定集／擴充來源
 【使用提醒】
 此選項帶有特定來源／世界觀脈絡，車卡前建議確認 DM 是否採用該來源。
@@ -9259,22 +9259,22 @@ Witherbloom 學生
 
 【背景能力摘要】
 Witherbloom Initiate：獲得 Strixhaven Initiate 專長；施法者另加入 Witherbloom 額外法術",Witherbloom 學生;背景故事;角色建立,SCC,Background Feature,由既有背景資料拆出的獨立查詢詞條；若需要完整效果，應回到對應背景或原始來源。
-變體公會工匠 (公會商人),Variant Guild Artisan (Guild Merchant),背景/2014/PHB,background,"背景（2014）
+變體公會工匠 (公會商人),Variant Guild Artisan (Guild Merchant);變體公會工匠;變體公會工匠（公會商人）,背景/2014/PHB,background,"背景（2014）
 英文：Variant Guild Artisan (Guild Merchant)
 來源：PHB p.133｜5eclone 繁中資料（D&D 5e 2014）",,,5eclone 繁中資料（D&D 5e 2014）,data/backgrounds.json｜PHB p.133,
-變體水手 (海盜),Variant Sailor (Pirate),背景/2014/PHB,background,"背景（2014）
+變體水手 (海盜),Variant Sailor (Pirate);變體水手;變體水手（海盜）,背景/2014/PHB,background,"背景（2014）
 英文：Variant Sailor (Pirate)
 來源：PHB p.139｜5eclone 繁中資料（D&D 5e 2014）",,,5eclone 繁中資料（D&D 5e 2014）,data/backgrounds.json｜PHB p.139,
-變體貴族 (騎士),Variant Noble (Knight),背景/2014/PHB,background,"背景（2014）
+變體貴族 (騎士),Variant Noble (Knight);變體貴族;變體貴族（騎士）,背景/2014/PHB,background,"背景（2014）
 英文：Variant Noble (Knight)
 來源：PHB p.136｜5eclone 繁中資料（D&D 5e 2014）",,,5eclone 繁中資料（D&D 5e 2014）,data/backgrounds.json｜PHB p.136,
-變體罪犯 (間諜),Variant Criminal (Spy),背景/2014/PHB,background,"背景（2014）
+變體罪犯 (間諜),Variant Criminal (Spy);變體罪犯;變體罪犯（間諜）,背景/2014/PHB,background,"背景（2014）
 英文：Variant Criminal (Spy)
 來源：PHB p.130｜5eclone 繁中資料（D&D 5e 2014）",,,5eclone 繁中資料（D&D 5e 2014）,data/backgrounds.json｜PHB p.130,
-變體藝人 (角鬥士),Variant Entertainer (Gladiator),背景/2014/PHB,background,"背景（2014）
+變體藝人 (角鬥士),Variant Entertainer (Gladiator);變體藝人;變體藝人（角鬥士）,背景/2014/PHB,background,"背景（2014）
 英文：Variant Entertainer (Gladiator)
 來源：PHB p.131｜5eclone 繁中資料（D&D 5e 2014）",,,5eclone 繁中資料（D&D 5e 2014）,data/backgrounds.json｜PHB p.131,
-變體城市守衛 (調查員),Variant City Watch (Investigator),背景/2014/SCAG,background,"背景（2014）
+變體城市守衛 (調查員),Variant City Watch (Investigator);變體城市守衛;變體城市守衛（調查員）,背景/2014/SCAG,background,"背景（2014）
 英文：Variant City Watch (Investigator)
 - 技能熟練：洞悉, 調查
 - 語言：自選兩種
@@ -11977,8 +11977,10 @@ You can speak, read, and write Common and Abyssal.
 【荒野隱蔽】
 當你處於樹叢、大雨、落雪、霧氣或其他自然現象所造成的輕度遮蔽時，你可以嘗試進行躲藏。
 來源：PHB p.24｜5eclone 繁中資料（D&D 5e 2014）",,精靈;角色建立;能力調整值;黑暗視覺,PHB14；5eclone 繁中資料（D&D 5e 2014）,Race/Subrace: Wood Elf；data/races.json｜PHB p.24,避免把 Mordenkainen Presents: Monsters of the Multiverse 的重製版數值靜默覆蓋早期版本；同名種族若版本不同，實際採用值由團務指定。
-艾拉卓,Eladrin;艾拉卓精靈;精靈亞種：艾拉卓,生物/玩家種族/2014/精靈,species,Eladrin，是與妖精荒野緊密相連的精靈，其情緒與外觀常和春夏秋冬四季呼應。遊戲上可用妖精步伐短距離傳送，並依季節帶來不同附加效果。,,精靈;角色建立;能力調整值;黑暗視覺,MToF / MPMM,Race/Subrace: Eladrin,避免把 Mordenkainen Presents: Monsters of the Multiverse 的重製版數值靜默覆蓋早期版本；同名種族若版本不同，實際採用值由團務指定。；用語採中性關聯描述；「亞種／血統」若出現在既有名稱或規則特性中，不必視為嚴格生物學分類
-卓爾精靈,Drow Elf,生物/玩家種族/2014/精靈,species,"精靈亞種（2014）
+卓爾精靈,Drow Elf;Drow;卓爾;黑暗精靈,生物/玩家種族/2014/精靈,species,"Drow，又稱卓爾或黑暗精靈，是源自幽暗地域的可選精靈亞種，擁有與地表精靈不同的社會與魔法傳統。遊戲上具有更強的黑暗視覺與天生卓爾魔法，但 2014 版也有日光敏感等限制。
+
+【規則資料】
+精靈亞種（2014）
 英文：Drow Elf
 黑暗視覺：120尺
 【高級黑暗視覺】
@@ -11991,7 +11993,6 @@ You can speak, read, and write Common and Abyssal.
 你熟練於rapier、shortsword和hand crossbow。
 來源：PHB p.24｜5eclone 繁中資料（D&D 5e 2014）",,精靈,5eclone 繁中資料（D&D 5e 2014）,data/races.json｜PHB p.24,
 星界精靈,Astral Elf,生物/玩家種族/2014/精靈,species,Astral Elf，長期生活於星界，時間流逝與地表世界不同，因此常具有漫長記憶與跨文化知識。遊戲上擁有星光傳送、浮動熟練與精靈共同特徵。,,精靈;角色建立;能力調整值;黑暗視覺,AAG,Race/Subrace: Astral Elf,避免把 Mordenkainen Presents: Monsters of the Multiverse 的重製版數值靜默覆蓋早期版本；同名種族若版本不同，實際採用值由團務指定。
-夏達凱,Shadar-kai;精靈亞種：夏達凱,生物/玩家種族/2014/精靈,species,Shadar-kai，是與暗影界及烏鴉后密切相關的精靈族群，文化常圍繞死亡、記憶與暗影使命。遊戲上具有暗影傳送與對死靈能量的抵抗。,,精靈;角色建立;能力調整值;黑暗視覺,MToF / MPMM,Race/Subrace: Shadar-kai,避免把 Mordenkainen Presents: Monsters of the Multiverse 的重製版數值靜默覆蓋早期版本；同名種族若版本不同，實際採用值由團務指定。；用語採中性關聯描述；「亞種／血統」若出現在既有名稱或規則特性中，不必視為嚴格生物學分類
 海精靈,Sea Elf;精靈亞種：海精靈,生物/玩家種族/2014/精靈,species,"Sea Elf，是適應海洋生活的精靈族群，擁有水下聚落、海洋文化與和水生生物交流的傳統。遊戲上具有游泳、水下呼吸與海洋相關能力。
 
 【規則資料】
@@ -12036,7 +12037,10 @@ You can speak, read, and write Common and Abyssal.
 4th｜高等隱形術, 幻景
 5th｜假象術
 來源：ERLW p.49｜5eclone 繁中資料（D&D 5e 2014）",,精靈,5eclone 繁中資料（D&D 5e 2014）,data/races.json｜ERLW p.49,
-雅靈精靈,Eladrin Elf,生物/玩家種族/2014/精靈,species,"精靈亞種（2014）
+雅靈精靈,Eladrin Elf;Eladrin;雅靈;艾拉卓;艾拉卓精靈;精靈亞種：艾拉卓,生物/玩家種族/2014/精靈,species,"Eladrin，又稱雅靈或艾拉卓，是與妖精荒野緊密相連的可選精靈亞種；情緒與外觀常和春夏秋冬四季呼應，並能以妖精步短距離傳送。
+
+【規則資料】
+精靈亞種（2014）
 英文：Eladrin Elf
 選擇你的雅靈所屬的季節：秋、冬、春、夏。每當完成一次長休時，雅靈可以改變自己的季節。查看""信息""欄獲取更多信息。
 【妖精步】
@@ -12047,7 +12051,6 @@ You can speak, read, and write Common and Abyssal.
 - 春：當你使用妖精步時，你可以觸碰一個距離你5尺內的自願生物。該生物將代替你被傳送，並出現在距離你30尺內的一處未被佔據的可見空間。
 - 夏：緊接在你使用妖精步後，距離你5尺內每個你所選擇的生物將受到等同於你魅力調整值的火焰傷害（最少1點）。
 來源：MTF p.61｜5eclone 繁中資料（D&D 5e 2014）",,精靈,5eclone 繁中資料（D&D 5e 2014）,data/races.json｜MTF p.61,
-黑暗精靈,Drow;卓爾,生物/玩家種族/2014/精靈,species,Drow，源自幽暗地域，擁有與地表精靈截然不同的社會與魔法傳統。遊戲上具有更強黑暗視覺與天生卓爾魔法，但 2014 版也有陽光敏感等限制。,,精靈;角色建立;能力調整值;黑暗視覺,PHB14,Race/Subrace: Drow,避免把 Mordenkainen Presents: Monsters of the Multiverse 的重製版數值靜默覆蓋早期版本；同名種族若版本不同，實際採用值由團務指定。
 蒼白精靈,Pallid Elf,生物/玩家種族/2014/精靈,species,"Pallid Elf，來自 Wildemount 的月光文化，外觀通常比一般精靈更蒼白，社會也與月神、夜色與隱世生活相關。除了精靈核心特徵外，特別擅長洞悉與調查，並能使用與光或睡眠相關的天生魔法。
 
 【規則資料】
@@ -12058,7 +12061,10 @@ You have advantage on Intelligence（調查）and Wisdom（洞悉）checks.
 【Blessing of the Moon Weaver】
 You know the 光亮術 cantrip. When you reach 3rd level, you can cast the 睡眠術 spell once with this trait and regain the ability to do so when you finish a long rest. When you reach 5th level, you can cast the 隱形術 spell (targeting yourself only) once with this trait and regain the ability to do so when you finish a long rest. Casting these spells with this trait doesn't require material components. Wisdom is your spellcasting ability for these spells.
 來源：EGW p.21｜5eclone 繁中資料（D&D 5e 2014）",,精靈,EGtW / ㄐㄍ；5eclone 繁中資料（D&D 5e 2014）,種族 > 基礎冒險者 > 精靈 > 蒼白精靈；data/races.json｜EGW p.21,官方 2014-era 選項；來源版本請依團務採用版本確認。
-影靈精靈,Shadar-kai Elf,生物/玩家種族/2014/精靈,species,"精靈亞種（2014）
+影靈精靈,Shadar-kai Elf;Shadar-kai;影靈;夏達凱;精靈亞種：夏達凱,生物/玩家種族/2014/精靈,species,"Shadar-kai，又稱影靈或夏達凱，是與暗影界及烏鴉后密切相關的可選精靈亞種；遊戲上具有暗影傳送與對死靈能量的抵抗。
+
+【規則資料】
+精靈亞種（2014）
 英文：Shadar-kai Elf
 【黯蝕抗性】
 你具有對黯蝕傷害的抗性。

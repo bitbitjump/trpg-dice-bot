@@ -33,6 +33,7 @@ import {
   formatDndPublicSummary,
 } from "./help-presentation.ts";
 import {
+  dndMonsterHpLabel,
   dndMonsterHpProfiles,
   formatDndMonsterHp,
   isDndMonsterHpEntry,
@@ -281,7 +282,7 @@ export class DndInteractions {
     if (!entry || !isDndMonsterHpEntry(entry)) throw new Error("找不到可調整的 D&D 生物詞條");
     if (action === "edit" && interaction.type === 3) {
       const hp = Math.max(1, suggestDndMonsterHp(panel.level, panel.profile).hp + panel.adjustment);
-      await showInteractionModal(interaction, customId(panel, "submit"), "調整怪物 HP", [
+      await showInteractionModal(interaction, customId(panel, "submit"), `調整${dndMonsterHpLabel(entry)}`, [
         field("level", "戰鬥等級（1–20）", String(panel.level), true, 2),
         field("hp", "本場採用最大 HP", String(hp), true, 4),
       ]);
@@ -454,7 +455,7 @@ export class DndInteractions {
       { ...button(action?.published ? "已公開" : "公開這條規則", `ddhelp:${id}:public`, 1), disabled: Boolean(action?.published) },
     ];
     if (action?.view === "detail") buttons.push(button("回到摘要", `ddhelp:${id}:summary`, 2));
-    if (canViewDm && isDndMonsterHpEntry(entry)) buttons.push(button("DM：怪物血量", `ddhelp:${id}:dm`, 2));
+    if (canViewDm && isDndMonsterHpEntry(entry)) buttons.push(button(`DM：${dndMonsterHpLabel(entry)}`, `ddhelp:${id}:dm`, 2));
     components.push(row(...buttons));
     return components;
   }
