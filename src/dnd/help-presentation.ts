@@ -19,7 +19,8 @@ const BROAD_LABELS = new Set(["種族", "玩家種族", "職業", "背景", "技
 const CATEGORY_INTROS: ReadonlyArray<{ matches: RegExp; paragraphs: readonly string[] }> = [
   { matches: /(?:玩家)?種族/u, paragraphs: [
     "種族（2014）／物種（2024）描述角色的生理祖源與天生特性；文化、故鄉、家庭和個性不必由物種決定。",
-    "骰塔預設先列 2014 核心種族。混合祖源另作車卡解釋；世界觀限定選項只有主動搜尋時才會出現。",
+    "角色的祖源不必限制在單一種族。角色可以同時承襲多個物種、族群或超自然血統；規則數值通常選一套主要種族／物種資料，其他祖源可放在外觀、語言、文化、家族與背景故事中。",
+    "-# 骰塔預設先列 2014 核心種族。",
   ] },
   { matches: /技能/u, paragraphs: [
     "技能描述角色在特定活動上的訓練。DM 依角色實際行動選擇能力值，再判斷技能熟練是否適用；技能名稱不是只能用固定屬性的動作清單。",
@@ -99,7 +100,6 @@ export function formatDndCategory(
   const common = commonSuggestions(index, result.label);
   if (common.length) lines.push("", `想了解可以查：${common.map(safe).join("、")}`);
   const speciesListing = /(?:玩家)?種族/u.test(result.label);
-  if (speciesListing && index.get("混合祖源")) lines.push("種族說明：混合祖源");
   const commonSet = new Set([...common, ...(speciesListing ? ["混合祖源"] : [])]);
   const more = result.entries.filter((key) => !commonSet.has(key) && !isCampaignSpecificEntry(index.get(key))).slice(0, common.length ? 8 : 16);
   if (more.length) lines.push(`${common.length ? "更多詞條" : "可查詞條"}：${more.map(safe).join("、")}`);
