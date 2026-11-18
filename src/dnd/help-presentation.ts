@@ -28,6 +28,7 @@ const CATEGORY_INTROS: ReadonlyArray<{ matches: RegExp; paragraphs: readonly str
   ] },
   { matches: /職業/u, paragraphs: [
     "職業決定角色的生命骰、核心能力、熟練、升級進程與多數戰鬥定位；職業分支會在指定等級加入更專門的能力。",
+    "職業不限制角色的性格、出身或敘事風格；可以自由選擇符合角色概念的職業。若想兼職，先和 DM 確認是否採用兼職規則，再核對屬性先決條件、等級分配，以及因此延後取得的職業能力與屬性值提升。",
     "-# 可先查核心職業，再用 `/dd growth` 依目標等級確認本級新能力、法術環級與必須做的選擇。",
   ] },
   { matches: /背景/u, paragraphs: [

@@ -48,10 +48,12 @@ key,aliases,category,kind,public_text,dm_quick_reference,related,source_basis,so
 隱匿,Stealth;隱藏,技能,skill,Stealth，用來悄悄移動、躲藏或避免被感官發現。是否能躲藏要先有合理的遮蔽、掩護或環境條件，再以 DEX（隱匿）和觀察者的被動／主動察覺比較。,預設常與敏捷檢定搭配，但 DM 可依情境指定其他屬性。,敏捷;技能熟練,BR14 / SRD5.1,Skills,
 醫藥,Medicine,技能,skill,Medicine，用於判斷傷勢、病況或穩定瀕死者。核心戰鬥用法之一是用一個動作做 DC 10 WIS（醫藥）檢定，成功可讓 0 HP 生物穩定。,預設常與睿知檢定搭配，但 DM 可依情境指定其他屬性。,睿知;技能熟練,BR14 / SRD5.1,Skills,
 地下城主,DM;Dungeon Master;主持人,系統,topic,Dungeon Master，負責描述世界、裁定規則、控制 NPC 與怪物，並決定何時需要檢定及其 DC。,先判斷失敗是否有意義；結果明確或沒有風險時通常不必要求擲骰。,DC;優勢與劣勢,BR14 / SRD5.1,Introduction,
-規則版本,5e版本;新版;舊版;5.5e,系統,meta,2014 舊版對應 SRD 5.1，是骰塔的預設 D&D 5e 版本。2024 新版對應 SRD 5.2.1；兩版並存，但角色、升級與規則查詢不會混用。,,D&D 5e,SRD 5.2.1 與 SRD 5.1,SRD FAQ,
+規則版本,5e版本;新版;舊版;5.5e,系統,meta,"2014 舊版對應 SRD 5.1，2024 新版對應 SRD 5.2.1。建立角色、升級與查規則時應使用同一版資料，避免把兩版的選項與進程混在一起。
+-# 骰塔未指定版本時預設使用 2014。",,D&D 5e,SRD 5.2.1 與 SRD 5.1,SRD FAQ,
 D&D 5e,DND5E;5e;第五版;DND;Dungeons & Dragons;龍與地下城,系統,meta,本資料庫同時收錄 2014 與 2024 的第五版規則。未特別指定時以 2014 舊版（SRD 5.1）為準；2024 新版會在名稱與分類明確標示。,遇到版本差異時先確認團務採用 2014 5e；不要把 2024 規則當作同一套規則套用。,d20檢定;角色建立;戰鬥;規則版本;D20 檢定,BR14 / SRD5.1；SRD 5.2.1 與 SRD 5.1,Introduction / Core Rules；Legal Information,CC BY 4.0
-27點配點,Point Buy;配點;27 point buy,角色建立,detail,27 point buy，標準 27 點配點從六項能力值 8 開始，單項通常最高 15。成本為：8=0、9=1、10=2、11=3、12=4、13=5、14=7、15=9。,配點完成後才套用種族能力值調整；本 Bot V1 的配點面板只處理基礎六圍。,角色建立;能力調整值;力量;敏捷;體質;智力;睿知;魅力,PHB / BR14,Variant: Customizing Ability Scores,
-角色建立,創角;創建角色;Character Creation,角色建立,topic,Character Creation，D&D 5e 角色建立通常包含選擇種族、職業、背景、能力值與裝備等步驟；本 Bot 的 `/dd create` V1 只協助能力值產生與分配。,Bot 不應因為已知六圍就自動推導完整 AC、HP、技能、職業能力或法術。,能力值骰法;27點配點;規則版本;職業;熟練加值,BR14 / SRD5.1；SRD 5.2.1 與 SRD 5.1,Step-by-Step Characters；Character Creation,新版預設
+27點配點,Point Buy;配點;27 point buy,角色建立,detail,27 point buy，標準 27 點配點從六項能力值 8 開始，單項通常最高 15。成本為：8=0、9=1、10=2、11=3、12=4、13=5、14=7、15=9。,-# 配點完成後才套用種族能力值調整；本 Bot V1 的配點面板只處理基礎六圍。,角色建立;能力調整值;力量;敏捷;體質;智力;睿知;魅力,PHB / BR14,Variant: Customizing Ability Scores,
+角色建立,創角;創建角色;Character Creation,角色建立,topic,"Character Creation，建立角色時可以先想像你想扮演的人，再選擇種族／物種、職業、背景、能力值與裝備來表現這個概念；沒有唯一正確的選擇順序。各項選擇會影響角色擅長的行動、可用能力與成長方向，遇到不確定或自訂內容時可和 DM 一起確認。
+-# 可用 `/dd growth` 查看指定職業在目標等級的新能力與待選項目；已有角卡時可先用 `/dd login` 預填。","-# 骰塔不會只依六項能力值自動推導完整 AC、HP、技能、職業能力或法術。",能力值骰法;27點配點;規則版本;職業;熟練加值,BR14 / SRD5.1；SRD 5.2.1 與 SRD 5.1,Step-by-Step Characters；Character Creation,新版預設
 身高與體重,Height and Weight;身高;體重,角色建立,detail,Height and Weight，主要是角色外觀與敘事資料，本身通常不直接改變規則數值。若生物的實際尺度已跨入另一個體型級距，應依體型規則處理；不同種族／族群的典型身高與體重可在對應生物詳細資料中查詢。,,體型;生物,PHB 2014,Character Details,
 背景故事,角色背景故事;Backstory;Character Backstory;身世;角色身世,角色建立,detail,Character Backstory，是角色在冒險開始前的人生經歷與身分脈絡，用來回答角色從哪裡來、和哪些人或組織有關、為什麼踏上冒險，以及哪些經歷塑造了現在的個性與目標。它可以和規則上的背景（Background）一致，也可以另外補充家庭、族群、故鄉、信仰、師承、工作、創傷、夢想與人際關係等內容。背景故事通常不直接提供額外規則數值，除非 DM 明確同意將其中某些設定轉成遊戲效果。,"【常見可寫內容】
 出身：故鄉、家鄉環境、家族或撫養者。
@@ -81,7 +83,7 @@ D&D 5e,DND5E;5e;第五版;DND;Dungeons & Dragons;龍與地下城,系統,meta,本
 你為什麼願意和現在這群冒險者一起行動？
 如果這次冒險成功，你最想改變什麼？",背景;角色建立;族群;混合祖源;陣營;故鄉;勢力,Bot Guidance / Homebrew,Character Backstory Guidance,敘事指引；不直接提供額外規則數值。
 兼職,Multiclassing;多職,角色建立,detail,Multiclassing，讓角色在多個職業之間分配等級，但必須滿足現有職業與新職業的能力值先決條件，並依兼職規則取得部分熟練與特性。,熟練加值看總角色等級；各職業特性則依該職業等級。,熟練加值,PHB,Multiclassing,
-能力值骰法,4d6kh3;六圍骰值;roll ability scores,角色建立,detail,roll ability scores，常見 5e 隨機能力值方法是重複六次擲 4d6、捨棄最低一顆，將其餘三顆相加，再把六個結果分配到六項能力。,若團務允許重骰，屬桌規；Bot 可提供重骰按鈕但不把重骰次數當核心規則限制。,角色建立;能力調整值;27點配點,BR14 / SRD5.1,Ability Scores,
+能力值骰法,4d6kh3;六圍骰值;roll ability scores,角色建立,detail,roll ability scores，常見 5e 隨機能力值方法是重複六次擲 4d6、捨棄最低一顆，將其餘三顆相加，再把六個結果分配到六項能力。,-# 若團務允許重骰，屬桌規；Bot 可提供重骰按鈕但不把重骰次數當核心規則限制。,角色建立;能力調整值;27點配點,BR14 / SRD5.1,Ability Scores,
 陣營,Alignment;道德陣營,角色建立,topic,Alignment，描述角色在道德與秩序上的大致傾向，由善良／中立／邪惡與守序／中立／混亂兩個軸組合而成。它主要是角色扮演與世界觀的描述工具，不要求角色每次行動都完全符合固定模式；部分生物則會標示為無陣營。,"【快速理解】
 陣營描述的是傾向，不是強制行為。玩家角色可以因經歷、文化與個性而和族群常見傾向不同。
 
@@ -9289,7 +9291,7 @@ Witherbloom Initiate：獲得 Strixhaven Initiate 專長；施法者另加入 Wi
 學者（2024）,Sage 2024,背景/2024,background,學者背景代表長期研習文獻與學術知識。建立角色時依背景條目完成能力值、技能、工具、起源專長與裝備選擇。,,起源專長;角色建立,SRD 5.2.1,Character Origins,
 瀕死傷害,Damage at 0 Hit Points,核心規則/生命與死亡,rule,生命值為零時受到傷害會累積一次死亡豁免失敗。若傷害來自五尺內的重擊通常累積兩次。大量傷害仍可能立即死亡。,,死亡豁免;重擊,SRD 5.2.1,Damage and Healing,
 技能,Skills,核心規則/角色,topic,技能描述角色在特定活動上的訓練。DM 仍依行動選擇屬性並決定某項技能熟練是否適用。,,能力檢定;專精,SRD 5.2.1,Playing the Game,
-職業,Class;Classes,核心規則/角色,topic,職業決定角色多數核心能力、生命骰、熟練項目與等級成長。骰塔的職業詞條提供索引；詳細能力與等級表仍以所選版本的正式規則為準。,,角色建立;兼職,SRD 5.2.1 與 SRD 5.1,Classes,新版預設
+職業,Class;Classes,核心規則/角色,topic,"職業決定角色多數核心能力、生命骰、熟練項目與等級成長，但不限制角色的性格、出身或故事方向。可以自由選擇符合角色概念的職業；若想兼職，先和 DM 確認是否採用兼職規則，再核對屬性先決條件、等級分配，以及因此延後取得的職業能力與屬性值提升。",,角色建立;兼職,SRD 5.2.1 與 SRD 5.1,Classes,新版預設
 斯奈布力魔法,Svirfneblin Magic,專長/2014/MTF,feat,"專長（2014）
 英文：Svirfneblin Magic
 先決條件：
@@ -10087,7 +10089,7 @@ DC,難度等級;Difficulty Class,檢定,detail,是能力檢定或豁免檢定需
 契約魔法（2024）,Pact Magic 2024,職業/2024/能力,feature,契約魔法是契術師取得與恢復法術位的職業機制。兼職時與一般施法的互動依兼職規則。,,契術師;法術位;兼職,SRD 5.2.1,Warlock,
 超魔法（2024）,Metamagic 2024,職業/2024/能力,feature,超魔法讓術士花費術法點改變法術的施放方式。每個選項只依自身條件運作。,,術士;法術,SRD 5.2.1,Sorcerer,
 力量,STR;Strength,屬性,detail,Strength，衡量肌力與爆發力，常用於近戰武器攻擊、跳躍、推拉抬舉、攀爬，以及 Athletics 類檢定。力量也直接決定一般負重與可推／拖／抬的重量。,【常見】近戰攻擊、運動、負重,運動;能力調整值,BR14 / SRD5.1,Ability Scores,
-能力調整值,modifier;屬性修正;屬性調整值,屬性,detail,modifier，由能力值換算而來，公式為 floor((能力值 - 10) / 2)。,Bot 可由能力值即時計算，不必另外保存一份可能不同步的 modifier。,力量;敏捷;體質;智力;睿知;魅力,BR14 / SRD5.1,Ability Scores and Modifiers,
+能力調整值,modifier;屬性修正;屬性調整值,屬性,detail,modifier，由能力值換算而來，公式為 floor((能力值 - 10) / 2)。,-# Bot 可由能力值即時計算，不必另外保存一份可能不同步的 modifier。,力量;敏捷;體質;智力;睿知;魅力,BR14 / SRD5.1,Ability Scores and Modifiers,
 敏捷,DEX;Dexterity,屬性,detail,Dexterity，衡量反應、手眼協調、平衡與精細動作。它常影響 AC、先攻、遠程武器攻擊，以及特技、巧手、隱匿等檢定。,【常見】AC、先攻、遠程攻擊、特技／巧手／隱匿,特技;巧手;隱匿;先攻;能力調整值,BR14 / SRD5.1,Ability Scores,
 智力,INT;Intelligence,屬性,detail,Intelligence，衡量記憶、推理、學術知識與分析能力。奧秘、歷史、調查、自然、宗教等技能常以 INT 為基礎；法師也以 INT 作為施法能力。,【常見】知識、調查、法師施法,奧秘;歷史;調查;自然;宗教;能力調整值,BR14 / SRD5.1,Ability Scores,
 睿知,WIS;Wisdom,屬性,detail,Wisdom，衡量感官、直覺、判斷與對環境的察覺。察覺、洞悉、醫藥、馴獸、求生常以 WIS 為基礎；牧師、德魯伊、遊俠也常使用 WIS 施法。,【常見】察覺、洞悉、求生、部分施法,馴獸;洞悉;醫藥;察覺;求生;能力調整值,BR14 / SRD5.1,Ability Scores,
@@ -21893,7 +21895,8 @@ d6｜星圖樣式
 同調,Attunement,裝備/魔法物品,rule,部分魔法物品需要同調才能使用其魔法能力。一般角色可同時同調的物品數量有限。,,魔法物品;短休,SRD 5.2.1,Magic Items,
 治療藥水,Potion of Healing;療傷藥水,裝備/魔法物品,item,飲用治療藥水會依物品條目恢復生命值。使用所需動作與可製作方式依 2024 規則處理。,,生命值;魔法物品,SRD 5.2.1,Magic Items,
 魔法物品,Magic Items,裝備/魔法物品,topic,魔法物品可能需要同調並具有特定啟動方式。個別效果只以物品條目為準。,,同調;治療藥水,SRD 5.2.1,Magic Items,
-世界觀,Setting;Campaign Setting,世界觀,topic,世界觀詞條提供通用奇幻宇宙概念與舊版相容索引。具商標性的官方設定細節不會由骰塔自行補寫。,,位面;物質位面,專案政策,04_DND.md,
+世界觀,Setting;Campaign Setting,世界觀,topic,"世界觀描述冒險發生的世界、歷史、文化、神祇、地理與位面關係。團務可以採用官方設定、自訂世界，或混合喜歡的元素；玩家可先和 DM 確認本團使用哪些設定，再決定角色的故鄉、信仰與背景連結。
+-# 骰塔的世界觀詞條提供通用概念與 2014 相容索引，不會自行補寫未收錄的設定細節。",,位面;物質位面,專案政策,04_DND.md,
 異度風景,Planescape,世界觀/多元宇宙,lore,異度風景是以印記城、外層位面與位面旅行為核心的設定；角色的派系、哲學與傳送門經歷通常比單一國籍更重要。,,,SatO / Planescape,Sigil and the Outlands,
 自訂世界觀,Homebrew Setting;家規世界觀,世界觀/自訂,meta,團務可使用自訂世界觀。應把家規內容清楚標記並避免覆蓋基礎規則詞條。,,世界觀;規則版本,專案政策,04_DND.md,
 克林王朝,Kryn Dynasty,世界觀/艾克桑德利亞,lore,克林王朝以威爾德蒙特東部的佐哈斯為中心，社會與盧克森信仰、輪迴觀念及地底族群歷史密切相關。,,,EGtW,Kryn Dynasty,
@@ -21913,7 +21916,7 @@ Revelry,海盜聯盟,世界觀/艾克桑德利亞/組織,lore,Revelry 是活動�
 無底深淵,Abyss;The Abyss,世界觀/位面/外層位面,lore,無底深淵是與混亂邪惡高度關聯、由無數危險層域構成的外層位面，也是許多惡魔與惡魔領主的居所。,,,DMG14,The Abyss,
 巫光嘉年華,Witchlight Carnival,世界觀/妖精荒野,lore,巫光嘉年華是一座穿梭世界的魔法嘉年華，也是前往妖精荒野的冒險入口；員工背景與嘉年華關係依《The Wild Beyond the Witchlight》使用。,,,WBtW,Witchlight Carnival,
 斯翠海文,Strixhaven,世界觀/阿卡維歐斯,lore,斯翠海文是阿卡維歐斯上的魔法大學，由 Lorehold、Prismari、Quandrix、Silverquill 與 Witherbloom 五所學院構成。,,,SCC,Strixhaven University,
-神祇,Deities;Gods,世界觀/信仰,topic,神祇與宗教屬世界觀內容。骰塔只提供通用索引並由 DM 指定團務採用的神系與信仰設定。,,牧師;聖騎士,專案政策,04_DND.md,
+神祇,Deities;Gods,世界觀/信仰,topic,"神祇與宗教會影響世界觀、教會、節慶、禁忌與部分角色能力，但角色不必只用職業決定信仰。玩家可以選擇虔誠、懷疑、同時敬奉多位神祇或沒有信仰；實際可用的神系、神職領域與宗教衝突由團務設定決定，建立角色時可先和 DM 對齊。",,牧師;聖騎士,專案政策,04_DND.md,
 拉文洛夫,Ravenloft;Domains of Dread,世界觀/恐懼領域,lore,拉文洛夫由迷霧隔開的多個恐懼領域組成，每個領域常受一名黑暗領主及其詛咒支配；角色背景與黑暗饋贈應依採用的領域和版本確認。,,,VRGtR,Domains of Ravenloft,
 提亞瑪特,Tiamat,世界觀/神祇與強大存在,lore,提亞瑪特是五首的邪惡彩色龍神祇，常與野心、貪婪及彩色龍的支配權相連；不同世界對其神格、囚禁地與教團描述可能不同。,,,D&D 多元宇宙設定,Tiamat,
 十鎮,Ten-Towns;Ten Towns,世界觀/常見地理,lore_index,Ten-Towns，是冰風谷中圍繞三座湖泊建立的一組邊境聚落，共同依靠漁業、商路與彼此合作在極寒環境中生存。,,冰風谷,SCAG,,世界觀簡介索引；詳細內容放在 dnd_規則詞條.csv。
