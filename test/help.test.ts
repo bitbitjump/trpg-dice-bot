@@ -3,6 +3,7 @@ import test from "node:test";
 import { CocHelpIndex, formatHelpEntry, formatKpReference, formatPublicHelpEntry, isDelayedStatBlock, normalizeHelpTerm } from "../src/coc/help.ts";
 import { MonsterPresetIndex } from "../src/coc/monster-presets.ts";
 import { DND_HELP_FILES, loadDndHelp } from "../src/dnd/help.ts";
+import { formatDndBroadCategory } from "../src/dnd/help-presentation.ts";
 
 test("D&D CSV 合併為同一個 Discord 與網站搜尋索引", async () => {
   assert.deepEqual(DND_HELP_FILES, ["dnd_規則詞條.csv"]);
@@ -49,6 +50,8 @@ test("D&D 全部詞條通過新手查詢與資料品質稽核", async () => {
       if (/(?:\/dd\b|骰塔|機器人|\bBot\b)/u.test(line)) assert.match(line, /^-# /u, `${entry.key} 的指令／Bot 說明必須使用 -#`);
     }
     if (entry.kind === "topic") assert.ok(entry.publicText.trim().length >= 30, `${entry.key} 主題詞條只有一句空泛定義`);
+    const paragraphs = entry.publicText.split(/\n\s*\n/u).map((paragraph) => paragraph.trim()).filter((paragraph) => paragraph.length >= 50 && !paragraph.startsWith("【規則資料】"));
+    assertNoNearDuplicateParagraphs(entry.key, paragraphs, 0.88);
     for (const term of [entry.key, ...entry.aliases]) {
       const owners = terms.get(normalizeHelpTerm(term)) ?? new Set<string>();
       owners.add(entry.key);
@@ -60,7 +63,37 @@ test("D&D 全部詞條通過新手查詢與資料品質稽核", async () => {
   assert.match(help.get("職業")!.publicText, /不限制角色的性格、出身或故事方向[^]*若想兼職/u);
   assert.match(help.get("世界觀")!.publicText, /官方設定、自訂世界[^]*先和 DM 確認/u);
   assert.match(help.get("神祇")!.publicText, /角色不必只用職業決定信仰[^]*玩家可以選擇/u);
+
+  const runtime = await loadDndHelp();
+  for (const category of ["種族", "職業", "背景", "技能", "法術", "專長", "生物"]) {
+    const paragraphs = formatDndBroadCategory(runtime, category)!.split(/\n/u).map((paragraph) => paragraph.trim()).filter((paragraph) => (
+      paragraph.length >= 30
+      && !paragraph.startsWith("**")
+      && !paragraph.startsWith("-#")
+      && !/^(?:想了解可以查|更多詞條|可查詞條)：/u.test(paragraph)
+    ));
+    assertNoNearDuplicateParagraphs(`D&D｜${category}`, paragraphs, 0.65);
+  }
 });
+
+function assertNoNearDuplicateParagraphs(label: string, paragraphs: string[], threshold: number): void {
+  for (let left = 0; left < paragraphs.length; left++) for (let right = left + 1; right < paragraphs.length; right++) {
+    const similarity = paragraphSimilarity(paragraphs[left]!, paragraphs[right]!);
+    assert.ok(similarity < threshold, `${label} 內文重疊（${similarity.toFixed(2)}）：${paragraphs[left]}／${paragraphs[right]}`);
+  }
+}
+
+function paragraphSimilarity(left: string, right: string): number {
+  const bigrams = (value: string): Set<string> => {
+    const normalized = value.normalize("NFKC").replace(/[\s\p{P}\p{S}]+/gu, "");
+    return new Set(Array.from({ length: Math.max(0, normalized.length - 1) }, (_, index) => normalized.slice(index, index + 2)));
+  };
+  const leftBigrams = bigrams(left);
+  const rightBigrams = bigrams(right);
+  let shared = 0;
+  for (const bigram of leftBigrams) if (rightBigrams.has(bigram)) shared += 1;
+  return shared / Math.max(1, Math.min(leftBigrams.size, rightBigrams.size));
+}
 
 test("DX3 詞條 CSV 可供 Discord 與網站共用搜尋", async () => {
   const help = await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url));
