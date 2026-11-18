@@ -28,7 +28,7 @@ const CATEGORY_INTROS: ReadonlyArray<{ matches: RegExp; paragraphs: readonly str
   ] },
   { matches: /職業/u, paragraphs: [
     "職業決定角色的生命骰、核心能力、熟練、升級進程與多數戰鬥定位；職業分支會在指定等級加入更專門的能力。",
-    "可先查核心職業，再用 `/dd growth` 依目標等級確認本級新能力、法術環級與必須做的選擇。",
+    "-# 可先查核心職業，再用 `/dd growth` 依目標等級確認本級新能力、法術環級與必須做的選擇。",
   ] },
   { matches: /背景/u, paragraphs: [
     "背景描述角色成為冒險者以前的生活與訓練，通常提供技能、工具、語言、裝備或背景能力；它和自由撰寫的背景故事可以互相補充。",
@@ -41,7 +41,7 @@ const CATEGORY_INTROS: ReadonlyArray<{ matches: RegExp; paragraphs: readonly str
   ] },
   { matches: /生物|怪物/u, paragraphs: [
     "生物與怪物條目用來辨識可遭遇的生物、族群與常見特徵。任何玩家物種也可能成為敵人或 NPC，不會被排除在戰鬥用途之外。",
-    "公開卡只提供辨識與敘事摘要；目前團務的 DM 可從單一生物詞條開啟私密怪物 HP 面板，依等級與體魄調整本場數值。",
+    "-# 公開卡只提供辨識與敘事摘要；目前團務的 DM 可從單一生物詞條開啟私密怪物 HP 面板，依等級與體魄調整本場數值。",
   ] },
 ];
 
@@ -69,8 +69,8 @@ export function formatDndHelpSummary(entry: CocHelpEntry): string {
     const visible = details.slice(0, 8).map((detail) => safe(detail.label)).join("、");
     lines.push(`可查${entry.kind === "class" || entry.kind === "subclass" ? "等級／特性" : "特性"}：${visible}${details.length > 8 ? `等（共 ${details.length} 項）` : ""}`);
     lines.push(isDndMonsterHpEntry(entry)
-      ? "從下方選單一次查看一項；怪物 HP 由 DM 私密面板調整。"
-      : "從下方選單一次查看一項，避免一次貼出整篇內容。");
+      ? "-# 從下方選單一次查看一項；怪物 HP 由 DM 私密面板調整。"
+      : "-# 從下方選單一次查看一項，避免一次貼出整篇內容。");
   }
   if (entry.related.length) lines.push(`想了解可以查：${entry.related.slice(0, 8).map(safe).join("、")}`);
   return fit(lines.join("\n"), 1_850);
@@ -79,7 +79,7 @@ export function formatDndHelpSummary(entry: CocHelpEntry): string {
 export function formatDndPublicSummary(entry: CocHelpEntry): string {
   const text = formatDndHelpSummary(entry);
   return shouldSummarizeDndHelp(entry)
-    ? text.replace(/\n從下方選單一次查看一項[^\n]*/u, "\n需要細節時請用 `/dd help term:<詞條>` 私下查詢。")
+    ? text.replace(/\n-# 從下方選單一次查看一項[^\n]*/u, "\n-# 需要細節時請用 `/dd help term:<詞條>` 私下查詢。")
     : text;
 }
 
