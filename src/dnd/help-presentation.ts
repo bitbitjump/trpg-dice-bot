@@ -100,12 +100,9 @@ export function formatDndCategory(
   if (common.length) lines.push("", `想了解可以查：${common.map(safe).join("、")}`);
   const speciesListing = /(?:玩家)?種族/u.test(result.label);
   if (speciesListing && index.get("混合祖源")) lines.push("種族說明：混合祖源");
-  const categories = result.categories.filter((category) => !isCampaignSpecificCategory(category));
-  if (categories.length) lines.push(`其他分類：${categories.slice(0, 10).map((item) => safe(item.split("/").at(-1) ?? item)).join("、")}`);
   const commonSet = new Set([...common, ...(speciesListing ? ["混合祖源"] : [])]);
   const more = result.entries.filter((key) => !commonSet.has(key) && !isCampaignSpecificEntry(index.get(key))).slice(0, common.length ? 8 : 16);
   if (more.length) lines.push(`${common.length ? "更多詞條" : "可查詞條"}：${more.map(safe).join("、")}`);
-  lines.push("請用 `/dd help term:<具體詞條>` 開啟精簡卡，再逐項查看內容。");
   return fit(lines.join("\n"), 1_900);
 }
 

@@ -212,7 +212,9 @@ test("D&D 所有種族都先顯示摘要，分類只推薦核心項目", async (
   const text = formatDndCategory(help, category as Extract<typeof category, { type: "category" }>);
   assert.match(text, /種族（2014）／物種（2024）[^]*想了解可以查：人類、矮人、精靈、半身人[^]*種族說明：混合祖源/u);
   assert.doesNotMatch(text, /艾伯倫居民|龍紋/u);
-  assert.match(formatDndBroadCategory(help, "職業")!, /職業決定角色[^]*想了解可以查：野蠻人、吟遊詩人、牧師[^]*其他分類：2014、2024、角色發展/u);
+  const classCategory = formatDndBroadCategory(help, "職業")!;
+  assert.match(classCategory, /職業決定角色[^]*想了解可以查：野蠻人、吟遊詩人、牧師/u);
+  assert.doesNotMatch(classCategory, /其他分類：|請用 `\/dd help/u);
   assert.match(formatDndBroadCategory(help, "技能")!, /18 項標準技能[^]*想了解可以查：運動、特技、巧手、隱匿[^]*察覺[^]*說服/u);
   assert.match(formatDndBroadCategory(help, "法術")!, /想了解可以查：魔法飛彈、護盾術、治療傷勢/u);
   assert.match(formatDndBroadCategory(help, "專長")!, /想了解可以查：幸運、擒抱者、哨兵/u);
