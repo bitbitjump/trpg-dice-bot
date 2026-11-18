@@ -210,8 +210,8 @@ test("D&D 所有種族都先顯示摘要，分類只推薦核心項目", async (
   const category = help.search("種族");
   assert.equal(category.type, "category");
   const text = formatDndCategory(help, category as Extract<typeof category, { type: "category" }>);
-  assert.match(text, /種族（2014）／物種（2024）[^]*想了解可以查：人類、矮人、精靈、半身人[^]*種族說明：混合祖源/u);
-  assert.doesNotMatch(text, /艾伯倫居民|龍紋/u);
+  assert.match(text, /種族（2014）／物種（2024）[^]*祖源不必限制在單一種族[^]*-# 骰塔預設先列 2014 核心種族[^]*想了解可以查：人類、矮人、精靈、半身人/u);
+  assert.doesNotMatch(text, /種族說明：混合祖源|世界觀限定|艾伯倫居民|龍紋/u);
   const classCategory = formatDndBroadCategory(help, "職業")!;
   assert.match(classCategory, /職業決定角色[^]*想了解可以查：野蠻人、吟遊詩人、牧師/u);
   assert.doesNotMatch(classCategory, /其他分類：|請用 `\/dd help/u);
