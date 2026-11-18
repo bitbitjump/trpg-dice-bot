@@ -211,7 +211,7 @@ test("D&D 所有種族都先顯示摘要，分類只推薦核心項目", async (
   const category = help.search("種族");
   assert.equal(category.type, "category");
   const text = formatDndCategory(help, category as Extract<typeof category, { type: "category" }>);
-  assert.match(text, /種族（2014）／物種（2024）[^]*祖源不必限制在單一種族[^]*-# 骰塔預設先列 2014 核心種族[^]*想了解可以查：人類、矮人、精靈、半身人/u);
+  assert.match(text, /種族（2014）／物種（2024）[^]*祖源不必限制在單一種族[^]*-# 骰塔預設先列 2014 核心種族[^]*想了解可以查：人類、矮人、精靈、半身人[^]*常見分支：高等精靈、木精靈、卓爾精靈/u);
   assert.doesNotMatch(text, /種族說明：混合祖源|世界觀限定|艾伯倫居民|龍紋/u);
   const classCategory = formatDndBroadCategory(help, "職業")!;
   assert.match(classCategory, /職業決定角色[^]*不限制角色的性格、出身或故事方向[^]*若想兼職，先和 DM 確認[^]*想了解可以查：野蠻人、吟遊詩人、牧師/u);
@@ -220,8 +220,40 @@ test("D&D 所有種族都先顯示摘要，分類只推薦核心項目", async (
   assert.doesNotMatch(classCategory, /其他分類：|請用 `\/dd help/u);
   assert.match(formatDndBroadCategory(help, "技能")!, /18 項標準技能[^]*想了解可以查：運動、特技、巧手、隱匿[^]*察覺[^]*說服/u);
   assert.match(formatDndBroadCategory(help, "法術")!, /想了解可以查：魔法飛彈、護盾術、治療傷勢/u);
-  assert.match(formatDndBroadCategory(help, "專長")!, /想了解可以查：幸運、擒抱者、哨兵/u);
+  assert.match(formatDndBroadCategory(help, "專長")!, /想了解可以查：警覺、幸運、健壯、哨兵、戰鬥施法者、強弩專家、巨武大師、神射手、治療師、機動性、魔法學徒、適應力/u);
+  assert.match(formatDndBroadCategory(help, "背景")!, /想了解可以查：侍僧、罪犯、平民英雄、貴族、學者、士兵、隱士、化外之民、公會工匠、水手、藝人/u);
   assert.ok(resolveDndBroadCategory(help, "技能"));
+
+  const drow = help.search("卓爾");
+  assert.equal(drow.type, "entry");
+  if (drow.type === "entry") {
+    assert.equal(drow.entry.key, "卓爾精靈");
+    assert.match(formatDndHelpSummary(drow.entry), /可查特性：高級黑暗視覺、日光敏感、卓爾魔法、卓爾武器訓練/u);
+    assert.deepEqual(dndHelpDetails(drow.entry).map((detail) => detail.label), ["高級黑暗視覺", "日光敏感", "卓爾魔法", "卓爾武器訓練"]);
+  }
+  const darkElf = help.search("黑暗精靈");
+  assert.equal(darkElf.type === "entry" && darkElf.entry.key, "卓爾精靈");
+  for (const [query, expected] of [
+    ["雅靈", "雅靈精靈"],
+    ["艾拉卓", "雅靈精靈"],
+    ["影靈", "影靈精靈"],
+    ["夏達凱", "影靈精靈"],
+    ["名人冒險家的子孫", "名人冒險者後裔"],
+    ["競爭對手實習生", "競爭實習生"],
+    ["噩夢纏身", "鬼纏者"],
+  ] as const) {
+    const found = help.search(query);
+    assert.equal(found.type === "entry" && found.entry.key, expected, `${query} 應直接解析到 ${expected}`);
+  }
+
+  const lucky = help.get("幸運")!;
+  assert.equal(lucky.kind, "feat");
+  assert.deepEqual(dndHelpDetails(lucky).map((detail) => detail.label), ["完整效果"]);
+  assert.match(formatDndHelpSummary(lucky), /可查特性：完整效果/u);
+
+  assert.match(help.get("警覺")!.category, /專長\/2014/u);
+  assert.match(help.get("罪犯")!.category, /背景\/2014/u);
+  assert.match(help.get("警覺（2024）")!.category, /專長\/2024/u);
 
   const bard = findDndCatalogEntry(help, "職業", { term: "吟遊詩人", version: "2014" })!;
   const levels = dndHelpDetails(bard);
@@ -283,7 +315,7 @@ test("D&D 怪物 HP 依等級與體魄提供可調整的私密建議", async () 
   assert.match(formatDndMonsterHp(help.get("精靈")!, 5, "standard", 10), /等級建議：8 \+ \(5 − 1\) × 5 = \*\*28 HP\*\*[\s\S]*採用最大 HP：38/u);
 });
 
-test("D&D 生物的 DM 怪物血量面板可選等級、微調與手填，公開摘要不含 HP", async () => {
+test("D&D 生物的 DM 血量面板可選等級、微調與手填，公開摘要不含 HP", async () => {
   const calls: Array<{ url: string; body: any }> = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -298,12 +330,12 @@ test("D&D 生物的 DM 怪物血量面板可選等級、微調與手填，公開
     const components = controller.helpComponents(elf, "dm", true) as any[];
     assert.throws(() => componentId(controller.helpComponents(help.get("吟遊詩人")!, "dm", true) as any[], "DM：怪物血量"), /找不到按鈕/u);
 
-    const dmId = componentId(components, "DM：怪物血量");
+    const dmId = componentId(components, "DM：敵人／NPC 血量");
     await controller.handle(interaction("dm-detail", 3, { ...base, data: { custom_id: dmId } }));
     const deferred = calls.find((call) => call.body?.type === 5);
     const firstPrivate = calls.find((call) => /\/messages\/@original$/u.test(call.url));
     assert.equal(deferred!.body.data.flags, 64);
-    assert.match(firstPrivate!.body.content, /DM 私密｜精靈怪物 HP[\s\S]*戰鬥等級：1[\s\S]*採用最大 HP：8/u);
+    assert.match(firstPrivate!.body.content, /DM 私密｜精靈｜敵人／NPC 血量[\s\S]*戰鬥等級：1[\s\S]*採用最大 HP：8/u);
 
     calls.length = 0;
     const levelMenu = componentWithPlaceholder(firstPrivate!.body.components, "選擇戰鬥等級");

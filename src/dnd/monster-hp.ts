@@ -26,6 +26,12 @@ export function isDndMonsterHpEntry(entry: CocHelpEntry): boolean {
     || COMBATANT_KINDS.has(entry.kind);
 }
 
+export function dndMonsterHpLabel(entry: CocHelpEntry): string {
+  return entry.kind === "species" || entry.category.split("/").includes("玩家種族")
+    ? "敵人／NPC 血量"
+    : "怪物血量";
+}
+
 export function dndMonsterHpProfiles(): Array<{ value: DndMonsterHpProfile; label: string; description: string }> {
   return (Object.entries(PROFILES) as Array<[DndMonsterHpProfile, { label: string; hitDie: number }]>).map(([value, profile]) => ({
     value,
@@ -66,8 +72,9 @@ export function formatDndMonsterHp(
   const suggestion = suggestDndMonsterHp(level, profile);
   const hp = Math.max(1, suggestion.hp + adjustment);
   const sourceHp = extractDndMonsterSourceHp(entry);
+  const label = dndMonsterHpLabel(entry);
   return [
-    `**【DM 私密｜${safe(entry.key)}怪物 HP】**`,
+    `**【DM 私密｜${safe(entry.key)}｜${label}】**`,
     `戰鬥等級：${level}｜體魄：${suggestion.label} d${suggestion.hitDie}`,
     `等級建議：${suggestion.firstLevel} + (${level} − 1) × ${suggestion.perLevel} = **${suggestion.hp} HP**`,
     `本場調整：${signed(adjustment)}｜**採用最大 HP：${hp}**`,

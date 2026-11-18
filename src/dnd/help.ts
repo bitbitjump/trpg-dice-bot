@@ -16,6 +16,9 @@ async function loadDetailedDndHelp(): Promise<CocHelpIndex> {
   const detailed = await loadSrdHelpEntries();
   const replaceableKinds = new Set(["spell", "feat", "class", "subclass", "species", "background"]);
   const withoutEdition = (term: string) => normalizeHelpTerm(term).replace(/(?:（?2024）?|新版)$/u, "");
+  const editionOf = (entry: { category: string; sourceBasis: string }) => (
+    entry.category.split("/").includes("2024") || entry.sourceBasis.includes("5.2.1") ? "2024" : "2014"
+  );
   for (const generated of detailed.entries) {
     const edition = generated.sourceBasis.includes("5.2.1") ? "2024" : "2014";
     const generatedTerms = new Set([generated.key, ...generated.aliases].map(withoutEdition));
@@ -32,8 +35,14 @@ async function loadDetailedDndHelp(): Promise<CocHelpIndex> {
       : `繁中摘要：${summary.publicText}\n\n${generated.publicText}`;
     generated.kpQuickReference = summary.kpQuickReference;
   }
-  const retained = base.allEntries().filter((entry) => !replaceableKinds.has(entry.kind)
-    || ![entry.key, ...entry.aliases].some((term) => detailed.replacedTerms.has(withoutEdition(term))));
+  const retained = base.allEntries().filter((entry) => {
+    if (!replaceableKinds.has(entry.kind)) return true;
+    const edition = editionOf(entry);
+    const entryTerms = new Set([entry.key, ...entry.aliases].map(withoutEdition));
+    return !detailed.entries.some((generated) => generated.kind === entry.kind
+      && editionOf(generated) === edition
+      && [generated.key, ...generated.aliases].some((term) => entryTerms.has(withoutEdition(term))));
+  });
   const usedTerms = new Map<string, string>();
   for (const entry of retained) for (const term of [entry.key, ...entry.aliases]) usedTerms.set(normalizeHelpTerm(term), entry.key);
   for (const entry of detailed.entries) {
