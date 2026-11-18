@@ -114,7 +114,7 @@ const scenarios: Record<string, Scenario> = {
   "/dd build": example("相容舊流程：列出舊版法師從 1 級到 5 級累積取得的職業能力。", { class: "法師", level: "5", species: "人類", version: "2014" }, "只有你看得到｜2014 法師 5 級｜人類\n等級進程：1–5 級職業特性與取得等級。"),
   "/dd spell": example("按職業、環級與學派篩選法術；填完整名稱時會顯示詳細說明。", { class: "法師", level: "3", school: "塑能" }, "只有你看得到｜法師・3 環・塑能法術的查詢結果。"),
   "/dd feat": example("新版有起源專長分類；舊版預設則可查 SRD 5.1 的擒抱者。", { category: "起源", version: "2024" }, "只有你看得到｜2024 起源專長的查詢結果。"),
-  "/dd class": example("查看舊版法師完整核心資料與逐級能力；也能輸入職業分支名稱。", { term: "法師", version: "2014" }, "只有你看得到｜法師（2014）完整職業資料。"),
+  "/dd class": example("查看舊版法師或職業分支；先顯示短摘要，再一次展開一個等級或一項特性。", { term: "法師", version: "2014" }, "只有你看得到｜法師（2014）精簡卡與逐級選單。"),
   "/dd species": example("查看舊版人類的完整種族特性。", { term: "人類", version: "2014" }, "只有你看得到｜人類（2014）完整種族資料。"),
   "/dd background": example("查看背景提供的技能、工具、裝備與特性；2014 SRD 收錄侍僧。", { term: "侍僧", version: "2014" }, "只有你看得到｜侍僧（2014）完整背景資料。"),
   "/dd choose": example("角卡已綁定。把一個法術保存到 Discord 角色設定。", { kind: "spell", name: "火球術", action: "add" }, "只有你看得到｜已加入法術「{name}」。可在 /dd sheet 的 Discord 選擇中查看。"),

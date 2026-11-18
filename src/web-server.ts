@@ -410,7 +410,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       ['/dd growth','開啟原訊息升級面板，列出本級新能力、進程變化與必選項目。'],
       ['/dd build','相容舊流程：回顧截至指定等級的累積能力。'],
       ['/dd spell／feat','2014 預設、2024 並存；單項顯示完整 SRD 資料卡。'],
-      ['/dd class／species／background','查完整職業、分支、種族、亞種與背景資料。'],
+      ['/dd class／species／background','查職業、分支、種族、亞種與背景；一次展開一個等級或特性。'],
       ['/dd choose','把法術、專長、技能、特性或分支保存到 Discord 角色設定。'],
       ['/privacy','查看骰塔的資料保存與隱私說明。']
     ];
@@ -664,8 +664,8 @@ function renderCommandsPage(displayName: string): string {
       ["/dd spell term:人類定身術 version:2014", "顯示環階、學派、施法時間、射程、構材、持續時間、效果、升環、職業與來源"],
       ["/dd spell class:法師 level:3 school:塑能", "按職業、環級、學派與版次列出法術；預設 2014"],
       ["/dd feat category:起源 version:2024", "按版次與專長分類列出或展開完整內容"],
-      ["/dd class term:法師", "查看完整核心職業、職業表欄位與逐級能力"],
-      ["/dd class term:塑能學派", "查看完整職業分支與取得等級"],
+      ["/dd class term:法師", "先看核心職業摘要，再一次展開一個等級或特性"],
+      ["/dd class term:塑能學派", "先看職業分支摘要，再分項查看取得等級"],
       ["/dd species term:人類", "查看種族／亞種及所有特性"],
       ["/dd background term:侍僧", "查看背景提供的技能、工具、裝備與特性"],
       ["/dd choose kind:法術 name:火球術", "把角色選擇保存到 Discord；不回寫 Google Sheet"],

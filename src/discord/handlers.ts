@@ -43,8 +43,8 @@ import { Dx3SessionInteractions } from "../dx3/session-interactions.ts";
 import { Dx3CombatInteractions } from "../dx3/combat-interactions.ts";
 import { rollDx3Damage } from "../dx3/session.ts";
 import { DndInteractions } from "../dnd/interactions.ts";
-import { formatDndBroadCategory, formatDndCategory, formatDndHelpSummary } from "../dnd/help-presentation.ts";
-import { dndGrowthRequest, formatBackgroundCatalog, formatClassCatalog, formatDndBuild, formatFeatCatalog, formatSpeciesCatalog, formatSpellCatalog } from "../dnd/catalog.ts";
+import { formatDndCategory, formatDndHelpSummary, resolveDndBroadCategory } from "../dnd/help-presentation.ts";
+import { dndGrowthRequest, findDndCatalogEntry, formatBackgroundCatalog, formatClassCatalog, formatDndBuild, formatFeatCatalog, formatSpeciesCatalog, formatSpellCatalog } from "../dnd/catalog.ts";
 import type { DndSheetBinding, DndSheetClient } from "../dnd/sheet-client.ts";
 import { DndSheetError } from "../dnd/sheet-client.ts";
 import type { DndSheetBindingStore } from "../dnd/sheet-binding-store.ts";
@@ -702,6 +702,17 @@ export class DiscordHandlers {
     if (["class", "species", "background"].includes(sub.name)) {
       if (!this.dndHelp) throw new Error("D&D 角色選項資料尚未載入");
       const filter = { term: nestedOption<string>(sub, "term"), version: (nestedOption<string>(sub, "version") ?? "2014") as DndVersion };
+      const root = sub.name === "class" ? "職業" : sub.name === "species" ? "生物/玩家種族" : "背景";
+      const exact = findDndCatalogEntry(this.dndHelp, root, filter);
+      if (exact) {
+        const userId = actorId(interaction);
+        const canViewDm = await this.trpg.canViewKpReference(interaction.guild_id, interaction.channel_id, userId);
+        await replyInteractionData(interaction, {
+          content: formatDndHelpSummary(exact), flags: 64,
+          components: interaction.channel_id ? this.dnd.helpComponents(exact, userId, canViewDm) : [],
+        });
+        return;
+      }
       const output = sub.name === "class" ? formatClassCatalog(this.dndHelp, filter)
         : sub.name === "species" ? formatSpeciesCatalog(this.dndHelp, filter)
         : formatBackgroundCatalog(this.dndHelp, filter);
@@ -785,9 +796,14 @@ export class DiscordHandlers {
     }
     if (!this.dndHelp) throw new Error("D&D 規則詞條尚未載入");
     const result = this.dndHelp.search(term);
-    const broadCategory = formatDndBroadCategory(this.dndHelp, term);
+    const broadCategory = resolveDndBroadCategory(this.dndHelp, term);
     if (broadCategory) {
-      await this.reply(interaction, broadCategory, true);
+      const userId = actorId(interaction);
+      const content = formatDndCategory(this.dndHelp, broadCategory);
+      await replyInteractionData(interaction, {
+        content, flags: 64,
+        components: interaction.channel_id ? this.dnd.helpTopicComponents(content, userId) : [],
+      });
       return;
     }
     if (result.type === "home") {
@@ -795,7 +811,12 @@ export class DiscordHandlers {
       return;
     }
     if (result.type === "category") {
-      await this.reply(interaction, formatDndCategory(this.dndHelp, result), true);
+      const userId = actorId(interaction);
+      const content = formatDndCategory(this.dndHelp, result);
+      await replyInteractionData(interaction, {
+        content, flags: 64,
+        components: interaction.channel_id ? this.dnd.helpTopicComponents(content, userId) : [],
+      });
       return;
     }
     if (result.type === "candidates") {

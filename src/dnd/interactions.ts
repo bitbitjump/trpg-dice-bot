@@ -46,12 +46,14 @@ type CatalogPanel = { type: "catalog"; id: string; owner: string; guild?: string
 type GrowthPanel = { type: "growth"; id: string; owner: string; guild?: string; channel?: string; request: DndGrowthRequest; view: DndGrowthView; page: number; revision: number; expires: number };
 type MonsterHpPanel = { type: "monster-hp"; id: string; owner: string; guild?: string; channel?: string; entryKey: string; level: number; profile: DndMonsterHpProfile; adjustment: number; revision: number; expires: number };
 type Panel = CheckPanel | DeathPanel | CatalogPanel | GrowthPanel | MonsterHpPanel;
-type PublicHelpAction = { owner: string; entryKey: string; published: boolean; canViewDm: boolean; expires: number };
+type PublicHelpAction = { owner: string; entryKey: string; published: boolean; canViewDm: boolean; view: "summary" | "detail"; expires: number };
+type HelpTopicAction = { owner: string; content: string; published: boolean; expires: number };
 type CanViewDm = (interaction: FeatureInteraction, userId: string) => Promise<boolean>;
 
 export class DndInteractions {
   private readonly panels = new Map<string, Panel>();
   private readonly helpActions = new Map<string, PublicHelpAction>();
+  private readonly helpTopicActions = new Map<string, HelpTopicAction>();
   private readonly busy = new Set<string>();
   private readonly applicationId: string;
   private readonly help?: CocHelpIndex;
@@ -116,13 +118,22 @@ export class DndInteractions {
   helpComponents(entry: CocHelpEntry, owner: string, canViewDm = false): unknown[] {
     this.cleanup();
     const id = randomUUID();
-    this.helpActions.set(id, { owner, entryKey: entry.key, published: false, canViewDm, expires: Date.now() + 20 * 60_000 });
+    this.helpActions.set(id, { owner, entryKey: entry.key, published: false, canViewDm, view: "summary", expires: Date.now() + 20 * 60_000 });
     return this.renderHelpComponents(id, entry, canViewDm);
+  }
+
+  helpTopicComponents(content: string, owner: string): unknown[] {
+    this.cleanup();
+    const id = randomUUID();
+    const action: HelpTopicAction = { owner, content, published: false, expires: Date.now() + 20 * 60_000 };
+    this.helpTopicActions.set(id, action);
+    return this.renderHelpTopicComponents(id, action);
   }
 
   async handle(interaction: FeatureInteraction): Promise<boolean> {
     const custom = interaction.data?.custom_id;
     if (![3, 5].includes(interaction.type) || !custom) return false;
+    if (custom.startsWith("ddtopic:")) return this.handleHelpTopic(interaction, custom.slice(8));
     if (custom.startsWith("ddhelp:")) return this.handleHelp(interaction, custom.slice(7));
     if (!custom.startsWith("ddc:") && !custom.startsWith("ddd:") && !custom.startsWith("ddq:") && !custom.startsWith("ddg:") && !custom.startsWith("ddh:")) return false;
     const [, id, action, revisionText] = custom.split(":");
@@ -366,11 +377,13 @@ export class DndInteractions {
       const selected = Number(interaction.data?.values?.[0]);
       const detail = dndHelpDetails(entry)[selected];
       if (!detail) throw new Error("找不到這項 D&D 特性");
+      action.view = "detail";
       await deferComponentUpdate(interaction);
       await updateDeferredComponentMessage(this.applicationId, interaction, formatDndHelpDetail(entry, detail), this.renderHelpComponents(id, entry, action.canViewDm));
       return true;
     }
     if (command === "summary") {
+      action.view = "summary";
       await deferComponentUpdate(interaction);
       await updateDeferredComponentMessage(this.applicationId, interaction, formatDndHelpSummary(entry), this.renderHelpComponents(id, entry, action.canViewDm));
       return true;
@@ -401,6 +414,30 @@ export class DndInteractions {
     return true;
   }
 
+  private async handleHelpTopic(interaction: FeatureInteraction, value: string): Promise<boolean> {
+    const [id, command] = value.split(":");
+    const action = this.helpTopicActions.get(id ?? "");
+    if (!action || action.expires < Date.now() || actorId(interaction, false) !== action.owner) {
+      await replyInteraction(this.applicationId, interaction, ["這個 D&D 主條目已過期或不是你的操作。"], true);
+      return true;
+    }
+    if (command !== "public") return false;
+    if (action.published) {
+      await replyInteraction(this.applicationId, interaction, ["這條主題導覽已經公開過了。"], true);
+      return true;
+    }
+    await deferComponentUpdate(interaction);
+    await sendInteractionFollowup(this.applicationId, interaction.token, action.content);
+    action.published = true;
+    action.expires = Date.now() + 20 * 60_000;
+    await updateDeferredComponentMessage(this.applicationId, interaction, interaction.message?.content ?? action.content, this.renderHelpTopicComponents(id!, action));
+    return true;
+  }
+
+  private renderHelpTopicComponents(id: string, action: HelpTopicAction): unknown[] {
+    return [row({ ...button(action.published ? "已公開" : "公開這條規則", `ddtopic:${id}:public`, 1), disabled: action.published })];
+  }
+
   private renderHelpComponents(id: string, entry: CocHelpEntry, canViewDm: boolean): unknown[] {
     const action = this.helpActions.get(id);
     const details = dndHelpDetails(entry);
@@ -414,9 +451,9 @@ export class DndInteractions {
       options: details.map((detail, index) => ({ label: detail.label.slice(0, 100), value: String(index) })),
     }));
     const buttons: unknown[] = [
-      { ...button(action?.published ? "已公開摘要" : "公開精簡摘要", `ddhelp:${id}:public`, 1), disabled: Boolean(action?.published) },
-      button("回到摘要", `ddhelp:${id}:summary`, 2),
+      { ...button(action?.published ? "已公開" : "公開這條規則", `ddhelp:${id}:public`, 1), disabled: Boolean(action?.published) },
     ];
+    if (action?.view === "detail") buttons.push(button("回到摘要", `ddhelp:${id}:summary`, 2));
     if (canViewDm && isDndMonsterHpEntry(entry)) buttons.push(button("DM：怪物血量", `ddhelp:${id}:dm`, 2));
     components.push(row(...buttons));
     return components;
@@ -426,6 +463,7 @@ export class DndInteractions {
     const now = Date.now();
     for (const [id, panel] of this.panels) if (panel.expires < now) this.panels.delete(id);
     for (const [id, action] of this.helpActions) if (action.expires < now) this.helpActions.delete(id);
+    for (const [id, action] of this.helpTopicActions) if (action.expires < now) this.helpTopicActions.delete(id);
   }
 }
 

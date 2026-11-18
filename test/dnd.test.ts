@@ -13,7 +13,8 @@ import {
 import { SequenceRandomSource } from "../src/rng.ts";
 import { DndInteractions } from "../src/dnd/interactions.ts";
 import { loadDndHelp } from "../src/dnd/help.ts";
-import { dndHelpDetails, formatDndBroadCategory, formatDndCategory, formatDndHelpSummary, formatDndPublicSummary } from "../src/dnd/help-presentation.ts";
+import { findDndCatalogEntry } from "../src/dnd/catalog.ts";
+import { dndHelpDetails, formatDndBroadCategory, formatDndCategory, formatDndHelpSummary, formatDndPublicSummary, resolveDndBroadCategory } from "../src/dnd/help-presentation.ts";
 import { formatDndMonsterHp, isDndMonsterHpEntry, suggestDndMonsterHp } from "../src/dnd/monster-hp.ts";
 import type { FeatureInteraction } from "../src/discord/feature-interactions.ts";
 
@@ -187,7 +188,7 @@ test("D&D growth 面板預填角色、調整後原地顯示本級選擇並可查
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("D&D 長詞條先顯示摘要，分類優先建議常見核心項目", async () => {
+test("D&D 所有種族都先顯示摘要，分類只推薦核心項目", async () => {
   const help = await loadDndHelp();
   const tiefling = help.get("提夫林")!;
   const summary = formatDndHelpSummary(tiefling);
@@ -195,15 +196,74 @@ test("D&D 長詞條先顯示摘要，分類優先建議常見核心項目", asyn
   assert.doesNotMatch(summary, /你在看距離你60尺範圍內/u);
   assert.ok(summary.length < 700);
   assert.deepEqual(dndHelpDetails(tiefling).map((detail) => detail.label), ["年齡", "陣營", "體型", "黑暗視覺", "煉獄抗性", "煉獄傳承", "語言"]);
+  for (const key of ["人類", "矮人", "精靈", "半身人", "龍裔", "侏儒", "半精靈", "半獸人", "提夫林"]) {
+    const entry = help.get(key)!;
+    const card = formatDndHelpSummary(entry);
+    assert.match(card, new RegExp(`\\*\\*${key}\\*\\*`, "u"));
+    assert.match(card, /分類：/u);
+    assert.ok(card.length < 700, `${key} 應顯示精簡摘要`);
+    assert.doesNotMatch(card, /【規則資料】/u);
+  }
+  assert.match(formatDndHelpSummary(help.get("人類")!), /可查特性：年齡、陣營、體型、語言/u);
+  assert.doesNotMatch(formatDndHelpSummary(help.get("人類")!), /人類在近二十歲時成年/u);
 
   const category = help.search("種族");
   assert.equal(category.type, "category");
   const text = formatDndCategory(help, category as Extract<typeof category, { type: "category" }>);
-  assert.match(text, /常見建議：人類、矮人、精靈、半身人[^]*其他分類：艾伯倫居民/u);
-  assert.ok(text.indexOf("常見建議") < text.indexOf("艾伯倫居民"));
-  assert.match(formatDndBroadCategory(help, "職業")!, /常見建議：野蠻人、吟遊詩人、牧師[^]*其他分類：2014、2024、角色發展/u);
-  assert.match(formatDndBroadCategory(help, "法術")!, /常見建議：魔法飛彈、護盾術、治療傷勢/u);
-  assert.match(formatDndBroadCategory(help, "專長")!, /常見建議：幸運、擒抱者、哨兵/u);
+  assert.match(text, /種族（2014）／物種（2024）[^]*想了解可以查：人類、矮人、精靈、半身人[^]*種族說明：混合祖源/u);
+  assert.doesNotMatch(text, /艾伯倫居民|龍紋/u);
+  assert.match(formatDndBroadCategory(help, "職業")!, /職業決定角色[^]*想了解可以查：野蠻人、吟遊詩人、牧師[^]*其他分類：2014、2024、角色發展/u);
+  assert.match(formatDndBroadCategory(help, "技能")!, /18 項標準技能[^]*想了解可以查：運動、特技、巧手、隱匿[^]*察覺[^]*說服/u);
+  assert.match(formatDndBroadCategory(help, "法術")!, /想了解可以查：魔法飛彈、護盾術、治療傷勢/u);
+  assert.match(formatDndBroadCategory(help, "專長")!, /想了解可以查：幸運、擒抱者、哨兵/u);
+  assert.ok(resolveDndBroadCategory(help, "技能"));
+
+  const bard = findDndCatalogEntry(help, "職業", { term: "吟遊詩人", version: "2014" })!;
+  const levels = dndHelpDetails(bard);
+  assert.ok(levels.length > 1);
+  assert.match(levels[0]!.body, /^1級｜/u);
+  assert.doesNotMatch(levels[0]!.body, /^2級｜/mu);
+  assert.match(formatDndHelpSummary(bard), /可查等級／特性：[^\n]+共 \d+ 項/u);
+});
+
+test("D&D 主條目可公開但不建立延續查詢按鈕，回到摘要只在展開後出現", async () => {
+  const calls: Array<{ url: string; body: any }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    calls.push({ url: String(input), body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const help = await loadDndHelp();
+    const controller = new DndInteractions("app", help);
+    const base = { guild_id: "guild", channel_id: "channel", member: { user: { id: "user" } } };
+    const guide = formatDndBroadCategory(help, "種族")!;
+    const topic = controller.helpTopicComponents(guide, "user") as any[];
+    assert.ok(componentId(topic, "公開這條規則"));
+    assert.throws(() => componentId(topic, "人類"), /找不到按鈕/u);
+    assert.throws(() => componentWithPlaceholder(topic, "直接選擇推薦詞條"), /找不到選單/u);
+
+    await controller.handle(interaction("topic-public", 3, { ...base, data: { custom_id: componentId(topic, "公開這條規則") }, message: { content: guide } } as any));
+    const publicCall = calls.find((call) => /\/webhooks\/app\/token-topic-public$/u.test(call.url) && call.body?.content);
+    assert.equal(publicCall?.body.content, guide);
+    assert.equal(componentId(calls.at(-1)!.body.components, "已公開").startsWith("ddtopic:"), true);
+
+    calls.length = 0;
+    const humanEntry = help.get("人類")!;
+    const humanComponents = controller.helpComponents(humanEntry, "user", false) as any[];
+    assert.throws(() => componentId(humanComponents, "回到摘要"), /找不到按鈕/u);
+
+    const detail = componentWithPlaceholder(humanComponents, "選一項特性查看詳細");
+    await controller.handle(interaction("human-detail", 3, { ...base, data: { custom_id: detail.custom_id, values: ["0"] } }));
+    const expanded = calls.at(-1)!.body;
+    assert.match(expanded.content, /特性｜年齡/u);
+    assert.ok(componentId(expanded.components, "回到摘要"));
+
+    await controller.handle(interaction("human-summary", 3, { ...base, data: { custom_id: componentId(expanded.components, "回到摘要") } }));
+    const returned = calls.at(-1)!.body;
+    assert.doesNotMatch(returned.content, /特性｜年齡/u);
+    assert.throws(() => componentId(returned.components, "回到摘要"), /找不到按鈕/u);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("D&D 怪物 HP 依等級與體魄提供可調整的私密建議", async () => {
@@ -259,7 +319,7 @@ test("D&D 生物的 DM 怪物血量面板可選等級、微調與手填，公開
     assert.match(calls.at(-1)!.body.content, /戰鬥等級：8[\s\S]*採用最大 HP：65/u);
 
     calls.length = 0;
-    const publicId = componentId(components, "公開精簡摘要");
+    const publicId = componentId(components, "公開這條規則");
     await controller.handle(interaction("public-summary", 3, { ...base, data: { custom_id: publicId, }, message: { content: formatDndHelpSummary(elf) } } as any));
     const publicCall = calls.find((call) => /\/webhooks\/app\/token-public-summary$/u.test(call.url) && call.body?.content);
     assert.ok(publicCall);

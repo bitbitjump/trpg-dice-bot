@@ -3,20 +3,49 @@ import { formatHelpEntry } from "../coc/help.ts";
 import { isDndMonsterHpEntry } from "./monster-hp.ts";
 
 export type DndHelpDetail = { label: string; body: string };
+export type DndHelpCategoryResult = Extract<HelpSearchResult, { type: "category" }>;
 
 const SUMMARY_KINDS = new Set(["species", "class", "subclass", "background", "creature", "monster", "npc"]);
 const COMMON_SUGGESTIONS: ReadonlyArray<{ matches: RegExp; entries: readonly string[] }> = [
   { matches: /(?:玩家)?種族/u, entries: ["人類", "矮人", "精靈", "半身人", "龍裔", "侏儒", "半精靈", "半獸人", "提夫林"] },
   { matches: /職業/u, entries: ["野蠻人", "吟遊詩人", "牧師", "德魯伊", "戰士", "武僧", "聖騎士", "遊俠", "遊蕩者", "術士", "契術師", "法師"] },
   { matches: /背景/u, entries: ["侍僧", "罪犯", "民間英雄", "貴族", "學者", "士兵", "隱士", "外鄉人"] },
+  { matches: /技能/u, entries: ["運動", "特技", "巧手", "隱匿", "奧秘", "歷史", "調查", "自然", "宗教", "馴獸", "洞悉", "醫藥", "察覺", "求生", "欺瞞", "威嚇", "表演", "說服"] },
   { matches: /法術/u, entries: ["魔法飛彈", "護盾術", "治療傷勢", "治療真言", "偵測魔法", "人類定身術", "火球術", "反制法術", "解除魔法"] },
   { matches: /專長/u, entries: ["警覺", "幸運", "擒抱者", "強韌", "哨兵", "戰地施法者"] },
   { matches: /生物|怪物/u, entries: ["哥布林", "獸人", "狼", "骷髏", "殭屍", "食人魔", "梟熊", "巨魔"] },
 ];
-const BROAD_LABELS = new Set(["種族", "玩家種族", "職業", "背景", "法術", "專長", "生物", "怪物"]);
+const BROAD_LABELS = new Set(["種族", "玩家種族", "職業", "背景", "技能", "法術", "專長", "生物", "怪物"]);
+const CATEGORY_INTROS: ReadonlyArray<{ matches: RegExp; paragraphs: readonly string[] }> = [
+  { matches: /(?:玩家)?種族/u, paragraphs: [
+    "種族（2014）／物種（2024）描述角色的生理祖源與天生特性；文化、故鄉、家庭和個性不必由物種決定。",
+    "骰塔預設先列 2014 核心種族。混合祖源另作車卡解釋；世界觀限定選項只有主動搜尋時才會出現。",
+  ] },
+  { matches: /技能/u, paragraphs: [
+    "技能描述角色在特定活動上的訓練。DM 依角色實際行動選擇能力值，再判斷技能熟練是否適用；技能名稱不是只能用固定屬性的動作清單。",
+    "18 項標準技能涵蓋體能、知識、感官與社交。查單一技能可看常見用途，再由 DM 依場景決定 DC 與採用的能力值。",
+  ] },
+  { matches: /職業/u, paragraphs: [
+    "職業決定角色的生命骰、核心能力、熟練、升級進程與多數戰鬥定位；職業分支會在指定等級加入更專門的能力。",
+    "可先查核心職業，再用 `/dd growth` 依目標等級確認本級新能力、法術環級與必須做的選擇。",
+  ] },
+  { matches: /背景/u, paragraphs: [
+    "背景描述角色成為冒險者以前的生活與訓練，通常提供技能、工具、語言、裝備或背景能力；它和自由撰寫的背景故事可以互相補充。",
+  ] },
+  { matches: /法術/u, paragraphs: [
+    "法術可依職業、環級與學派查詢。施放時間、射程、構材、專注、持續時間及升環效果都以單一法術條目為準。",
+  ] },
+  { matches: /專長/u, paragraphs: [
+    "專長是可選的角色能力；是否開放、取得時機與先決條件由採用版本、職業進程及 DM 決定。",
+  ] },
+  { matches: /生物|怪物/u, paragraphs: [
+    "生物與怪物條目用來辨識可遭遇的生物、族群與常見特徵。任何玩家物種也可能成為敵人或 NPC，不會被排除在戰鬥用途之外。",
+    "公開卡只提供辨識與敘事摘要；目前團務的 DM 可從單一生物詞條開啟私密怪物 HP 面板，依等級與體魄調整本場數值。",
+  ] },
+];
 
 export function shouldSummarizeDndHelp(entry: CocHelpEntry): boolean {
-  return SUMMARY_KINDS.has(entry.kind) && entry.publicText.length > 650;
+  return SUMMARY_KINDS.has(entry.kind);
 }
 
 export function dndHelpDetails(entry: CocHelpEntry): DndHelpDetail[] {
@@ -36,12 +65,13 @@ export function formatDndHelpSummary(entry: CocHelpEntry): string {
   if (intro) lines.push(intro);
   lines.push(`分類：${safe(entry.category.replaceAll("/", " › "))}`);
   if (details.length) {
-    lines.push(`可查特性：${details.map((detail) => safe(detail.label)).join("、")}`);
+    const visible = details.slice(0, 8).map((detail) => safe(detail.label)).join("、");
+    lines.push(`可查${entry.kind === "class" || entry.kind === "subclass" ? "等級／特性" : "特性"}：${visible}${details.length > 8 ? `等（共 ${details.length} 項）` : ""}`);
     lines.push(isDndMonsterHpEntry(entry)
       ? "從下方選單一次查看一項；怪物 HP 由 DM 私密面板調整。"
       : "從下方選單一次查看一項，避免一次貼出整篇內容。");
   }
-  if (entry.related.length) lines.push(`相關：${entry.related.slice(0, 8).map(safe).join("、")}`);
+  if (entry.related.length) lines.push(`想了解可以查：${entry.related.slice(0, 8).map(safe).join("、")}`);
   return fit(lines.join("\n"), 1_850);
 }
 
@@ -58,27 +88,38 @@ export function formatDndHelpDetail(entry: CocHelpEntry, detail: DndHelpDetail):
 
 export function formatDndCategory(
   index: CocHelpIndex,
-  result: Extract<HelpSearchResult, { type: "category" }>,
+  result: DndHelpCategoryResult,
 ): string {
   const lines = [`**D&D｜${safe(result.label)}**`];
-  const preferred = COMMON_SUGGESTIONS.find((group) => group.matches.test(result.label));
-  const common = preferred?.entries.filter((key) => Boolean(index.get(key))).slice(0, 12) ?? [];
-  if (common.length) lines.push(`常見建議：${common.map(safe).join("、")}`);
-  if (result.categories.length) lines.push(`其他分類：${result.categories.slice(0, 10).map((item) => safe(item.split("/").at(-1) ?? item)).join("、")}`);
-  const commonSet = new Set(common);
-  const more = result.entries.filter((entry) => !commonSet.has(entry)).slice(0, common.length ? 8 : 16);
+  const intro = CATEGORY_INTROS.find((item) => item.matches.test(result.label));
+  const authored = index.get(result.label);
+  if (authored && ["topic", "guide"].includes(authored.kind)) {
+    lines.push(authored.publicText, ...(intro?.paragraphs.slice(1) ?? []));
+  } else if (intro) lines.push(...intro.paragraphs);
+  const common = commonSuggestions(index, result.label);
+  if (common.length) lines.push("", `想了解可以查：${common.map(safe).join("、")}`);
+  const speciesListing = /(?:玩家)?種族/u.test(result.label);
+  if (speciesListing && index.get("混合祖源")) lines.push("種族說明：混合祖源");
+  const categories = result.categories.filter((category) => !isCampaignSpecificCategory(category));
+  if (categories.length) lines.push(`其他分類：${categories.slice(0, 10).map((item) => safe(item.split("/").at(-1) ?? item)).join("、")}`);
+  const commonSet = new Set([...common, ...(speciesListing ? ["混合祖源"] : [])]);
+  const more = result.entries.filter((key) => !commonSet.has(key) && !isCampaignSpecificEntry(index.get(key))).slice(0, common.length ? 8 : 16);
   if (more.length) lines.push(`${common.length ? "更多詞條" : "可查詞條"}：${more.map(safe).join("、")}`);
-  lines.push("用 `/dd help term:<具體詞條>` 開啟精簡卡，再從選單查看單項內容。");
+  lines.push("請用 `/dd help term:<具體詞條>` 開啟精簡卡，再逐項查看內容。");
   return fit(lines.join("\n"), 1_900);
 }
 
-export function formatDndBroadCategory(index: CocHelpIndex, term: string | undefined): string | undefined {
+export function resolveDndBroadCategory(index: CocHelpIndex, term: string | undefined): DndHelpCategoryResult | undefined {
   const label = term?.normalize("NFKC").trim();
   if (!label || !BROAD_LABELS.has(label)) return undefined;
   const searched = index.search(label);
-  if (searched.type === "category") return formatDndCategory(index, searched);
-  const listing = index.browse(label);
-  return formatDndCategory(index, { type: "category", label, ...listing });
+  if (searched.type === "category") return searched;
+  return { type: "category", label, ...index.browse(label) };
+}
+
+export function formatDndBroadCategory(index: CocHelpIndex, term: string | undefined): string | undefined {
+  const result = resolveDndBroadCategory(index, term);
+  return result ? formatDndCategory(index, result) : undefined;
 }
 
 function namedSections(text: string): DndHelpDetail[] {
@@ -122,4 +163,22 @@ function fit(text: string, max: number): string {
 
 function safe(value: string): string {
   return value.replace(/([\\`*_{}\[\]()#+\-.!|>])/gu, "\\$1").replace(/@/gu, "＠");
+}
+
+function isCampaignSpecificCategory(category: string): boolean {
+  return /艾伯倫|龍紋|Eberron|ERLW/iu.test(category);
+}
+
+function isCampaignSpecificEntry(entry?: CocHelpEntry): boolean {
+  return Boolean(entry && (
+    isCampaignSpecificCategory(entry.category)
+    || /龍紋/u.test(entry.key)
+    || /世界觀限定/u.test(entry.notes ?? "")
+  ));
+}
+
+function commonSuggestions(index: CocHelpIndex, label: string): string[] {
+  const preferred = COMMON_SUGGESTIONS.find((group) => group.matches.test(label));
+  const limit = /技能/u.test(label) ? 18 : 12;
+  return preferred?.entries.filter((key) => Boolean(index.get(key))).slice(0, limit) ?? [];
 }

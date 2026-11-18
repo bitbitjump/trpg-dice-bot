@@ -54,11 +54,11 @@ export const DND_EXPLANATION = `<section class="guide-instructions" aria-labelle
     <p><code>/dd build</code> 保留給既有使用者，用來查看從 1 級累積到指定等級的能力；新的逐級升級流程以 <code>/dd growth</code> 為主。</p>
     <p><code>/dd spell class:法師 level:3 school:塑能</code> 依職業、環級、學派與版次列出法術；<code>/dd spell term:人類定身術</code> 會展開施法時間、射程、構材、持續時間、效果、升環、職業及來源。</p>
     <p><code>/dd feat term:擒抱者</code> 查 2014 SRD 專長；<code>/dd feat category:起源 version:2024</code> 瀏覽新版起源專長。</p>
-    <p><code>/dd class term:法師</code>、<code>/dd class term:塑能學派</code>、<code>/dd species term:人類</code>、<code>/dd background term:侍僧</code> 分別展開完整職業／分支、種族／亞種及背景資料。</p>
+    <p><code>/dd class term:法師</code>、<code>/dd class term:塑能學派</code>、<code>/dd species term:人類</code>、<code>/dd background term:侍僧</code> 會先顯示精簡卡，再從選單一次查看一個等級或一項特性，避免一次貼出整篇資料。</p>
     <p><code>/dd choose kind:法術 name:火球術</code> 把選擇保存到 Discord 角色設定；也能保存專長、技能、特性／Buff 與職業分支，<code>action</code> 可改成移除。</p>
     <p><code>/dd damage dice:1d8 ability:3</code> 會列出每顆傷害骰與各修正來源。重擊時把 <code>critical</code> 選為是。</p>
     <p><code>/dd death</code> 開啟死亡豁免面板；每次擲骰都在同一則訊息累積成功與失敗。</p>
-    <p><code>/dd help term:優勢</code> 查規則。查「種族」「職業」「法術」等大分類時會先列常見選項；長詞條先顯示短摘要，再從私密面板一次展開一項。生物與玩家物種都能由 DM 開啟私密怪物 HP 面板，選 1–20 級、體魄基準後再按鈕微調或手填；公開按鈕只送出摘要，不會公開血量。預設是 2014 舊版；需要新版時在有 <code>version</code> 的指令選 2024，或在詞條名稱加「2024／新版」。</p>
+    <p><code>/dd help term:優勢</code> 查規則。查「種族」「職業」「技能」「法術」等大分類時會先列常見選項；再輸入具體詞條即可開啟精簡卡，世界觀限定內容需主動搜尋。所有種族與長詞條都先顯示短摘要，再從私密面板一次展開一項並返回摘要。生物與玩家物種都能由 DM 開啟私密怪物 HP 面板，選 1–20 級、體魄基準後再按鈕微調或手填；公開按鈕只送出摘要，不會公開血量。預設是 2014 舊版；需要新版時在有 <code>version</code> 的指令選 2024，或在詞條名稱加「2024／新版」。</p>
     <p><a href="/rules?system=dnd">前往 D&D 詞條查詢</a></p>
     <p>角卡只做匿名唯讀匯入；Discord 內的角色選擇保存在你與 Bot 的私訊附件，不會回寫 Google Sheet。</p>
   </div>
