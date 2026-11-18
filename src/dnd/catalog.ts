@@ -31,8 +31,8 @@ export function formatDndGrowth(help: CocHelpIndex, request: DndGrowthRequest): 
   if (missing.length) return [
     `**【D&D ${version}｜升級支援】**`,
     `還需要：${missing.join("、")}`,
-    "按「調整角色」填入職業、分支（可留空）、種族、背景（可留空）與升到的等級。",
-    request.fromSheet ? "已從角卡預填能辨識的欄位；你仍可手動修改。" : "若先使用 `/dd login`，下次開啟時會自動預填角卡內容。",
+    "-# 按「調整角色」填入職業、分支（可留空）、種族、背景（可留空）與升到的等級。",
+    request.fromSheet ? "-# 已從角卡預填能辨識的欄位；你仍可手動修改。" : "-# 若先使用 `/dd login`，下次開啟時會自動預填角卡內容。",
   ].join("\n");
 
   const className = clean(request.className)!;
@@ -89,8 +89,8 @@ export function formatDndGrowth(help: CocHelpIndex, request: DndGrowthRequest): 
   if (choices.length) for (const choice of [...new Set(choices)]) lines.push(`- ${choice}`);
   else lines.push("- SRD 進程沒有標示本級必選項目。若使用非 SRD 擴充內容，請再核對該來源書。");
   const highestSpellLevel = highestAvailableSpellLevel(classMeta.tables ?? [], level);
-  if (highestSpellLevel !== undefined) lines.push("", `法術按鈕會列出目前最高可用的 ${highestSpellLevel} 環職業法術；也可用 \`/dd spell\` 自行改環級。`);
-  if (request.fromSheet) lines.push("已從綁定角卡預填可辨識欄位；「調整角色」仍可手動修改。本面板不會回寫 Google Sheet。");
+  if (highestSpellLevel !== undefined) lines.push("", `-# 法術按鈕會列出目前最高可用的 ${highestSpellLevel} 環職業法術；也可用 \`/dd spell\` 自行改環級。`);
+  if (request.fromSheet) lines.push("-# 已從綁定角卡預填可辨識欄位；「調整角色」仍可手動修改。本面板不會回寫 Google Sheet。");
   return lines.join("\n");
 }
 
@@ -149,8 +149,8 @@ export function formatDndBuild(help: CocHelpIndex, request: DndBuildRequest, she
   for (const item of subclassFeatures) lines.push(`- ${item.level} 級（分支）：${item.features}`);
   if (subclass && !subclassEntry) lines.push("", `找不到「${subclass}」的 ${version} SRD 分支資料；名稱仍保留為角色選擇，但不臆造能力。`);
   const choiceLevels = [...features, ...subclassFeatures].filter((item) => /選擇|分支|專長|戰鬥風格|法術|祈願|超魔|武器精通/u.test(item.features));
-  if (choiceLevels.length) lines.push("", `需要留意的選擇：${choiceLevels.map((item) => `${item.level}級`).join("、")}。可再用 \`/dd spell\`、\`/dd feat\` 或 \`/dd help\` 查內容。`);
-  if (sheet) lines.push("", "已從綁定角卡預填可辨識欄位；斜線指令中手動填的值會覆蓋預填。", "Discord 內的選擇只保存在 Bot 的角色設定，不會回寫 Google Sheet。");
+  if (choiceLevels.length) lines.push("", `需要留意的選擇：${choiceLevels.map((item) => `${item.level}級`).join("、")}。`, "-# 可用 `/dd spell`、`/dd feat` 或 `/dd help` 查內容。");
+  if (sheet) lines.push("", "-# 已從綁定角卡預填可辨識欄位；斜線指令中手動填的值會覆蓋預填。", "-# Discord 內的選擇只保存在 Bot 的角色設定，不會回寫 Google Sheet。");
   return lines.join("\n");
 }
 
@@ -208,7 +208,7 @@ function formatCatalog(help: CocHelpIndex, root: string, filter: DndCatalogFilte
   for (const entry of matches) { const group = entry.category.split("/").slice(1).join("／") || label; const list = grouped.get(group) ?? []; list.push(entry.key); grouped.set(group, list); }
   const lines = [`**D&D ${label}｜${filters}**`, `共 ${matches.length} 項（${version === "2014" ? "SRD 5.1" : "SRD 5.2.1"}）`];
   for (const [group, names] of grouped) lines.push("", `**${group}**`, names.join("、"));
-  lines.push("", hint);
+  lines.push("", `-# ${hint}`);
   return lines.join("\n");
 }
 
@@ -263,7 +263,7 @@ function highestAvailableSpellLevel(tables: ProgressionTable[], level: number): 
 function formatSubclassCatalog(help: CocHelpIndex, className: string, version: DndEdition): string {
   const entries = subclassEntries(help, className, version);
   if (!entries.length) return `**D&D ${version}｜${className}職業分支**\n目前 SRD 沒有收錄這個職業可用的分支；不代表其他正式規則書沒有。`;
-  return [`**D&D ${version}｜${className}職業分支**`, ...entries.map((entry) => `- ${entry.key}`), "", "用 `/dd class term:<分支名稱>` 展開完整內容。"].join("\n");
+  return [`**D&D ${version}｜${className}職業分支**`, ...entries.map((entry) => `- ${entry.key}`), "", "-# 用 `/dd class term:<分支名稱>` 展開完整內容。"].join("\n");
 }
 function subclassEntries(help: CocHelpIndex, className: string, version: DndEdition): CocHelpEntry[] {
   return help.allEntries().filter((entry) => entry.category.startsWith(`職業/${version}/職業分支/`) && entry.related.some((item) => normalizeHelpTerm(item) === normalizeHelpTerm(className)));
