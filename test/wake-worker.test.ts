@@ -56,6 +56,8 @@ test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", asyn
     assert.equal(payload.type, 4);
     assert.equal(payload.data.flags, 64);
     assert.match(payload.data.content, /約一分鐘/u);
+    assert.match(payload.data.content, /dice-tower-bitbitjump-oregon\.onrender\.com/u);
+    assert.doesNotMatch(payload.data.content, /dice-tower-bitbitjump\.onrender\.com/u);
     await Promise.all(pending);
     assert.equal(requests.length, 0);
     assert.equal(queued.length, 1);

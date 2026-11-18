@@ -5,10 +5,6 @@ import { loadSrdHelpEntries } from "./srd-help.ts";
 
 export const DND_HELP_FILES = [
   "dnd_規則詞條.csv",
-  "dnd_生物.csv",
-  "dnd_職業.csv",
-  "dnd_工具.csv",
-  "dnd_世界觀.csv",
 ] as const;
 
 export function loadDndHelp(): Promise<CocHelpIndex> {

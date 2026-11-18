@@ -206,7 +206,7 @@ export const COMMANDS = [
         { type: STRING, name: "category", description: "專長分類", required: false, choices: ["起源", "一般", "戰鬥風格", "史詩恩惠"].map((value) => ({ name: value, value })) },
         { type: STRING, name: "version", description: "預設 2014 舊版", required: false, choices: [{ name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" }] },
       ] },
-      { type: SUBCOMMAND, name: "class", description: "查完整職業或職業分支資料", options: [
+      { type: SUBCOMMAND, name: "class", description: "查職業或分支；逐級內容分項展開", options: [
         { type: STRING, name: "term", description: "職業或分支名稱；省略時列出全部", required: false, max_length: 100 },
         { type: STRING, name: "version", description: "預設 2014 舊版", required: false, choices: [{ name: "2014 舊版（預設）", value: "2014" }, { name: "2024 新版", value: "2024" }] },
       ] },

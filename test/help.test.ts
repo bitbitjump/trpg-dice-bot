@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CocHelpIndex, formatHelpEntry, formatKpReference, formatPublicHelpEntry, isDelayedStatBlock, normalizeHelpTerm } from "../src/coc/help.ts";
 import { MonsterPresetIndex } from "../src/coc/monster-presets.ts";
-import { loadDndHelp } from "../src/dnd/help.ts";
+import { DND_HELP_FILES, loadDndHelp } from "../src/dnd/help.ts";
 
 test("D&D CSV 合併為同一個 Discord 與網站搜尋索引", async () => {
+  assert.deepEqual(DND_HELP_FILES, ["dnd_規則詞條.csv"]);
   const help = await loadDndHelp();
   assert.ok(help.count() >= 200);
   assert.equal(help.search("Advantage").type, "entry");

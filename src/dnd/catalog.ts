@@ -163,15 +163,25 @@ export function formatFeatCatalog(help: CocHelpIndex, filter: DndCatalogFilter):
 }
 
 export function formatClassCatalog(help: CocHelpIndex, filter: DndCatalogFilter): string {
-  return formatCatalog(help, "職業", filter, "職業／分支", "請用 `/dd class term:<名稱>` 展開完整職業或分支能力。");
+  return formatCatalog(help, "職業", filter, "職業／分支", "請用 `/dd class term:<名稱>` 開啟精簡卡，再一次查看一個等級或特性。");
 }
 
 export function formatSpeciesCatalog(help: CocHelpIndex, filter: DndCatalogFilter): string {
-  return formatCatalog(help, "生物/玩家種族", filter, "種族", "請用 `/dd species term:<種族名稱>` 展開完整種族特性。");
+  return formatCatalog(help, "生物/玩家種族", filter, "種族", "請用 `/dd species term:<種族名稱>` 開啟精簡卡，再一次查看一項種族特性。");
 }
 
 export function formatBackgroundCatalog(help: CocHelpIndex, filter: DndCatalogFilter): string {
-  return formatCatalog(help, "背景", filter, "背景", "請用 `/dd background term:<背景名稱>` 展開完整背景利益。");
+  return formatCatalog(help, "背景", filter, "背景", "請用 `/dd background term:<背景名稱>` 開啟精簡卡，再一次查看一項背景利益。");
+}
+
+export function findDndCatalogEntry(help: CocHelpIndex, root: string, filter: DndCatalogFilter): CocHelpEntry | undefined {
+  const version = filter.version ?? "2014";
+  const term = filter.term?.trim();
+  if (!term) return undefined;
+  const entries = help.allEntries().filter((entry) => entry.category === `${root}/${version}` || entry.category.startsWith(`${root}/${version}/`));
+  const comparable = (value: string) => normalizeHelpTerm(value).replace(/(?:（?2014）?|（?2024）?|舊版|新版)$/u, "");
+  const normalized = comparable(term);
+  return entries.find((entry) => [entry.key, ...entry.aliases].some((value) => comparable(value) === normalized));
 }
 
 function formatCatalog(help: CocHelpIndex, root: string, filter: DndCatalogFilter, label: string, hint: string): string {
@@ -180,7 +190,7 @@ function formatCatalog(help: CocHelpIndex, root: string, filter: DndCatalogFilte
   if (filter.term?.trim()) {
     const normalized = normalizeHelpTerm(filter.term);
     const comparable = (term: string) => normalizeHelpTerm(term).replace(/(?:（?2014）?|（?2024）?|舊版|新版)$/u, "");
-    const exact = entries.find((entry) => [entry.key, ...entry.aliases].some((term) => comparable(term) === comparable(normalized)));
+    const exact = findDndCatalogEntry(help, root, filter);
     if (exact) return formatHelpEntry(exact, false);
     const partial = entries.filter((entry) => [entry.key, ...entry.aliases].some((term) => comparable(term).includes(comparable(normalized))));
     if (!partial.length) throw new Error(`找不到這個 D&D ${label}。`);

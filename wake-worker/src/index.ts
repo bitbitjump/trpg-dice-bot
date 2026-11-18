@@ -1,7 +1,7 @@
 import { interactionCreatedAt, verifyDiscordSignature } from "../../src/discord/interaction-signature.ts";
 
 type WakeJob = { requestedAt: number; replyToken?: string };
-const wakePage = "https://dice-tower-bitbitjump.onrender.com/";
+const wakePage = "https://dice-tower-bitbitjump-oregon.onrender.com/";
 const wakeFailed = `骰塔還沒上線。可用網站繼續喚醒：${wakePage}`;
 const wakeReady = "✅ 骰塔已上線，可以回到聊天室使用其他指令。";
 const wakeJobLifetime = 4 * 60_000;
@@ -69,7 +69,7 @@ export default {
     } catch { /* Network failure is ambiguous: never automatically repeat a mutation. */ }
     context.waitUntil(Promise.resolve().then(() => env.WAKE_QUEUE.send({ requestedAt: receivedAt })).catch(() => console.error("Wake enqueue failed")));
     if (interaction.type === 4) return Response.json({ type: 8, data: { choices: [] } });
-    return discordMessage("骰塔尚未就緒，或這次連線未能確認送達，正在嘗試喚醒。請稍候確認有無結果，再使用指令；修改資料的操作請勿連點。\n也可開啟：https://dice-tower-bitbitjump.onrender.com/");
+    return discordMessage(`骰塔尚未就緒，或這次連線未能確認送達，正在嘗試喚醒。請稍候確認有無結果，再使用指令；修改資料的操作請勿連點。\n也可開啟：${wakePage}`);
   },
 
   async queue(batch: WakeBatch, env: WakeWorkerEnv): Promise<void> {

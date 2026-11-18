@@ -59,23 +59,24 @@ for (const data of classData) for (const item of data.class ?? []) {
 }
 
 const master = masterCsv ? routeMaster(parseCsv(await readFile(masterCsv, "utf8"))) : { rules: [], species: [], classes: [], tools: [], worlds: [] };
+const existing = routeMaster(await readRows("dnd_規則詞條.csv"));
 const masterContentFingerprints = new Set(Object.values(master).flat().map(contentFingerprint));
 const keepExisting = (item) => !isPriorGenerated(item) && !masterContentFingerprints.has(contentFingerprint(item));
 let rules = mergeRows([
   ...master.rules,
-  ...(await readRows("dnd_規則詞條.csv")).filter(keepExisting),
+  ...existing.rules.filter(keepExisting),
   ...(await readRows("dnd_法術.csv")).filter(keepExisting),
   ...(await readRows("dnd_背景.csv")).filter(keepExisting),
   ...(await readRows("dnd_專長.csv")).filter(keepExisting),
 ].map(normalize2024));
-let species = mergeRows([...master.species, ...(await readRows("dnd_生物.csv")).filter(keepExisting)].map(normalize2024));
+let species = mergeRows([...master.species, ...existing.species.filter(keepExisting)].map(normalize2024));
 let classes = mergeRows([
   ...master.classes,
-  ...(await readRows("dnd_職業.csv")).filter(keepExisting),
+  ...existing.classes.filter(keepExisting),
   ...(await readRows("dnd_職業進程.csv")).filter(keepExisting),
 ].map(normalize2024));
-let tools = mergeRows([...master.tools, ...(await readRows("dnd_工具.csv")).filter(keepExisting)]);
-let worlds = mergeRows([...master.worlds, ...(await readRows("dnd_世界觀.csv")).filter(keepExisting)]);
+let tools = mergeRows([...master.tools, ...existing.tools.filter(keepExisting)]);
+let worlds = mergeRows([...master.worlds, ...existing.worlds.filter(keepExisting)]);
 
 for (const item of rules) {
   if (item.key === "D&D 5e") item.public_text = "本資料庫同時收錄 2014 與 2024 的第五版規則。未特別指定時以 2014 舊版（SRD 5.1）為準；2024 新版會在名稱與分類明確標示。";
@@ -99,9 +100,7 @@ classes = mergeRows(classes);
 tools = mergeRows(tools);
 worlds = mergeRows(worlds);
 
-const outputs = new Map([
-  ["dnd_規則詞條.csv", rules], ["dnd_生物.csv", species], ["dnd_職業.csv", classes], ["dnd_工具.csv", tools], ["dnd_世界觀.csv", worlds],
-]);
+const outputs = new Map([["dnd_規則詞條.csv", mergeRows([...rules, ...species, ...classes, ...tools, ...worlds])]]);
 dedupeAll(outputs);
 for (const [name, rows] of outputs) {
   rows.sort((a, b) => a.category.localeCompare(b.category, "zh-Hant") || a.key.localeCompare(b.key, "zh-Hant"));

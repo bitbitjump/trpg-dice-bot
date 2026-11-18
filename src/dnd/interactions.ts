@@ -28,24 +28,32 @@ import {
 import { dndGrowthSubclassOptions, formatDndGrowthView, type DndGrowthRequest, type DndGrowthView } from "./catalog.ts";
 import {
   dndHelpDetails,
-  formatDndDmDetail,
   formatDndHelpDetail,
   formatDndHelpSummary,
   formatDndPublicSummary,
-  hasDndDmDetail,
 } from "./help-presentation.ts";
+import {
+  dndMonsterHpProfiles,
+  formatDndMonsterHp,
+  isDndMonsterHpEntry,
+  suggestDndMonsterHp,
+  type DndMonsterHpProfile,
+} from "./monster-hp.ts";
 
 type CheckPanel = { type: "check"; id: string; owner: string; guild?: string; channel?: string; request: DndCheckRequest; note?: string; revision: number; expires: number; result?: string };
 type DeathPanel = { type: "death"; id: string; owner: string; guild?: string; channel?: string; request: DndDeathRequest; revision: number; expires: number; last?: string; complete?: "stable" | "dead" | "revive" };
 type CatalogPanel = { type: "catalog"; id: string; owner: string; guild?: string; channel?: string; pages: string[]; page: number; revision: number; expires: number };
 type GrowthPanel = { type: "growth"; id: string; owner: string; guild?: string; channel?: string; request: DndGrowthRequest; view: DndGrowthView; page: number; revision: number; expires: number };
-type Panel = CheckPanel | DeathPanel | CatalogPanel | GrowthPanel;
-type PublicHelpAction = { owner: string; entryKey: string; published: boolean; canViewDm: boolean; expires: number };
+type MonsterHpPanel = { type: "monster-hp"; id: string; owner: string; guild?: string; channel?: string; entryKey: string; level: number; profile: DndMonsterHpProfile; adjustment: number; revision: number; expires: number };
+type Panel = CheckPanel | DeathPanel | CatalogPanel | GrowthPanel | MonsterHpPanel;
+type PublicHelpAction = { owner: string; entryKey: string; published: boolean; canViewDm: boolean; view: "summary" | "detail"; expires: number };
+type HelpTopicAction = { owner: string; content: string; published: boolean; expires: number };
 type CanViewDm = (interaction: FeatureInteraction, userId: string) => Promise<boolean>;
 
 export class DndInteractions {
   private readonly panels = new Map<string, Panel>();
   private readonly helpActions = new Map<string, PublicHelpAction>();
+  private readonly helpTopicActions = new Map<string, HelpTopicAction>();
   private readonly busy = new Set<string>();
   private readonly applicationId: string;
   private readonly help?: CocHelpIndex;
@@ -110,15 +118,24 @@ export class DndInteractions {
   helpComponents(entry: CocHelpEntry, owner: string, canViewDm = false): unknown[] {
     this.cleanup();
     const id = randomUUID();
-    this.helpActions.set(id, { owner, entryKey: entry.key, published: false, canViewDm, expires: Date.now() + 20 * 60_000 });
+    this.helpActions.set(id, { owner, entryKey: entry.key, published: false, canViewDm, view: "summary", expires: Date.now() + 20 * 60_000 });
     return this.renderHelpComponents(id, entry, canViewDm);
+  }
+
+  helpTopicComponents(content: string, owner: string): unknown[] {
+    this.cleanup();
+    const id = randomUUID();
+    const action: HelpTopicAction = { owner, content, published: false, expires: Date.now() + 20 * 60_000 };
+    this.helpTopicActions.set(id, action);
+    return this.renderHelpTopicComponents(id, action);
   }
 
   async handle(interaction: FeatureInteraction): Promise<boolean> {
     const custom = interaction.data?.custom_id;
     if (![3, 5].includes(interaction.type) || !custom) return false;
+    if (custom.startsWith("ddtopic:")) return this.handleHelpTopic(interaction, custom.slice(8));
     if (custom.startsWith("ddhelp:")) return this.handleHelp(interaction, custom.slice(7));
-    if (!custom.startsWith("ddc:") && !custom.startsWith("ddd:") && !custom.startsWith("ddq:") && !custom.startsWith("ddg:")) return false;
+    if (!custom.startsWith("ddc:") && !custom.startsWith("ddd:") && !custom.startsWith("ddq:") && !custom.startsWith("ddg:") && !custom.startsWith("ddh:")) return false;
     const [, id, action, revisionText] = custom.split(":");
     const panel = this.panels.get(id ?? "");
     if (!panel || panel.expires < Date.now() || actorId(interaction, false) !== panel.owner || panel.guild !== interaction.guild_id || panel.channel !== interaction.channel_id) {
@@ -133,7 +150,8 @@ export class DndInteractions {
     if (panel.type === "check") return this.handleCheck(interaction, panel, action ?? "");
     if (panel.type === "death") return this.handleDeath(interaction, panel, action ?? "");
     if (panel.type === "catalog") return this.handleCatalog(interaction, panel, action ?? "");
-    return this.handleGrowth(interaction, panel, action ?? "");
+    if (panel.type === "growth") return this.handleGrowth(interaction, panel, action ?? "");
+    return this.handleMonsterHp(interaction, panel, action ?? "");
   }
 
   private async handleCheck(interaction: FeatureInteraction, panel: CheckPanel, action: string): Promise<boolean> {
@@ -258,6 +276,69 @@ export class DndInteractions {
     return true;
   }
 
+  private async handleMonsterHp(interaction: FeatureInteraction, panel: MonsterHpPanel, action: string): Promise<boolean> {
+    const entry = this.help?.get(panel.entryKey);
+    if (!entry || !isDndMonsterHpEntry(entry)) throw new Error("找不到可調整的 D&D 生物詞條");
+    if (action === "edit" && interaction.type === 3) {
+      const hp = Math.max(1, suggestDndMonsterHp(panel.level, panel.profile).hp + panel.adjustment);
+      await showInteractionModal(interaction, customId(panel, "submit"), "調整怪物 HP", [
+        field("level", "戰鬥等級（1–20）", String(panel.level), true, 2),
+        field("hp", "本場採用最大 HP", String(hp), true, 4),
+      ]);
+      return true;
+    }
+    if (action === "submit" && interaction.type === 5) {
+      const level = modalInteger(interaction, "level", "戰鬥等級");
+      if (level < 1 || level > 20) throw new Error("怪物戰鬥等級必須是 1–20。");
+      const hp = modalInteger(interaction, "hp", "最大 HP");
+      if (hp < 1 || hp > 9_999) throw new Error("最大 HP 必須是 1–9999。");
+      panel.level = level;
+      panel.adjustment = hp - suggestDndMonsterHp(level, panel.profile).hp;
+    } else if (interaction.type === 3 && action === "level") {
+      const level = Number(interaction.data?.values?.[0]);
+      if (!Number.isInteger(level) || level < 1 || level > 20) throw new Error("請選擇 1–20 的戰鬥等級。");
+      panel.level = level;
+    } else if (interaction.type === 3 && action === "profile") {
+      const profile = interaction.data?.values?.[0] as DndMonsterHpProfile | undefined;
+      if (!profile || !dndMonsterHpProfiles().some((item) => item.value === profile)) throw new Error("請選擇有效的體魄基準。");
+      panel.profile = profile;
+    } else if (interaction.type === 3 && action === "reset") {
+      panel.adjustment = 0;
+    } else if (interaction.type === 3 && /^adjust-[+-]?\d+$/u.test(action)) {
+      panel.adjustment += Number(action.slice(7));
+    } else return false;
+    panel.revision += 1;
+    await deferComponentUpdate(interaction);
+    const rendered = this.renderMonsterHp(panel, entry);
+    await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
+    return true;
+  }
+
+  private renderMonsterHp(panel: MonsterHpPanel, entry: CocHelpEntry): { content: string; components: unknown[] } {
+    const profiles = dndMonsterHpProfiles();
+    return {
+      content: formatDndMonsterHp(entry, panel.level, panel.profile, panel.adjustment),
+      components: [
+        row({
+          type: 3, custom_id: customId(panel, "level"), placeholder: "選擇戰鬥等級", min_values: 1, max_values: 1,
+          options: Array.from({ length: 20 }, (_, index) => ({ label: `${index + 1} 級`, value: String(index + 1), default: panel.level === index + 1 })),
+        }),
+        row({
+          type: 3, custom_id: customId(panel, "profile"), placeholder: "選擇體魄基準", min_values: 1, max_values: 1,
+          options: profiles.map((item) => ({ label: item.label, value: item.value, description: item.description, default: panel.profile === item.value })),
+        }),
+        row(
+          button("HP −10", customId(panel, "adjust--10"), 2),
+          button("HP −1", customId(panel, "adjust--1"), 2),
+          button("HP +1", customId(panel, "adjust-1"), 2),
+          button("HP +10", customId(panel, "adjust-10"), 2),
+          button("手動輸入", customId(panel, "edit"), 1),
+        ),
+        row(button("重設本場調整", customId(panel, "reset"), 4)),
+      ],
+    };
+  }
+
   private renderGrowth(panel: GrowthPanel): { content: string; components: unknown[] } {
     const pages = splitDiscordMessage(formatDndGrowthView(this.help!, panel.request, panel.view), 1_550);
     panel.page = Math.max(0, Math.min(pages.length - 1, panel.page));
@@ -296,24 +377,30 @@ export class DndInteractions {
       const selected = Number(interaction.data?.values?.[0]);
       const detail = dndHelpDetails(entry)[selected];
       if (!detail) throw new Error("找不到這項 D&D 特性");
+      action.view = "detail";
       await deferComponentUpdate(interaction);
       await updateDeferredComponentMessage(this.applicationId, interaction, formatDndHelpDetail(entry, detail), this.renderHelpComponents(id, entry, action.canViewDm));
       return true;
     }
     if (command === "summary") {
+      action.view = "summary";
       await deferComponentUpdate(interaction);
       await updateDeferredComponentMessage(this.applicationId, interaction, formatDndHelpSummary(entry), this.renderHelpComponents(id, entry, action.canViewDm));
       return true;
     }
     if (command === "dm") {
-      if (!action.canViewDm || !hasDndDmDetail(entry) || !await this.canViewDm(interaction, action.owner)) {
-        await replyInteraction(this.applicationId, interaction, ["你目前不能查看這筆 DM 詳細資料。"], true);
+      if (!action.canViewDm || !isDndMonsterHpEntry(entry) || !await this.canViewDm(interaction, action.owner)) {
+        await replyInteraction(this.applicationId, interaction, ["你目前不能使用這筆生物的 DM 怪物血量面板。"], true);
         return true;
       }
+      const panel: MonsterHpPanel = {
+        type: "monster-hp", id: randomUUID(), owner: action.owner, guild: interaction.guild_id, channel: interaction.channel_id,
+        entryKey: entry.key, level: 1, profile: "standard", adjustment: 0, revision: 0, expires: Date.now() + 20 * 60_000,
+      };
+      this.panels.set(panel.id, panel);
       await deferInteractionResponse(interaction, true);
-      const chunks = splitDiscordMessage(formatDndDmDetail(entry), 1_850);
-      await updateDeferredComponentMessage(this.applicationId, interaction, chunks[0]!, []);
-      for (const chunk of chunks.slice(1)) await sendInteractionFollowup(this.applicationId, interaction.token, chunk, true);
+      const rendered = this.renderMonsterHp(panel, entry);
+      await updateDeferredComponentMessage(this.applicationId, interaction, rendered.content, rendered.components);
       return true;
     }
     if (action.published) {
@@ -325,6 +412,30 @@ export class DndInteractions {
     action.published = true;
     await updateDeferredComponentMessage(this.applicationId, interaction, interaction.message?.content ?? formatDndHelpSummary(entry), this.renderHelpComponents(id, entry, action.canViewDm));
     return true;
+  }
+
+  private async handleHelpTopic(interaction: FeatureInteraction, value: string): Promise<boolean> {
+    const [id, command] = value.split(":");
+    const action = this.helpTopicActions.get(id ?? "");
+    if (!action || action.expires < Date.now() || actorId(interaction, false) !== action.owner) {
+      await replyInteraction(this.applicationId, interaction, ["這個 D&D 主條目已過期或不是你的操作。"], true);
+      return true;
+    }
+    if (command !== "public") return false;
+    if (action.published) {
+      await replyInteraction(this.applicationId, interaction, ["這條主題導覽已經公開過了。"], true);
+      return true;
+    }
+    await deferComponentUpdate(interaction);
+    await sendInteractionFollowup(this.applicationId, interaction.token, action.content);
+    action.published = true;
+    action.expires = Date.now() + 20 * 60_000;
+    await updateDeferredComponentMessage(this.applicationId, interaction, interaction.message?.content ?? action.content, this.renderHelpTopicComponents(id!, action));
+    return true;
+  }
+
+  private renderHelpTopicComponents(id: string, action: HelpTopicAction): unknown[] {
+    return [row({ ...button(action.published ? "已公開" : "公開這條規則", `ddtopic:${id}:public`, 1), disabled: action.published })];
   }
 
   private renderHelpComponents(id: string, entry: CocHelpEntry, canViewDm: boolean): unknown[] {
@@ -340,10 +451,10 @@ export class DndInteractions {
       options: details.map((detail, index) => ({ label: detail.label.slice(0, 100), value: String(index) })),
     }));
     const buttons: unknown[] = [
-      { ...button(action?.published ? "已公開摘要" : "公開精簡摘要", `ddhelp:${id}:public`, 1), disabled: Boolean(action?.published) },
-      button("回到摘要", `ddhelp:${id}:summary`, 2),
+      { ...button(action?.published ? "已公開" : "公開這條規則", `ddhelp:${id}:public`, 1), disabled: Boolean(action?.published) },
     ];
-    if (canViewDm && hasDndDmDetail(entry)) buttons.push(button("私下看 DM 詳細", `ddhelp:${id}:dm`, 2));
+    if (action?.view === "detail") buttons.push(button("回到摘要", `ddhelp:${id}:summary`, 2));
+    if (canViewDm && isDndMonsterHpEntry(entry)) buttons.push(button("DM：怪物血量", `ddhelp:${id}:dm`, 2));
     components.push(row(...buttons));
     return components;
   }
@@ -352,6 +463,7 @@ export class DndInteractions {
     const now = Date.now();
     for (const [id, panel] of this.panels) if (panel.expires < now) this.panels.delete(id);
     for (const [id, action] of this.helpActions) if (action.expires < now) this.helpActions.delete(id);
+    for (const [id, action] of this.helpTopicActions) if (action.expires < now) this.helpTopicActions.delete(id);
   }
 }
 
@@ -399,7 +511,7 @@ function renderCatalog(panel: CatalogPanel): { content: string; components: unkn
 function checkComponents(panel: CheckPanel): unknown[] {
   return [row(button("擲骰", customId(panel, "roll"), 1), button("調整數值", customId(panel, "edit"), 2), button("切換優劣勢", customId(panel, "mode"), 2))];
 }
-function customId(panel: Panel, action: string): string { return `${panel.type === "check" ? "ddc" : panel.type === "death" ? "ddd" : panel.type === "growth" ? "ddg" : "ddq"}:${panel.id}:${action}:${panel.revision}`; }
+function customId(panel: Panel, action: string): string { return `${panel.type === "check" ? "ddc" : panel.type === "death" ? "ddd" : panel.type === "growth" ? "ddg" : panel.type === "monster-hp" ? "ddh" : "ddq"}:${panel.id}:${action}:${panel.revision}`; }
 function checkFields(panel: CheckPanel): unknown[] { return [
   field("ability", "屬性修正", String(panel.request.ability), true),
   field("proficiency", "熟練加值（未熟練填 0）", String(panel.request.proficiency), true),
