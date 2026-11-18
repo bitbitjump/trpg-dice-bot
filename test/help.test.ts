@@ -34,6 +34,34 @@ test("D&D CSV 合併為同一個 Discord 與網站搜尋索引", async () => {
   assert.deepEqual([...terms].filter(([, owners]) => owners.size > 1), []);
 });
 
+test("D&D 全部詞條通過新手查詢與資料品質稽核", async () => {
+  const help = await CocHelpIndex.load(new URL("../data/dnd_規則詞條.csv", import.meta.url));
+  assert.equal(help.count(), 2_602);
+  const terms = new Map<string, Set<string>>();
+  for (const entry of help.allEntries()) {
+    assert.ok(entry.category.trim(), `${entry.key} 缺少分類`);
+    assert.ok(entry.kind.trim(), `${entry.key} 缺少 kind`);
+    assert.ok(entry.sourceBasis.trim(), `${entry.key} 缺少來源基礎`);
+    assert.match(entry.publicText, /[\p{Script=Han}]/u, `${entry.key} 沒有繁中正文`);
+    assert.doesNotMatch(entry.publicText, /&(?:#x?[0-9A-Fa-f]+|[A-Za-z]+);|<[^>]+>/u, `${entry.key} 含 HTML 殘留`);
+    assert.doesNotMatch(`${entry.publicText}\n${entry.kpQuickReference ?? ""}`, /(^|[^A-Za-z])KP([^A-Za-z]|$)|守秘人/u, `${entry.key} 把 D&D 的 DM 誤稱為 KP`);
+    for (const line of `${entry.publicText}\n${entry.kpQuickReference ?? ""}`.split(/\r?\n/u)) {
+      if (/(?:\/dd\b|骰塔|機器人|\bBot\b)/u.test(line)) assert.match(line, /^-# /u, `${entry.key} 的指令／Bot 說明必須使用 -#`);
+    }
+    if (entry.kind === "topic") assert.ok(entry.publicText.trim().length >= 30, `${entry.key} 主題詞條只有一句空泛定義`);
+    for (const term of [entry.key, ...entry.aliases]) {
+      const owners = terms.get(normalizeHelpTerm(term)) ?? new Set<string>();
+      owners.add(entry.key);
+      terms.set(normalizeHelpTerm(term), owners);
+    }
+  }
+  assert.deepEqual([...terms].filter(([, owners]) => owners.size > 1), []);
+  assert.match(help.get("角色建立")!.publicText, /沒有唯一正確的選擇順序[^]*和 DM 一起確認/u);
+  assert.match(help.get("職業")!.publicText, /不限制角色的性格、出身或故事方向[^]*若想兼職/u);
+  assert.match(help.get("世界觀")!.publicText, /官方設定、自訂世界[^]*先和 DM 確認/u);
+  assert.match(help.get("神祇")!.publicText, /角色不必只用職業決定信仰[^]*玩家可以選擇/u);
+});
+
 test("DX3 詞條 CSV 可供 Discord 與網站共用搜尋", async () => {
   const help = await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url));
   assert.ok(help.count() >= 10);
