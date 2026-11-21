@@ -13,7 +13,7 @@ import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
-type RuleLibrary = { id: string; label: string; index: CocHelpIndex; example: string; description?: string };
+type RuleLibrary = { id: string; label: string; index: CocHelpIndex; example: string; description?: string; relatedSystems?: readonly string[] };
 const RULES_PATH = "/rules";
 const GLOBAL_PRACTICE_PATH = "/commands/global";
 const guideScripts = new Map([
@@ -712,6 +712,20 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
   const links = (items: string[], param: "q" | "entry" | "category", leafLabels = false) =>
     `<ul class="rules-links">${items.map((item) => `<li>${link(param, item, leafLabels ? item.split("/").at(-1)! : item)}</li>`).join("")}</ul>`;
 
+  function relatedLinks(items: string[]): string {
+    return `<ul class="rules-links">${items.map((item) => {
+      // Fuzzy candidates are not an exact related-rule destination.
+      const exact = (library: RuleLibrary) => library.index.get(item) ?? (() => {
+        const result = library.index.search(item);
+        return result.type === "entry" ? result.entry : undefined;
+      })();
+      const inherited = !exact(selected) ? libraries.find((library) => selected.relatedSystems?.includes(library.id) && exact(library)) : undefined;
+      return inherited
+        ? `<li><a href="${escapeHtml(url(inherited, "q", item))}">${escapeHtml(item)}（${escapeHtml(inherited.label)}）</a></li>`
+        : `<li>${link("q", item, item)}</li>`;
+    }).join("")}</ul>`;
+  }
+
   function ruleBody(text: string): string {
     return text.split(/^\x60\x60\x60(?:text)?[ \t]*\r?$/mu).map((block, index) => {
       if (index % 2) return `<pre>${escapeHtml(block.trim())}</pre>`;
@@ -747,7 +761,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
       ${entry.weapon ? ruleBody(weaponPublicText(entry.weapon)) : ""}
       ${occupation ? `<dl>${occupation}</dl>` : ""}
       ${selected.id === "dnd" ? "" : kpPanel(entry.kpQuickReference)}
-      ${entry.related.length ? `<h3>相關詞條</h3>${links(entry.related, "q")}` : ""}
+      ${entry.related.length ? `<h3>相關詞條</h3>${relatedLinks(entry.related)}` : ""}
       ${selected.id === "dnd" ? `<p class="rules-category">來源基準：${escapeHtml(entry.sourceBasis)}${entry.sourceLocator ? `｜${escapeHtml(entry.sourceLocator)}` : ""}</p>` : ""}
     </article>`;
   }

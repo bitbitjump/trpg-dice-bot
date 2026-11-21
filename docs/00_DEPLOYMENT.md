@@ -46,7 +46,7 @@ Discord 私訊及各 guild 隱藏頻道 → 安裝核准、角卡綁定、骰表
 ### 2.1 GitHub
 
 - Repository 預設 Private。
-- 保存程式碼、測試、規格、部署描述與靜態 Help 資料。CoC 與 Pulp 詞條分別使用 [`data/COC_規則詞條.csv`](../data/COC_規則詞條.csv) 和 [`data/PULP_規則詞條.csv`](../data/PULP_規則詞條.csv)，隨 Git commit 部署，於啟動時載入。煤氣燈與瘋狂表各用自己的 JSON。
+- 保存程式碼、測試、規格、部署描述與靜態 Help 資料。CoC 與 Pulp 詞條分別使用 [`data/COC_規則詞條.csv`](../data/COC_規則詞條.csv) 和 [`data/PULP_規則詞條.csv`](../data/PULP_規則詞條.csv)，隨 Git commit 部署，於啟動時載入。Pulp 啟動時會共用 CoC CSV 的武器分類，擴充 CSV 僅維護 Pulp 差異，不另複製武器預設。煤氣燈與瘋狂表各用自己的 JSON。
 - 正式 Render 自動部署 `main`；Cloudflare Worker 有自己的設定與發布流程。只更新詞條、文件或 Render 程式時，只需推送 GitHub 並驗證 Render 新版。
 - 不提交 `.env`、Token、Client Secret、Render API Key、日誌或 guild 資料。
 

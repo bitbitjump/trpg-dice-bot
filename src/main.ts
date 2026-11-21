@@ -8,6 +8,7 @@ import { UsageMonitor } from "./usage-monitor.ts";
 import { DiscordGuildDataStore } from "./trpg/discord-guild-data-store.ts";
 import { TrpgService } from "./trpg/service.ts";
 import { CocHelpIndex } from "./coc/help.ts";
+import { loadPulpHelp } from "./coc/pulp-help.ts";
 import { FeatureInteractions } from "./discord/feature-interactions.ts";
 import { GaslightTraitIndex } from "./coc/gaslight-traits.ts";
 import { CocSheetClient } from "./coc/sheet-client.ts";
@@ -42,7 +43,7 @@ const usage = new UsageMonitor(config.token, config.ownerUserId, config.renderAp
 const guildData = new DiscordGuildDataStore(config.token, config.applicationId);
 const trpg = new TrpgService(guildData);
 const help = await CocHelpIndex.load();
-const pulpHelp = await CocHelpIndex.load(new URL("../data/PULP_規則詞條.csv", import.meta.url));
+const pulpHelp = await loadPulpHelp(help);
 const dx3Help = await CocHelpIndex.load(new URL("../data/DX3_規則詞條.csv", import.meta.url));
 const dndHelp = await loadDndHelp();
 const traits = await GaslightTraitIndex.load();
@@ -109,7 +110,7 @@ const webServer = startWebServer({
   ruleLibraries: [
     { id: "coc", label: "CoC 7 版", index: help, example: "年齡調整、卡特、食屍鬼" },
     { id: "pulp", label: "Pulp Cthulhu", index: pulpHelp, example: "英雄原型、幸運、避免死亡",
-      description: "CoC 7 版的擴充規則。共用規則可切回 CoC 7 版查詢。" },
+      description: "共用 CoC 7 版的武器條目與數值，Pulp 的天賦、幸運與英雄傷勢另列。", relatedSystems: ["coc"] },
     { id: "dx3", label: "Double Cross 3rd", index: dx3Help, example: "判定、Critical、侵蝕率" },
     { id: "dnd", label: "D&D 5e（2014／2024）", index: dndHelp, example: "人類定身術、法師、塑能學派、人類",
       description: "預設顯示 2014 舊版（SRD 5.1）；2024 新版（SRD 5.2.1）以版次分類與名稱後綴並存。" },

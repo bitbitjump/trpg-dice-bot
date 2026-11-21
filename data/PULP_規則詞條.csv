@@ -1,7 +1,7 @@
-key,aliases,category,kind,public_text,kp_quick_reference,related,source_basis,source_locator,notes
+﻿key,aliases,category,kind,public_text,kp_quick_reference,related,source_basis,source_locator,notes
 Pulp Cthulhu,Pulp;紙漿克蘇魯;通俗克蘇魯,入門,topic,"CoC 7 版的動作冒險擴充。玩家扮演英雄，建立角色時會選原型與天賦，遊戲中也有更廣的幸運用途。
 
-它仍以百分骰做調查和檢定，重點是冒險英雄能承受更大的危險，並有更多花幸運改變局勢的機會。開團前問 KP 是否使用標準 Pulp 創角、戰鬥和幸運選項。",,"英雄創建;Pulp-o-Meter",Chaosium,規則書介紹,
+它仍以百分骰做調查和檢定，重點是冒險英雄能承受更大的危險，並有更多花幸運改變局勢的機會。開團前問 KP 是否使用標準 Pulp 創角、戰鬥和幸運選項。",,英雄創建;Pulp-o-Meter;Pulp武器與戰鬥,Chaosium,規則書介紹,
 Pulp-o-Meter,Pulp 強度;Pulp 強度表;選用規則,入門,topic,"KP 可依想要的冒險風格調整英雄的耐打程度及可以採用的選用規則。開團前先說明這桌採用哪些選項。
 
 開團時可以把想要的風格講成具體設定，例如保留普通調查員的生命值，但採用部分英雄的幸運選項。玩家因此知道建卡數值怎麼算、遇到致命場景又有哪些選項。",,Pulp Cthulhu;英雄生命值,Chaosium,Pulp Cthulhu 第 1 章,
@@ -38,12 +38,24 @@ Pulp 天賦,天賦;Pulp Talent;Pulp Talents,英雄創建,detail,"天賦提供特
 保持清醒,維持清醒;Stay Conscious,幸運與理智,detail,"花 1 點幸運可維持清醒。若之後每輪都要繼續維持，所需幸運逐輪加倍，例如 1、2、4、8。
 
 例如本輪花 1 點在可使用的情況下繼續行動，下一輪若還要維持清醒需再花 2 點，再下一輪花 4 點。每輪各自從目前幸運扣除。",,幸運花費;避免死亡,Chaosium,The Shadow over Providence 英雄快查,
-避免故障或近戰大失敗,武器故障;槍械故障;近戰大失敗;Malfunction;Fumble,幸運與理智,detail,"可花 10 點幸運阻止槍械故障或近戰大失敗的後果。
+避免故障或近戰大失敗,避免武器故障;避免槍械故障;近戰大失敗;Avoid Malfunction;Avoid Fumble,幸運與理智,detail,"可花 10 點幸運阻止槍械故障或近戰大失敗的後果。
 
-例如近戰擲出大失敗，符合此選項時可立刻付 10 點幸運免掉大失敗的後果。結算其餘攻擊結果時仍依當次擲骰與適用規則。",,幸運花費,Chaosium,The Shadow over Providence 英雄快查,
+例如近戰擲出大失敗，符合此選項時可立刻付 10 點幸運免掉大失敗的後果。結算其餘攻擊結果時仍依當次擲骰與適用規則。",,幸運花費;武器故障;Pulp武器與戰鬥,Chaosium,The Shadow over Providence 英雄快查,
 避免死亡,死裡逃生;Avoid Certain Death;Avoid Death,幸運與理智,detail,"至少還有 30 點幸運時，英雄可把剩餘幸運全數花掉，避免一次原本確定的死亡。依規則恢復 1D6＋1 HP，由 KP 和玩家敘述如何在下一幕重新出現。
 
 例如原本確定要死的英雄尚有 37 幸運，可以用此規則把 37 全付掉。和 KP 約定英雄如何活下來及何時重回場景，再記入恢復的 HP。",,幸運花費;保持清醒;英雄傷勢,Chaosium,Pulp Cthulhu 第 3 章與官方快查,
 理智損失減半,SAN;減半理智;Half SAN Loss,幸運與理智,detail,"花原本理智損失兩倍的幸運，可把那次理智損失減半。例如原本失去 6 SAN，花 12 點幸運後改為失去 3 SAN。
 
 先按理智檢定算出實際損失，再用原損失決定費用。選擇使用後按剩餘損失更新目前 SAN，並以實際扣掉的值核對是否達到瘋狂門檻。",,幸運花費,Chaosium,The Shadow over Providence 英雄快查,
+Pulp武器與戰鬥,Pulp武器;Pulp戰鬥;Pulp weapons,武器,topic,"Pulp 英雄使用武器時，先按同一把武器的技能、傷害、射程、容量和故障值處理，再套用本桌採用的 Pulp 天賦、幸運用途及英雄傷勢。這裡可直接查刀具、棍棒、弓弩與各類槍械。
+
+例如英雄拿小型刀具時，依武器資料和自己角卡的鬥毆技能檢定，命中後計算刀具傷害與角色 DB。受到傷害的一方若是英雄，接著按英雄傷勢判斷昏迷、瀕死等結果，武器與角色傷勢是兩個不同層次。
+
+具備快速攻擊天賦或選擇用幸運避免故障時，另查各自的條件與費用。是否採用某項選用規則先與 KP 約定，不能只因為進入 Pulp 分頁便自動取得天賦。
+
+-# 在骰塔可用 /cc combat rules:pulp 開啟戰鬥，或在調整本次攻擊時選該次使用的傷勢規則。武器預填資料與 CoC 共用，已登記的個人裝備仍可修改。",,武器總覽;刀具分類;武器數值怎麼看;英雄傷勢;快速攻擊;避免故障或近戰大失敗;Pulp武器年代與選用,Chaosium Pulp Cthulhu 與 CoC7 共用武器表,https://www.chaosium.com/pulp-cthulhu-pdf/ https://www.chaosium.com/content/FreePDFs/CoC/CHA23176%20-%20A%20Time%20to%20Harvest/CHA23176%20-%20A%20Time%20to%20Harvest%20Keeper%20Reference%20Booklet.pdf,
+Pulp武器年代與選用,Pulp裝備;Pulp武器年代,武器,topic,"Pulp Cthulhu 常以 1930 年代的動作冒險作為背景。選武器時，先確認故事年代、地區、角色背景與取得方式，再從相近類型對照具體型號。
+
+這份共用武器庫涵蓋不同年代，列出一把武器代表可以查資料，不等於它在每一桌的年代都已存在。各條目能核實的型號年代與地區會另作說明，例如可從湯普森和李恩菲爾德了解相關歷史背景，現代手槍則需按該桌設定選用。
+
+奇異科技、天賦加成或劇本特製武器依其自身規則處理。可參照普通武器的類型與技能來溝通，但特殊效果及數值由實際來源或 KP 確認後登記。",,Pulp武器與戰鬥;武器總覽;衝鋒槍｜湯普森;步槍｜.303 李恩菲爾德;格洛克17 9mm自動手槍,Chaosium Pulp Cthulhu 與 CoC7 共用武器表,https://www.chaosium.com/pulp-cthulhu-pdf/ data/COC_規則詞條.csv 武器來源欄,
