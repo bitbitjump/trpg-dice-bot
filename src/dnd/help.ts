@@ -14,17 +14,38 @@ export function loadDndHelp(): Promise<CocHelpIndex> {
 async function loadDetailedDndHelp(): Promise<CocHelpIndex> {
   const base = await SharedHelpIndex.loadMany(DND_HELP_FILES.map((name) => new URL(`../../data/${name}`, import.meta.url)));
   const detailed = await loadSrdHelpEntries();
+  const baseEntries = base.allEntries();
   const replaceableKinds = new Set(["spell", "feat", "class", "subclass", "species", "background"]);
   const withoutEdition = (term: string) => normalizeHelpTerm(term).replace(/(?:（?2024）?|新版)$/u, "");
   const editionOf = (entry: { category: string; sourceBasis: string }) => (
     entry.category.split("/").includes("2024") || entry.sourceBasis.includes("5.2.1") ? "2024" : "2014"
   );
+  const scopedTerm = (entry: { kind: string; category: string; sourceBasis: string }, term: string) => (
+    `${entry.kind}\u0000${editionOf(entry)}\u0000${withoutEdition(term)}`
+  );
+  // Build lookup tables once. The prior nested find/some loops compared every CSV
+  // entry with every generated SRD entry and made each Render cold start rebuild an
+  // effectively quadratic index.
+  const firstBaseOwner = new Map<string, number>();
+  for (const [index, entry] of baseEntries.entries()) {
+    for (const term of [entry.key, ...entry.aliases]) {
+      const scoped = scopedTerm(entry, term);
+      if (!firstBaseOwner.has(scoped)) firstBaseOwner.set(scoped, index);
+    }
+  }
+  const generatedTermsByScope = new Map<string, Set<string>>();
+  for (const entry of detailed.entries) {
+    const scope = `${entry.kind}\u0000${editionOf(entry)}`;
+    const terms = generatedTermsByScope.get(scope) ?? new Set<string>();
+    for (const term of [entry.key, ...entry.aliases]) terms.add(withoutEdition(term));
+    generatedTermsByScope.set(scope, terms);
+  }
   for (const generated of detailed.entries) {
     const edition = generated.sourceBasis.includes("5.2.1") ? "2024" : "2014";
-    const generatedTerms = new Set([generated.key, ...generated.aliases].map(withoutEdition));
-    const summary = base.allEntries().find((entry) => entry.kind === generated.kind
-      && entry.category.split("/").includes(edition)
-      && [entry.key, ...entry.aliases].some((term) => generatedTerms.has(withoutEdition(term))));
+    const ownerIndexes = [generated.key, ...generated.aliases]
+      .map((term) => firstBaseOwner.get(`${generated.kind}\u0000${edition}\u0000${withoutEdition(term)}`))
+      .filter((index): index is number => index !== undefined);
+    const summary = ownerIndexes.length ? baseEntries[Math.min(...ownerIndexes)] : undefined;
     if (!summary) continue;
     for (const alias of [summary.key, ...summary.aliases]) {
       if (normalizeHelpTerm(alias) !== normalizeHelpTerm(generated.key)
@@ -35,13 +56,10 @@ async function loadDetailedDndHelp(): Promise<CocHelpIndex> {
       : `繁中摘要：${summary.publicText}\n\n${generated.publicText}`;
     generated.kpQuickReference = summary.kpQuickReference;
   }
-  const retained = base.allEntries().filter((entry) => {
+  const retained = baseEntries.filter((entry) => {
     if (!replaceableKinds.has(entry.kind)) return true;
-    const edition = editionOf(entry);
-    const entryTerms = new Set([entry.key, ...entry.aliases].map(withoutEdition));
-    return !detailed.entries.some((generated) => generated.kind === entry.kind
-      && editionOf(generated) === edition
-      && [generated.key, ...generated.aliases].some((term) => entryTerms.has(withoutEdition(term))));
+    const generatedTerms = generatedTermsByScope.get(`${entry.kind}\u0000${editionOf(entry)}`);
+    return !generatedTerms || ![entry.key, ...entry.aliases].some((term) => generatedTerms.has(withoutEdition(term)));
   });
   const usedTerms = new Map<string, string>();
   for (const entry of retained) for (const term of [entry.key, ...entry.aliases]) usedTerms.set(normalizeHelpTerm(term), entry.key);

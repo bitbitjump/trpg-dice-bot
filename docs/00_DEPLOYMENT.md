@@ -290,7 +290,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 
 - 程式位置：`wake-worker/`。使用原本同一個 Discord Application，不建立第二隻 Bot、不要求伺服器重新邀請。把原骰塔的 Interactions Endpoint 指向 Cloudflare Worker；因 Discord 接收方式互斥，所有指令、按鈕、選單及 modal submit 改由此 HTTP 入口轉送。Gateway 保留給伺服器事件與限時訊息匯入。
 - Worker 驗證 Discord Ed25519 簽章，接收 `/wake` 後私密回覆「已收到喚醒請求」，並將一次性請求放入 Cloudflare Queue。
-- Queue consumer 先對主服務 `GET /healthz` 觸發 Render 冷啟動，再呼叫 `POST /api/wake` 讓 Bot 啟動 Gateway。確認 `gateway_ready: true` 後編輯原本的私密回覆為「骰塔已上線」，重試仍未確認就更新原訊息並提供網站連結。
+- Queue consumer 先對主服務 `GET /healthz` 觸發 Render 冷啟動，再呼叫 `POST /api/wake` 讓 Bot 啟動 Gateway。POST 被接受後須在同一個 Queue 嘗試的剩餘時限內短輪詢 `/healthz`，確認 `gateway_ready: true` 後編輯原本的私密回覆為「骰塔已上線」；不得因 POST 後第一次健康檢查仍未 READY 就直接白等下一次退避重試。時限內仍未確認才重試，最終失敗則更新原訊息並提供網站連結。
 - 每批共用一次喚醒及查驗流程，最長 85 秒。未就緒最多退避重試 2 次，每次間隔 20 秒。工作超過 4 分鐘就停止處理。無排程保活。
 - Queue 只暫存請求時間及 `/wake` 編輯原回覆需要的短效權杖，消費後移除。一般互動喚醒沒有回覆權杖入列。Worker 停用 invocation logs，無永久 Discord Bot Token／OAuth Client Secret，也無角色卡、骰值、聊天或玩家名單入列。
 - 一般互動原樣轉送 `/api/interactions`，Render 再次驗證 Ed25519、Application ID、snowflake 時間及短送達期限，立即回空 202，再沿用現有 REST callback（含 modal／私密旗標／defer）。不得在 Worker 一律 defer 而破壞彈出表單。

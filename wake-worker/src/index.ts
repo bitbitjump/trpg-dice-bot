@@ -6,6 +6,7 @@ const wakeFailed = `骰塔還沒上線。可用網站繼續喚醒：${wakePage}`
 const wakeReady = "✅ 骰塔已上線，可以回到聊天室使用其他指令。";
 const wakeJobLifetime = 4 * 60_000;
 const wakeRetryDelay = 20;
+const gatewayPollInterval = 1_000;
 
 export type WakeWorkerEnv = {
   DISCORD_PUBLIC_KEY: string;
@@ -23,7 +24,7 @@ type Interaction = { id?: string; application_id?: string; type?: number; token?
 export default {
   async fetch(request: Request, env: WakeWorkerEnv, context: WakeWorkerContext): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/healthz") {
-      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.1.0" });
+      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.2.0" });
     }
     if (request.method !== "POST") return new Response("Discord interaction endpoint", { status: 405, headers: { Allow: "POST" } });
     const receivedAt = Date.now();
@@ -106,18 +107,32 @@ function wakeJobIsFresh(job: WakeJob): boolean {
 }
 
 async function wakeRender(env: WakeWorkerEnv, timeout: number): Promise<boolean> {
+  const deadline = Date.now() + timeout;
   const wakeUrl = httpsUrl(env.RENDER_WAKE_URL);
   const healthUrl = new URL("/healthz", wakeUrl).href;
-  const options = { headers: { Accept: "application/json" }, redirect: "manual" as const, signal: AbortSignal.timeout(timeout) };
+  const options = () => ({
+    headers: { Accept: "application/json" },
+    redirect: "manual" as const,
+    signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+  });
   // Start with a GET, as the wake website does. Dispatch the POST once Render serves the app.
-  const before = await fetch(healthUrl, options);
+  const before = await fetch(healthUrl, options());
   if (await gatewayHealth(before) === true) return true;
   if (before.status >= 300 && before.status < 400) return false;
-  const response = await fetch(wakeUrl, { ...options, method: "POST" });
+  const response = await fetch(wakeUrl, { ...options(), method: "POST" });
   const accepted = response.status === 202 && response.headers.get("content-type")?.includes("application/json");
   await response.body?.cancel();
   if (!accepted) return false;
-  return await gatewayHealth(await fetch(healthUrl, options)) === true;
+  // Gateway READY trails the accepted POST by a few seconds. Keep this Queue
+  // attempt alive inside its existing deadline instead of reporting failure and
+  // making Discord wait for the next 20-second Queue retry.
+  while (Date.now() < deadline) {
+    if (await gatewayHealth(await fetch(healthUrl, options())) === true) return true;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(gatewayPollInterval, remaining)));
+  }
+  return false;
 }
 
 async function gatewayHealth(response: Response): Promise<boolean> {

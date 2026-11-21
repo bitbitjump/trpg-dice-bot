@@ -12,6 +12,12 @@ test("wake worker 驗證 Discord 簽章並回覆 PONG", async () => {
   assert.deepEqual(await response.json(), { type: 1 });
 });
 
+test("wake worker 健康端點公布目前喚醒流程版本", async () => {
+  const response = await wakeWorker.fetch(new Request("https://wake.example/healthz"), {} as WakeWorkerEnv, context());
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, mode: "same-bot-interactions", version: "2.2.0" });
+});
+
 test("wake worker 拒絕偽造請求", async () => {
   const env = { DISCORD_APPLICATION_ID: "123", RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", DISCORD_PUBLIC_KEY: "00".repeat(32), RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => undefined } };
   const request = new Request("https://wake.example/", {
@@ -40,7 +46,10 @@ test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", asyn
     assert.equal(init?.redirect, "manual", "Cloudflare Workers rejects redirect:error before any request is sent");
     const request = new Request(input, init);
     requests.push(request);
-    if (request.method === "GET") return Response.json({ ok: true, gateway_ready: requests.length === 3 });
+    if (request.method === "GET") {
+      const healthChecks = requests.filter((item) => item.method === "GET").length;
+      return Response.json({ ok: true, gateway_ready: healthChecks === 3 });
+    }
     if (request.method === "POST") return Response.json({ ok: true }, { status: 202 });
     assert.match((await request.json()).content, /骰塔已上線/u);
     return Response.json({ id: "1" });
@@ -65,7 +74,8 @@ test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", asyn
     await wakeWorker.queue({ messages: [{ body: queued[0]!, attempts: 1, ack: () => { acknowledged = true; }, retry: () => assert.fail("unexpected retry") }] }, env);
     assert.equal(acknowledged, true);
     assert.deepEqual(requests.map((request) => [request.method, request.url]), [
-      ["GET", "https://example.com/healthz"], ["POST", env.RENDER_WAKE_URL], ["GET", "https://example.com/healthz"],
+      ["GET", "https://example.com/healthz"], ["POST", env.RENDER_WAKE_URL],
+      ["GET", "https://example.com/healthz"], ["GET", "https://example.com/healthz"],
       ["PATCH", "https://discord.com/api/v10/webhooks/123/test-token/messages/@original"],
     ]);
   } finally {
