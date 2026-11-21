@@ -1,7 +1,9 @@
 import { DiceEvaluationError } from "../../src/errors.ts";
 import { replyToChannelMessage } from "../../src/discord/rest.ts";
-import { parseTextRoll, rollTextDice } from "../../src/discord/text-roll.ts";
+import { formatTextRollReply, parseTextRoll, rollTextDice } from "../../src/discord/text-roll.ts";
 import { isSnowflake, textRollScope } from "../../src/discord/text-roll-scope.ts";
+
+import { parseTextRollControl, textRollControlReply, type TextRollControl } from "../../src/discord/text-roll-control.ts";
 
 const MAX_MESSAGE_AGE = 30_000;
 const MAX_ACTIVE_CHANNELS = 6;
@@ -17,7 +19,10 @@ type IncomingMessage = {
 type RollJob = {
   guildId: string;
   messageId: string;
-  roll: NonNullable<ReturnType<typeof parseTextRoll>>;
+  roll?: NonNullable<ReturnType<typeof parseTextRoll>>;
+  enabled?: boolean;
+  userId: string;
+  original: string;
   queuedAt: number;
   finish: () => void;
 };
@@ -32,14 +37,17 @@ export class TextRollReceiver {
   private readonly allows: (guildId: string, channelId: string) => boolean;
   private readonly reply: typeof replyToChannelMessage;
   private readonly now: () => number;
+  private readonly control?: TextRollControl;
 
   constructor(
     token: string,
     scopes: ReadonlySet<string> | ((guildId: string, channelId: string) => boolean),
     reply = replyToChannelMessage,
     now = Date.now,
+    control?: TextRollControl,
   ) {
     this.token = token;
+    this.control = control;
     this.allows = typeof scopes === "function" ? scopes : (guildId, channelId) => scopes.has(textRollScope(guildId, channelId));
     this.reply = reply;
     this.now = now;
@@ -57,8 +65,10 @@ export class TextRollReceiver {
     const now = this.now();
     const createdAt = Number((BigInt(m.id) >> 22n) + 1420070400000n);
     if (now - createdAt > MAX_MESSAGE_AGE || createdAt - now > 5_000 || this.recent.has(m.id)) return;
-    const roll = parseTextRoll(m.content);
-    if (!roll) return;
+    const enabled = parseTextRollControl(m.content);
+    if (enabled !== undefined && !this.control) return;
+    const roll = enabled === undefined ? parseTextRoll(m.content) : undefined;
+    if (!roll && enabled === undefined) return;
     const channelId = m.channel_id;
     const guildId = m.guild_id;
     const messageId = m.id;
@@ -73,7 +83,7 @@ export class TextRollReceiver {
     this.recent.set(messageId, now);
     this.outstanding++;
     await new Promise<void>((finish) => {
-      queue.push({ guildId, messageId, roll, queuedAt: now, finish });
+      queue.push({ guildId, messageId, roll, enabled, userId: m.author!.id as string, original: m.content as string, queuedAt: now, finish });
       this.queues.set(channelId, queue);
       this.drain();
     });
@@ -103,7 +113,14 @@ export class TextRollReceiver {
     }
     try {
       let text: string;
-      try { text = rollTextDice(job.roll); }
+      if (job.enabled !== undefined) {
+        await this.control!.setEnabled(job.guildId, channelId, job.enabled);
+        await this.reply(this.token, channelId, job.messageId, textRollControlReply(job.enabled));
+        this.counters.sent++;
+        return;
+      }
+      if (this.control && !await this.control.isEnabled(job.guildId, channelId)) { this.counters.skipped++; return; }
+      try { text = formatTextRollReply(job.userId, job.original, rollTextDice({ ...job.roll!, comment: undefined })); }
       catch (error) {
         if (!(error instanceof DiceEvaluationError)) throw error;
         text = `擲骰失敗：${error.message}`;

@@ -8,6 +8,7 @@ import { UsageMonitor } from "./usage-monitor.ts";
 import { DiscordGuildDataStore } from "./trpg/discord-guild-data-store.ts";
 import { TrpgService } from "./trpg/service.ts";
 import { CocHelpIndex } from "./coc/help.ts";
+import { LocalTextRollControl } from "./discord/text-roll-control.ts";
 import { loadPulpHelp } from "./coc/pulp-help.ts";
 import { FeatureInteractions } from "./discord/feature-interactions.ts";
 import { GaslightTraitIndex } from "./coc/gaslight-traits.ts";
@@ -71,11 +72,12 @@ const handlers = new DiscordHandlers(
   sheetBindings,
   heavyTasks,
   textRollScopes(process.env.CLOUD_TEXT_ROLL_CHANNELS),
-  (guildId) => cloudTextRoll?.handlesGuild(guildId) ?? false,
+  () => Boolean(workerUrl),
   dx3Help,
   dndHelp,
   dndSheetClient,
   dndSheetBindings,
+  new LocalTextRollControl(guildData),
 );
 let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {

@@ -34,7 +34,7 @@ test("常駐文字骰只處理指定頻道的新骰式，同一訊息只回一�
   await receiver.handle(message);
   assert.equal(replies.length, 1);
   assert.equal(replies[0]?.channel, CHANNEL);
-  assert.match(replies[0]?.content ?? "", /^\d+\[\d\+\d\] = \d+$/u);
+  assert.match(replies[0]?.content ?? "", /^<@1556983102121844776>\n2d6：\n\d+\[\d\+\d\] = \d+$/u);
   assert.deepEqual(receiver.status(), { sent: 1, failed: 0, skipped: 0 });
 });
 

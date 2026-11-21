@@ -23,6 +23,7 @@ export class DiceGateway extends DurableObject {
   private readonly scopes: Set<string>;
   private snapshot?: GuildSnapshot;
   private approvedGuilds = new Set<string>();
+  private disabledScopes = new Set<string>();
 
   constructor(ctx: ConstructorParameters<typeof DurableObject>[0], env: Env) {
     super(ctx, env);
@@ -32,6 +33,7 @@ export class DiceGateway extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.snapshot = await ctx.storage.get<GuildSnapshot>("approved-guilds");
       this.approvedGuilds = new Set(this.snapshot?.guildIds);
+      this.disabledScopes = new Set(await ctx.storage.get<string[]>("disabled-text-roll-scopes") ?? []);
     });
   }
 
@@ -82,7 +84,17 @@ export class DiceGateway extends DurableObject {
       if (this.mode === "live") {
         this.receiver = new TextRollReceiver(token, (guildId, channelId) => this.snapshot
           ? this.approvedGuilds.has(guildId)
-          : this.scopes.has(textRollScope(guildId, channelId)));
+          : this.scopes.has(textRollScope(guildId, channelId)), undefined, Date.now, {
+            isEnabled: async (guildId, channelId) => !this.disabledScopes.has(textRollScope(guildId, channelId)),
+            setEnabled: async (guildId, channelId, enabled) => {
+              await this.ctx.blockConcurrencyWhile(async () => {
+                const updated = new Set(this.disabledScopes), key = textRollScope(guildId, channelId);
+                if (enabled) updated.delete(key); else updated.add(key);
+                await this.ctx.storage.put("disabled-text-roll-scopes", [...updated]);
+                this.disabledScopes = updated;
+              });
+            },
+          });
       }
       this.gateway = new TextRollGateway(token, applicationId, (message) => {
         if (this.receiver) this.ctx.waitUntil(this.receiver.handle(message).catch(() => undefined));

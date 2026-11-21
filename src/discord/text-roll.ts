@@ -47,3 +47,10 @@ export function rollTextDice(request: RollRequest, random: RandomSource = new Cr
     },
   }).text;
 }
+
+/** Keep the original expression visible without letting its operators trigger Markdown formatting. */
+export function formatTextRollReply(userId: string, original: string, result: string): string {
+  const mention = /^\d{17,20}$/u.test(userId) ? `<@${userId}>\n` : "";
+  const expression = original.trim().replace(/([\\`*_{}[\]()~|>])/gu, "\\$1");
+  return `${mention}${expression}：\n${result}`;
+}

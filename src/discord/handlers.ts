@@ -1,6 +1,6 @@
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
 import { DiceEvaluationError } from "../errors.ts";
-import { parseTextRoll, rollTextDice } from "./text-roll.ts";
+import { formatTextRollReply, parseTextRoll, rollTextDice } from "./text-roll.ts";
 import { textRollScope } from "./text-roll-scope.ts";
 import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from "../coc/checks.ts";
 import { growthSucceeds } from "../coc/check-rules.js";
@@ -76,10 +76,14 @@ type Message = {
   author: { id: string; bot?: boolean };
 };
 
+import { parseTextRollControl, textRollControlReply, type TextRollControl } from "./text-roll-control.ts";
+
 const MANAGE_GUILD = 0x20n;
 
 export class DiscordHandlers {
   private readonly sessions = new ImportSessionStore();
+  private readonly textRollControl?: TextRollControl;
+  private readonly textMessageQueues = new Map<string, Promise<void>>();
   private readonly initialGuildIds = new Set<string>();
   private readonly pendingGuildChecks = new Set<string>();
   private checkingGuildApprovals = false;
@@ -133,8 +137,10 @@ export class DiscordHandlers {
     dndHelp?: CocHelpIndex,
     dndSheetClient?: DndSheetClient,
     dndSheetBindings?: DndSheetBindingStore,
+    textRollControl?: TextRollControl,
   ) {
     this.token = token;
+    this.textRollControl = textRollControl;
     this.applicationId = applicationId;
     this.tables = tables;
     this.trpg = trpg;
@@ -1096,6 +1102,16 @@ export class DiscordHandlers {
   }
 
   private async handleMessage(message: Message, onMessageActivity?: () => void): Promise<void> {
+    if (!message?.guild_id || !message.channel_id) return;
+    const key = textRollScope(message.guild_id, message.channel_id);
+    const previous = this.textMessageQueues.get(key) ?? Promise.resolve();
+    const operation = previous.catch(() => undefined).then(() => this.processMessage(message, onMessageActivity));
+    this.textMessageQueues.set(key, operation);
+    try { await operation; }
+    finally { if (this.textMessageQueues.get(key) === operation) this.textMessageQueues.delete(key); }
+  }
+
+  private async processMessage(message: Message, onMessageActivity?: () => void): Promise<void> {
     if (!message?.author?.id || message.author.bot || message.webhook_id || !message.guild_id
       || !message.channel_id || !message.id || typeof message.content !== "string"
       || (message.type !== undefined && message.type !== 0 && message.type !== 19)) return;
@@ -1104,8 +1120,15 @@ export class DiscordHandlers {
     // Unrelated chat never reaches approval REST checks, usage tracking, or the dice evaluator.
     const cloudOwnsRoll = this.cloudHandlesGuild(message.guild_id)
       || this.cloudTextRollScopes.has(textRollScope(message.guild_id, message.channel_id));
-    // Keep exact dice messages exclusively on the cloud route, even during an open capture.
-    if (cloudOwnsRoll && (!notePending && !session || parseTextRoll(message.content))) return;
+    const toggle = parseTextRollControl(message.content);
+    // Keep dice and text switches exclusively on the cloud route, even during an open capture.
+    if (cloudOwnsRoll && (toggle !== undefined || !notePending && !session || parseTextRoll(message.content))) return;
+    if (toggle !== undefined && this.textRollControl) {
+      if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
+      await this.textRollControl.setEnabled(message.guild_id, message.channel_id, toggle);
+      await replyToChannelMessage(this.token, message.channel_id, message.id, textRollControlReply(toggle));
+      return;
+    }
     const roll = notePending || session ? undefined : parseTextRoll(message.content);
     if (!notePending && !session && !roll) return;
     if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
@@ -1115,8 +1138,9 @@ export class DiscordHandlers {
       return;
     }
     if (roll) {
+      if (this.textRollControl && !await this.textRollControl.isEnabled(message.guild_id, message.channel_id)) return;
       try {
-        const result = rollTextDice(roll);
+        const result = formatTextRollReply(message.author.id, message.content, rollTextDice({ ...roll, comment: undefined }));
         this.usage?.noteChannel(message.channel_id);
         onMessageActivity?.();
         await replyToChannelMessage(this.token, message.channel_id, message.id, result);
