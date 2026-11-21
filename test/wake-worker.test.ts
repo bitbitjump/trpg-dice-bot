@@ -15,7 +15,7 @@ test("wake worker 驗證 Discord 簽章並回覆 PONG", async () => {
 test("wake worker 健康端點公布目前喚醒流程版本", async () => {
   const response = await wakeWorker.fetch(new Request("https://wake.example/healthz"), {} as WakeWorkerEnv, context());
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, mode: "same-bot-interactions", version: "2.2.0" });
+  assert.deepEqual(await response.json(), { ok: true, mode: "same-bot-interactions", version: "2.3.0" });
 });
 
 test("wake worker 拒絕偽造請求", async () => {
@@ -247,4 +247,55 @@ test("Workers runtime redirect contract: wake/interaction never follow 3xx to an
     assert.equal(calls, 2, "must not follow the redirect or repeat the interaction");
     assert.equal(queued.length, 1);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("原回覆尚未建立的404會重試編輯，不會當作成功後放棄", async () => {
+  const original=globalThis.fetch;let patches=0,acked=false;
+  globalThis.fetch=async(input,init)=>{
+    if(init?.method!=="PATCH") return Response.json({ok:true,gateway_ready:true});
+    patches++;assert.match(String(input),/\/messages\/@original$/u);
+    return patches===1?Response.json({code:10008,message:"Unknown Message"},{status:404}):Response.json({id:"reply"});
+  };
+  const env={DISCORD_APPLICATION_ID:"123",RENDER_WAKE_URL:"https://example.com/api/wake"} as WakeWorkerEnv;
+  try {
+    await wakeWorker.queue({messages:[{body:{requestedAt:Date.now(),replyToken:"test"},attempts:1,ack:()=>{acked=true},retry:()=>assert.fail("短暫404應在本次編輯重試內恢復")}]},env);
+    assert.equal(patches,2);assert.equal(acked,true);
+  } finally {globalThis.fetch=original}
+});
+
+test("Discord限流依retry_after延後更新原訊息，不連發新訊息", async () => {
+ const original=globalThis.fetch;let patches=0,delay=0;
+ globalThis.fetch=async(_input,init)=>{
+  if(init?.method!=="PATCH")return Response.json({ok:true,gateway_ready:true});
+  patches++;return Response.json({retry_after:31.2},{status:429});
+ };
+ try {
+  await wakeWorker.queue({messages:[{body:{requestedAt:Date.now(),replyToken:"test"},attempts:1,ack:()=>assert.fail("限流不能當更新成功"),retry:({delaySeconds})=>{delay=delaySeconds}}]}, {DISCORD_APPLICATION_ID:"123",RENDER_WAKE_URL:"https://example.com/api/wake"} as WakeWorkerEnv);
+  assert.equal(patches,1);assert.equal(delay,32);
+ } finally {globalThis.fetch=original}
+});
+
+test("超過喚醒期限仍完成原回覆，過期短效權杖不再碰Discord", async () => {
+ const original=globalThis.fetch;const methods:string[]=[];let acknowledgements=0;
+ globalThis.fetch=async(_input,init)=>{methods.push(init?.method??"GET");assert.match(JSON.parse(String(init?.body)).content,/確認已逾時/u);return Response.json({id:"reply"})};
+ const message=(age:number)=>({body:{requestedAt:Date.now()-age,replyToken:"test"},attempts:1,ack:()=>{acknowledgements++},retry:()=>assert.fail("unexpected retry")});
+ try {
+  await wakeWorker.queue({messages:[message(6*60_000),message(15*60_000)]},{DISCORD_APPLICATION_ID:"123"} as WakeWorkerEnv);
+  assert.deepEqual(methods,["PATCH"]);assert.equal(acknowledgements,2);
+ } finally {globalThis.fetch=original}
+});
+
+test("同批較新的工作不會讓較舊的原回覆跨過四分鐘後被略過", async () => {
+ const original=globalThis.fetch,originalNow=Date.now;let now=originalNow(),patches=0,acked=0;
+ Date.now=()=>now;
+ const message=(requestedAt:number)=>({body:{requestedAt,replyToken:"test"},attempts:1,ack:()=>{acked++},retry:()=>assert.fail("unexpected retry")});
+ const older=message(now-230_000),newer=message(now);
+ globalThis.fetch=async(_input,init)=>{
+  if(init?.method!=="PATCH"){now+=20_000;return Response.json({ok:true,gateway_ready:true})}
+  patches++;assert.match(JSON.parse(String(init?.body)).content,/骰塔已上線/u);return Response.json({id:"reply"});
+ };
+ try {
+  await wakeWorker.queue({messages:[older,newer]},{DISCORD_APPLICATION_ID:"123",RENDER_WAKE_URL:"https://example.com/api/wake"} as WakeWorkerEnv);
+  assert.equal(patches,2);assert.equal(acked,2);
+ } finally {globalThis.fetch=original;Date.now=originalNow}
 });

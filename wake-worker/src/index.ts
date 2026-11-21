@@ -2,10 +2,12 @@ import { interactionCreatedAt, verifyDiscordSignature } from "../../src/discord/
 
 type WakeJob = { requestedAt: number; replyToken?: string };
 const wakePage = "https://dice-tower-bitbitjump-oregon.onrender.com/";
-const wakeFailed = `骰塔還沒上線。可用網站繼續喚醒：${wakePage}`;
+const wakeFailed = `暫時無法確認骰塔是否已上線。可用網站查看或繼續喚醒：${wakePage}`;
 const wakeReady = "✅ 骰塔已上線，可以回到聊天室使用其他指令。";
 const wakeJobLifetime = 4 * 60_000;
 const wakeRetryDelay = 20;
+const wakeReplyLifetime = 14 * 60_000;
+const wakeStatusExpired = `喚醒狀態確認已逾時，請用網站查看骰塔狀態：${wakePage}`;
 const gatewayPollInterval = 1_000;
 
 export type WakeWorkerEnv = {
@@ -24,7 +26,7 @@ type Interaction = { id?: string; application_id?: string; type?: number; token?
 export default {
   async fetch(request: Request, env: WakeWorkerEnv, context: WakeWorkerContext): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/healthz") {
-      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.2.0" });
+      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.3.0" });
     }
     if (request.method !== "POST") return new Response("Discord interaction endpoint", { status: 405, headers: { Allow: "POST" } });
     const receivedAt = Date.now();
@@ -74,29 +76,31 @@ export default {
   },
 
   async queue(batch: WakeBatch, env: WakeWorkerEnv): Promise<void> {
-    const active = batch.messages.filter((message) => {
-      if (wakeJobIsFresh(message.body)) return true;
-      message.ack();
-      return false;
-    });
+    const active: WakeBatch["messages"] = [];
+    const expired: WakeBatch["messages"] = [];
+    for (const message of batch.messages) {
+      if (wakeJobIsFresh(message.body)) active.push(message);
+      else if (wakeReplyIsFresh(message.body)) expired.push(message);
+      else message.ack();
+    }
+    // Stop waking after four minutes, but finish an editable original reply instead of abandoning it.
+    for (const message of expired) {
+      try { await editWakeReply(env, message.body, wakeStatusExpired); message.ack(); }
+      catch (error) { retryWakeReply(message, error); }
+    }
     if (!active.length) return;
-    const remainingBatchTime = Math.max(...active.map(({ body }) => body.requestedAt + wakeJobLifetime - Date.now()));
+    const remainingBatchTime = Math.min(...active.map(({ body }) => body.requestedAt + wakeJobLifetime - Date.now()));
     const ready = await wakeRender(env, Math.max(1, Math.min(85_000, remainingBatchTime - 5_000))).catch(() => false);
-    // Edit the original replies sequentially. The initial ACK is only a receipt.
     for (const message of active) {
       const remaining = message.body.requestedAt + wakeJobLifetime - Date.now();
-      const canRetry = message.attempts < 3 && remaining > (wakeRetryDelay + 5) * 1000;
-      if (!ready && canRetry) {
+      if (!ready && message.attempts < 3 && remaining > (wakeRetryDelay + 5) * 1000) {
         message.retry({ delaySeconds: wakeRetryDelay });
         continue;
       }
       try {
         await editWakeReply(env, message.body, ready ? wakeReady : wakeFailed);
         message.ack();
-      } catch {
-        if (canRetry) message.retry({ delaySeconds: wakeRetryDelay });
-        else { console.error("Wake status update failed"); message.ack(); }
-      }
+      } catch (error) { retryWakeReply(message, error); }
     }
   },
 };
@@ -104,6 +108,27 @@ export default {
 function wakeJobIsFresh(job: WakeJob): boolean {
   const age = Date.now() - job?.requestedAt;
   return Number.isFinite(age) && age >= 0 && age < wakeJobLifetime;
+}
+
+function wakeReplyIsFresh(job: WakeJob): boolean {
+  const age = Date.now() - job?.requestedAt;
+  return Boolean(job?.replyToken) && Number.isFinite(age) && age >= 0 && age < wakeReplyLifetime;
+}
+
+class WakeReplyError extends Error {
+  readonly delaySeconds: number;
+  constructor(delaySeconds = wakeRetryDelay) {
+    super("Wake response edit failed");
+    this.delaySeconds = delaySeconds;
+  }
+}
+
+function retryWakeReply(message: WakeBatch["messages"][number], error: unknown): void {
+  const delaySeconds = error instanceof WakeReplyError ? error.delaySeconds : wakeRetryDelay;
+  if (message.attempts < 3 && wakeReplyIsFresh(message.body)
+    && message.body.requestedAt + wakeReplyLifetime - Date.now() > (delaySeconds + 5) * 1000) {
+    message.retry({ delaySeconds });
+  } else { console.error("Wake status update failed"); message.ack(); }
 }
 
 async function wakeRender(env: WakeWorkerEnv, timeout: number): Promise<boolean> {
@@ -145,16 +170,29 @@ async function gatewayHealth(response: Response): Promise<boolean> {
 }
 
 async function editWakeReply(env: WakeWorkerEnv, job: WakeJob, content: string): Promise<void> {
-  if (!job.replyToken || !wakeJobIsFresh(job)) return;
-  const resource = `https://discord.com/api/v10/webhooks/${encodeURIComponent(env.DISCORD_APPLICATION_ID)}/${encodeURIComponent(job.replyToken)}/messages/@original`;
-  const response = await fetch(resource, {
-    method: "PATCH", redirect: "manual", signal: AbortSignal.timeout(4_000),
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
-  });
-  await response.body?.cancel();
-  if (!response.ok && response.status !== 401 && response.status !== 404) throw new Error("Wake response edit failed");
+  if (!wakeReplyIsFresh(job)) return;
+  const resource = `https://discord.com/api/v10/webhooks/${encodeURIComponent(env.DISCORD_APPLICATION_ID)}/${encodeURIComponent(job.replyToken!)}/messages/@original`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!wakeReplyIsFresh(job)) return;
+    const response = await fetch(resource, {
+      method: "PATCH", redirect: "manual", signal: AbortSignal.timeout(4_000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+    });
+    if (response.ok) { await response.body?.cancel(); return; }
+    const details = await response.json().catch(() => ({})) as { code?: number; retry_after?: number };
+    // A revoked/expired webhook cannot be edited. Unknown Message can be an ACK-creation race.
+    if (response.status === 401 || response.status === 404 && [10015, 10062].includes(details.code ?? 0)) return;
+    if (response.status === 404 && attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      continue;
+    }
+    const retryAfter = Number(details.retry_after);
+    throw new WakeReplyError(response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.max(1, Math.ceil(retryAfter)) : wakeRetryDelay);
+  }
 }
+
 function httpsUrl(value: string): string {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("HTTPS required");

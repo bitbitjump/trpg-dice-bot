@@ -299,6 +299,8 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - 使用 Cloudflare Workers Free 與 Queues Free，額度與該 Cloudflare 帳號其他服務共用，不加入付費方案。部署步驟及註冊指令見 `wake-worker/README.md`。
 - `/wake` 接受請求不代表 Gateway 已經 Ready；不得把排隊成功宣稱成 Bot 已上線。網址喚醒仍保留。正式驗收須包含真實 `/wake`、Render 休眠後冷啟動、原有指令、按鈕與 modal 可用。失敗回復：清空原 Application 的 Interactions Endpoint，恢復原 Gateway 接收；不更換 Token、不刪除 Application。
 
+喚醒入口的原回覆編輯與喚醒等待須分開計時。喚醒最多 4 分鐘，原訊息在 14 分鐘安全期限內結束狀態更新。暫時的 Unknown Message 404 不能當編輯成功，429 遵守 retry_after，明確失效權杖停止重試。同批採最早期限，不讓新工作拖到舊回覆被靜默略過。只 PATCH 原訊息，不另發上線通知。
+
 ### 7.5 常駐文字骰
 
 - 文字骰回覆格式與 `.roll close`／`.roll open`（含 server 範圍）改動須同時部署 Render 和常駐文字骰 Worker，不需要註冊新的 Slash 指令。Worker 發布時保留線上 Secret、既有 DO 綁定及 live 模式，不能直接以試跑用 off 預設覆蓋正式設定。
