@@ -301,7 +301,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 
 ### 7.5 常駐文字骰
 
-- 文字骰回覆格式與 `.roll close`／`.roll open` 改動須同時部署 Render 和常駐文字骰 Worker，不需要註冊新的 Slash 指令。Worker 發布時保留線上 Secret、既有 DO 綁定及 live 模式，不能直接以試跑用 off 預設覆蓋正式設定。
+- 文字骰回覆格式與 `.roll close`／`.roll open`（含 server 範圍）改動須同時部署 Render 和常駐文字骰 Worker，不需要註冊新的 Slash 指令。Worker 發布時保留線上 Secret、既有 DO 綁定及 live 模式，不能直接以試跑用 off 預設覆蓋正式設定。
 - 見 [`text-roll-worker/README.md`](../text-roll-worker/README.md)。這個 Worker 用同一個 Bot 的 Token Secret 連 Gateway，在已核准、已安裝且可讀寫的頻道處理完整單行骰式，例如 `2d6`。Render 可休眠，跨頻道可並行，同頻道依序回覆。
 - Render 的 Gateway 就緒後，以簽章同步已核准伺服器 ID。Worker 持久化 ID 清單與同步時間；聊天與骰式只在處理時使用。Worker 每兩分鐘的排程只檢查自己的 Discord 連線。
 - 查 Worker 的 `/healthz` 應顯示 `ready: true`、`guildSync: true`，以及合理的 `approvedGuilds` 數量。實測 Render 休眠時，從已核准伺服器送一次文字骰，只回覆一則結果。團務、角卡、骰表及一般指令由原服務處理。

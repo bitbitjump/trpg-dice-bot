@@ -6,7 +6,7 @@
 
 - 只在 Workers **Free** 使用一個 SQLite Durable Object，不能升級方案。2 分鐘的排程只檢查這一條 Gateway 連線，必要時依退避重連，不敲 Render。
 - 程式先驗證伺服器核准，再辨識可以讀取的頻道事件。普通聊天、機器人訊息、Webhook、逾期訊息不回覆、不儲存、不記錄、不轉送。沒有歷史補抓。
-- Render 首次連上 Gateway 及核准有變動時，送出簽名的伺服器 ID 清單。Worker 持久化清單、同步時間，以及 `.roll close` 關閉頻道的 guild/channel ID 集合，不保存操作者與指令紀錄，也不讀取核准私訊。排隊中的骰式暫存於記憶體，結果直接回 Discord。
+- Render 首次連上 Gateway 及核准有變動時，送出簽名的伺服器 ID 清單。Worker 持久化清單、同步時間，以及 `.roll close` 關閉頻道的 guild/channel ID 集合與 `.roll close server` 關閉伺服器的 guild ID 集合，不保存操作者與指令紀錄，也不讀取核准私訊。排隊中的骰式暫存於記憶體，結果直接回 Discord。
 - `DISCORD_TOKEN` 必須是 Cloudflare **Secret**，不得放進本檔、Git、明文 vars 或聊天。無需 OAuth Client Secret、Render API Key 或管理權限。Token 必須對應 `DISCORD_APPLICATION_ID`。
 - 健康頁只回模式、連線狀態、錯誤代碼與記憶體內的回覆數量，不回傳訊息、使用者 ID、頻道 ID、工作階段或 Token。
 - 128 MB × 86,400 秒約 11,060 GB-s/日；單一常駐物件估算低於 13,000 GB-s/日免費額度，不代表帳號剩餘額度足夠或平台保證 24/7。若超額或試跑不穩，停用並回復原模式，不付費升級。
@@ -25,7 +25,9 @@
 
 ## 頻道開關與回覆
 
-成員在頻道單獨送出 `.roll close` 即關閉該頻道的文字骰，單獨送出 `.roll open` 重新開啟。關閉時控制指令仍可用，`/r`、`/sr` 與其他頻道保持原有行為。設定保存於既有 Durable Object，重啟不會恢復成開啟。兩句控制與擲骰在同頻道依序處理，重複訊息 ID 不再次寫入或回覆。
+成員在頻道單獨送出 `.roll close` 即關閉該頻道的文字骰，單獨送出 `.roll open` 重新開啟。關閉時控制指令仍可用，`/r`、`/sr` 與其他頻道保持原有行為。設定保存於既有 Durable Object，重啟不會恢復成開啟。控制指令與擲骰在同頻道依序處理，重複訊息 ID 不再次寫入或回覆。
+
+整個伺服器使用 `.roll close server`／`.roll open server`，只允許伺服器擁有者、Administrator 或有 Manage Guild 權限者。權限只在明確操作時向 Discord 即時確認。伺服器關閉會蓋過各頻道設定，單頻道 `.roll open` 不會繞過它。重新開啟伺服器後，個別關閉的頻道仍維持關閉。伺服器開關也保存在既有 DO，重啟後保留。Discord `/help robot` 與網站「指令說明」同步列出兩種範圍。
 
 每次擲骰只發一則回覆，格式為顯示提及擲骰者、原骰式、完整骰值。只顯示提及而不發通知，乘號保持可見。超長結果仍用同一則附件回覆。
 

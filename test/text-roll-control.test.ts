@@ -11,8 +11,8 @@ const GUILD="1444374687290495100", CHANNEL="1444380239982497956", OTHER="1444380
 const snowflake=(now:number,n=0)=>(((BigInt(now)-1420070400000n)<<22n)+BigInt(n)).toString();
 
 test("僅整句 .roll open/close 能切換，引用、聊天與多行不觸發",()=>{
- assert.equal(parseTextRollControl(".roll close"),false);
- assert.equal(parseTextRollControl(".roll open"),true);
+ assert.deepEqual(parseTextRollControl(".roll close"),{enabled:false,scope:"channel"});
+ assert.deepEqual(parseTextRollControl(".roll open"),{enabled:true,scope:"channel"});
  for(const line of ["請用 .roll close",".roll close 好了",".roll close\n2d6","> .roll close","`.roll close`","/roll close",".roll closed"])
   assert.equal(parseTextRollControl(line),undefined,line);
 });
@@ -71,5 +71,53 @@ test("Render本機模式可切換，雲端模式不搶處理 .roll 開關，Slas
   await control.setEnabled(GUILD,CHANNEL,false);
   await handlers.dispatch("INTERACTION_CREATE",{id:"slash",token:"test",type:2,guild_id:GUILD,channel_id:CHANNEL,member:{user:{id:USER}},data:{name:"r",options:[{name:"expression",type:3,value:"1d3"}]}});
   assert.match(bodies.at(-1).data.content,/\[\d\] = \d/u);
+ } finally {globalThis.fetch=original}
+});
+
+test("伺服器開關格式、權限與頻道開關有明確區分",async()=>{
+ const {canManageTextRollServer}=await import("../src/discord/text-roll-control.ts");
+ assert.deepEqual(parseTextRollControl(".roll close server"),{enabled:false,scope:"server"});
+ assert.deepEqual(parseTextRollControl(".roll open server"),{enabled:true,scope:"server"});
+ for(const line of [".roll close server please","提到 .roll close server",".roll close server\n1d6"])
+  assert.equal(parseTextRollControl(line),undefined);
+ const original=globalThis.fetch;let permission="0",owner="other",calls=0;
+ globalThis.fetch=async(url)=>{calls++;const path=String(url);return Response.json(path.endsWith("/roles")?[{id:"role",permissions:permission},{id:GUILD,permissions:"0"}]:path.includes("/members/")?{roles:["role"]}:{owner_id:owner})};
+ try {
+  assert.equal(await canManageTextRollServer("dummy",GUILD,USER),false);
+  permission="32";assert.equal(await canManageTextRollServer("dummy",GUILD,USER),true);
+  permission="8";assert.equal(await canManageTextRollServer("dummy",GUILD,USER),true);
+  owner=USER;permission="0";const before=calls;assert.equal(await canManageTextRollServer("dummy",GUILD,USER),true);assert.equal(calls-before,1);
+ } finally {globalThis.fetch=original}
+});
+
+test("伺服器總開關優先，重啟保留、開啟伺服器仍保留個別頻道關閉",async()=>{
+ const store=new MemoryGuildDataStore(),control=new LocalTextRollControl(store);
+ await control.setEnabled(GUILD,CHANNEL,false);
+ await control.setEnabled(GUILD,OTHER,false,"server");
+ const resumed=new LocalTextRollControl(store);
+ assert.equal(await resumed.isEnabled(GUILD,CHANNEL),false);assert.equal(await resumed.isEnabled(GUILD,OTHER),false);
+ assert.equal(await resumed.isEnabled(OTHER,CHANNEL),true);
+ await resumed.setEnabled(GUILD,OTHER,true);
+ assert.equal(await resumed.isEnabled(GUILD,OTHER),false);
+ await resumed.setEnabled(GUILD,OTHER,true,"server");
+ assert.equal(await resumed.isEnabled(GUILD,OTHER),true);assert.equal(await resumed.isEnabled(GUILD,CHANNEL),false);
+});
+
+test("Worker 即時查管理權限，整服關閉不擲骰，普通頻道open不能繞過，其他伺服器照常",async()=>{
+ const now=Date.now(),store=new MemoryGuildDataStore(),control=new LocalTextRollControl(store),replies:string[]=[];
+ const original=globalThis.fetch;let permission="0",checks=0;
+ globalThis.fetch=async(url)=>{checks++;const path=String(url);return Response.json(path.endsWith("/roles")?[{id:"role",permissions:permission}]:path.includes("/members/")?{roles:["role"]}:{owner_id:"other"})};
+ const receiver=new TextRollReceiver("dummy",()=>true,async(_t,_c,_id,text)=>{replies.push(text)},()=>now,control);
+ let n=1;const send=(content:string,channel=CHANNEL,guild=GUILD)=>receiver.handle({id:snowflake(now,n++),guild_id:guild,channel_id:channel,type:0,author:{id:USER},content});
+ try {
+  await send("普通聊天");assert.equal(checks,0);
+  await send(".roll close server");assert.match(replies.at(-1)!,/只有伺服器擁有者/u);assert.equal(await control.isEnabled(GUILD,OTHER),true);
+  permission="32";await send(".roll close server");assert.match(replies.at(-1)!,/所有頻道/u);
+  const count=replies.length;await send("1d3");await send("1d3",OTHER);assert.equal(replies.length,count);
+  await send(".roll open",OTHER);assert.match(replies.at(-1)!,/伺服器總開關仍關閉/u);
+  await send("1d3",CHANNEL,OTHER);assert.match(replies.at(-1)!,/1d3：/u);
+  permission="0";await send(".roll open server");assert.equal(await control.isEnabled(GUILD,OTHER),false);
+  permission="8";await send(".roll open server");assert.equal(await control.isEnabled(GUILD,OTHER),true);
+  await send("1d3",OTHER);assert.match(replies.at(-1)!,/1d3：/u);
  } finally {globalThis.fetch=original}
 });

@@ -3,7 +3,7 @@ import { replyToChannelMessage } from "../../src/discord/rest.ts";
 import { formatTextRollReply, parseTextRoll, rollTextDice } from "../../src/discord/text-roll.ts";
 import { isSnowflake, textRollScope } from "../../src/discord/text-roll-scope.ts";
 
-import { parseTextRollControl, textRollControlReply, type TextRollControl } from "../../src/discord/text-roll-control.ts";
+import { canManageTextRollServer, parseTextRollControl, textRollControlReply, type TextRollControl, type TextRollControlScope } from "../../src/discord/text-roll-control.ts";
 
 const MAX_MESSAGE_AGE = 30_000;
 const MAX_ACTIVE_CHANNELS = 6;
@@ -21,6 +21,7 @@ type RollJob = {
   messageId: string;
   roll?: NonNullable<ReturnType<typeof parseTextRoll>>;
   enabled?: boolean;
+  scope?: TextRollControlScope;
   userId: string;
   original: string;
   queuedAt: number;
@@ -65,7 +66,8 @@ export class TextRollReceiver {
     const now = this.now();
     const createdAt = Number((BigInt(m.id) >> 22n) + 1420070400000n);
     if (now - createdAt > MAX_MESSAGE_AGE || createdAt - now > 5_000 || this.recent.has(m.id)) return;
-    const enabled = parseTextRollControl(m.content);
+    const action = parseTextRollControl(m.content);
+    const enabled = action?.enabled;
     if (enabled !== undefined && !this.control) return;
     const roll = enabled === undefined ? parseTextRoll(m.content) : undefined;
     if (!roll && enabled === undefined) return;
@@ -83,7 +85,7 @@ export class TextRollReceiver {
     this.recent.set(messageId, now);
     this.outstanding++;
     await new Promise<void>((finish) => {
-      queue.push({ guildId, messageId, roll, enabled, userId: m.author!.id as string, original: m.content as string, queuedAt: now, finish });
+      queue.push({ guildId, messageId, roll, enabled, scope: action?.scope, userId: m.author!.id as string, original: m.content as string, queuedAt: now, finish });
       this.queues.set(channelId, queue);
       this.drain();
     });
@@ -114,8 +116,14 @@ export class TextRollReceiver {
     try {
       let text: string;
       if (job.enabled !== undefined) {
-        await this.control!.setEnabled(job.guildId, channelId, job.enabled);
-        await this.reply(this.token, channelId, job.messageId, textRollControlReply(job.enabled));
+        if (job.scope === "server" && !await canManageTextRollServer(this.token, job.guildId, job.userId)) {
+          await this.reply(this.token, channelId, job.messageId, "只有伺服器擁有者或具備管理伺服器權限的人能切換伺服器文字骰開關。");
+          this.counters.sent++;
+          return;
+        }
+        await this.control!.setEnabled(job.guildId, channelId, job.enabled, job.scope);
+        const effective = job.scope === "channel" && job.enabled ? await this.control!.isEnabled(job.guildId, channelId) : job.enabled;
+        await this.reply(this.token, channelId, job.messageId, textRollControlReply(job.enabled, job.scope, effective));
         this.counters.sent++;
         return;
       }

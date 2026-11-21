@@ -615,6 +615,7 @@ function renderCommandsPage(displayName: string): string {
       ["/r", "公開擲骰；支援多次擲骰、精簡／完整顯示與註解"],
       ["/sr", "暗骰；只有使用者本人看得到結果"],
       [".roll close / .roll open", "整句送出，關閉／開啟目前頻道的文字骰辨識；不影響其他頻道與斜線擲骰"],
+      [".roll close server / .roll open server", "關閉／開啟整個伺服器的文字骰辨識，需管理伺服器權限；原有個別頻道設定會保留"],
       ["/privacy", "查看資料保存與隱私說明"],
       ["/servers", "擁有者私密查看骰塔目前加入的伺服器"],
       ["/table import", "從下一則多行訊息匯入或明確覆寫骰表"],

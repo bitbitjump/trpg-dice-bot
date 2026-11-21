@@ -76,7 +76,7 @@ type Message = {
   author: { id: string; bot?: boolean };
 };
 
-import { parseTextRollControl, textRollControlReply, type TextRollControl } from "./text-roll-control.ts";
+import { canManageTextRollServer, parseTextRollControl, textRollControlReply, type TextRollControl } from "./text-roll-control.ts";
 
 const MANAGE_GUILD = 0x20n;
 
@@ -1125,8 +1125,13 @@ export class DiscordHandlers {
     if (cloudOwnsRoll && (toggle !== undefined || !notePending && !session || parseTextRoll(message.content))) return;
     if (toggle !== undefined && this.textRollControl) {
       if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
-      await this.textRollControl.setEnabled(message.guild_id, message.channel_id, toggle);
-      await replyToChannelMessage(this.token, message.channel_id, message.id, textRollControlReply(toggle));
+      if (toggle.scope === "server" && !await canManageTextRollServer(this.token, message.guild_id, message.author.id)) {
+        await replyToChannelMessage(this.token, message.channel_id, message.id, "只有伺服器擁有者或具備管理伺服器權限的人能切換伺服器文字骰開關。");
+        return;
+      }
+      await this.textRollControl.setEnabled(message.guild_id, message.channel_id, toggle.enabled, toggle.scope);
+      const effective = toggle.scope === "channel" && toggle.enabled ? await this.textRollControl.isEnabled(message.guild_id, message.channel_id) : toggle.enabled;
+      await replyToChannelMessage(this.token, message.channel_id, message.id, textRollControlReply(toggle.enabled, toggle.scope, effective));
       return;
     }
     const roll = notePending || session ? undefined : parseTextRoll(message.content);

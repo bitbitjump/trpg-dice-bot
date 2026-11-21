@@ -122,6 +122,7 @@ export type ThreadLineage = {
 
 export type GuildTrpgData = {
   textRollDisabledChannels?: string[];
+  textRollGuildDisabled?: boolean;
   version: 1;
   guildId: string;
   sessions: TrpgSession[];

@@ -24,6 +24,7 @@ export class DiceGateway extends DurableObject {
   private snapshot?: GuildSnapshot;
   private approvedGuilds = new Set<string>();
   private disabledScopes = new Set<string>();
+  private disabledGuilds = new Set<string>();
 
   constructor(ctx: ConstructorParameters<typeof DurableObject>[0], env: Env) {
     super(ctx, env);
@@ -34,6 +35,7 @@ export class DiceGateway extends DurableObject {
       this.snapshot = await ctx.storage.get<GuildSnapshot>("approved-guilds");
       this.approvedGuilds = new Set(this.snapshot?.guildIds);
       this.disabledScopes = new Set(await ctx.storage.get<string[]>("disabled-text-roll-scopes") ?? []);
+      this.disabledGuilds = new Set(await ctx.storage.get<string[]>("disabled-text-roll-guilds") ?? []);
     });
   }
 
@@ -85,9 +87,16 @@ export class DiceGateway extends DurableObject {
         this.receiver = new TextRollReceiver(token, (guildId, channelId) => this.snapshot
           ? this.approvedGuilds.has(guildId)
           : this.scopes.has(textRollScope(guildId, channelId)), undefined, Date.now, {
-            isEnabled: async (guildId, channelId) => !this.disabledScopes.has(textRollScope(guildId, channelId)),
-            setEnabled: async (guildId, channelId, enabled) => {
+            isEnabled: async (guildId, channelId) => !this.disabledGuilds.has(guildId) && !this.disabledScopes.has(textRollScope(guildId, channelId)),
+            setEnabled: async (guildId, channelId, enabled, scope = "channel") => {
               await this.ctx.blockConcurrencyWhile(async () => {
+                if (scope === "server") {
+                  const updated = new Set(this.disabledGuilds);
+                  if (enabled) updated.delete(guildId); else updated.add(guildId);
+                  await this.ctx.storage.put("disabled-text-roll-guilds", [...updated]);
+                  this.disabledGuilds = updated;
+                  return;
+                }
                 const updated = new Set(this.disabledScopes), key = textRollScope(guildId, channelId);
                 if (enabled) updated.delete(key); else updated.add(key);
                 await this.ctx.storage.put("disabled-text-roll-scopes", [...updated]);
