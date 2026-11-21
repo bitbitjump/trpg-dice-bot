@@ -8,6 +8,7 @@ import { COC_GUIDE_CSS, COC_GUIDE_PATH, COC_GUIDE_SECTIONS, COC_PRACTICE, COC_SE
 import { DX3_EXPLANATION, DX3_GUIDE_CSS, DX3_GUIDE_PATH, DX3_PRACTICE } from "./dx3/web-guide.ts";
 import { DND_EXPLANATION, DND_GUIDE_CSS, DND_GUIDE_PATH, DND_PRACTICE } from "./dnd/web-guide.ts";
 import { COMMAND_PRACTICE_CSS, renderCommandPractice, renderScenarioPractice } from "./web-command-practice.ts";
+import { weaponPresetsFromEntries, weaponPublicText } from "./coc/weapon-presets.js";
 import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc/help.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
@@ -188,6 +189,12 @@ async function handleRequest(
           : url.pathname === DND_GUIDE_PATH ? renderDndGuide(options.displayName)
           : url.pathname === GLOBAL_PRACTICE_PATH ? renderGlobalPractice(options.displayName)
           : renderCocGuide(options.displayName));
+        return;
+      }
+      if (request.method === "GET" && url.pathname === `${COC_GUIDE_PATH}/weapon-data.js`) {
+        const help = options.ruleLibraries?.find((library) => library.id === "coc")?.index;
+        response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
+        response.end(`export const WEAPON_PRESETS = ${JSON.stringify(weaponPresetsFromEntries(help?.allEntries() ?? []))};`);
         return;
       }
       const guideScript = request.method === "GET" ? guideScripts.get(url.pathname) : undefined;
@@ -737,6 +744,7 @@ function renderRulesPage(displayName: string, libraries: readonly RuleLibrary[],
       <p class="rules-category">${link("category", entry.category, entry.category.replaceAll("/", " › "))}</p>
       <h2>${escapeHtml(entry.key)}${englishAlias ? ` <small>${escapeHtml(englishAlias)}</small>` : ""}</h2>
       ${ruleBody(entry.publicText)}
+      ${entry.weapon ? ruleBody(weaponPublicText(entry.weapon)) : ""}
       ${occupation ? `<dl>${occupation}</dl>` : ""}
       ${selected.id === "dnd" ? "" : kpPanel(entry.kpQuickReference)}
       ${entry.related.length ? `<h3>相關詞條</h3>${links(entry.related, "q")}` : ""}

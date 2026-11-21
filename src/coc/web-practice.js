@@ -1,6 +1,7 @@
 import { appendPracticeMessage } from "/commands/practice-ui.js";
 import { canMarkGrowth, classifyCocCheck, growthSucceeds, meleeWinner, rank, rollCocPercentile, successful } from "./check-rules.js";
-import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "./weapon-presets.js";
+import { WEAPON_TYPES, findWeaponPreset, presetSkill } from "./weapon-presets.js";
+import { WEAPON_PRESETS } from "./weapon-data.js";
 
 const practice = document.querySelector("#coc-practice");
 const lesson = practice.querySelector("[data-lesson]");
@@ -595,7 +596,11 @@ const steps = {
     actor: "小雨", inline: true, prompt: "選擇武器範本，下一步可以修改預填資料。",
     fields: [["武器範本", "", WEAPON_PRESETS.map((preset) => [preset.id, preset.name])]],
     demo: { "武器範本": "fist" },
-    run(data) { state.preset = findWeaponPreset(data["武器範本"]); return "weapon-form"; },
+    run(data) {
+      state.preset = findWeaponPreset(WEAPON_PRESETS, data["武器範本"]);
+      if (!state.preset) throw new Error("目前沒有這項武器資料，請重新選擇。若清單空白，請先使用其他練習。");
+      return "weapon-form";
+    },
   },
   "weapon-form": {
     actor: "小雨", inline: true,

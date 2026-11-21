@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { parseWeaponEntry, weaponPresetsFromEntries, weaponPublicText } from "./weapon-presets.js";
 
 export type CocHelpEntry = {
   key: string;
@@ -14,6 +15,7 @@ export type CocHelpEntry = {
   occupationPoints?: string;
   occupationSkills?: string;
   creditRating?: string;
+  weapon?: import("./weapon-presets.js").WeaponPreset;
 };
 
 export type CocHelpResult =
@@ -31,6 +33,7 @@ export class CocHelpIndex {
   private constructor(entries: CocHelpEntry[]) {
     this.entries = entries;
     this.validateAndIndex();
+    weaponPresetsFromEntries(entries);
   }
 
   static async load(fileUrl = new URL("../../data/COC_規則詞條.csv", import.meta.url)): Promise<CocHelpIndex> {
@@ -53,6 +56,15 @@ export class CocHelpIndex {
     }
     const quickReferenceColumn = column.has("kp_quick_reference") ? "kp_quick_reference" : column.has("dm_quick_reference") ? "dm_quick_reference" : undefined;
     if (!quickReferenceColumn) throw new Error("CoC 詞條 CSV 缺少欄位 kp_quick_reference 或 dm_quick_reference");
+    if (column.has("weapon_id")) {
+      for (const field of ["weapon_type", "weapon_skill", "weapon_base", "weapon_damage", "weapon_capacity", "weapon_fault", "weapon_range", "weapon_uses", "weapon_impale", "weapon_note"]) {
+        if (!column.has(field)) throw new Error(`CoC 武器 CSV 缺少欄位 ${field}`);
+      }
+      if (headers.length !== column.size) throw new Error("CoC 武器 CSV 表頭重複");
+      for (const row of rows.filter((row) => row.some((cell) => cell.trim()))) {
+        if (row.length !== headers.length) throw new Error(`CoC 武器 CSV 欄位數錯誤：${row[0]}`);
+      }
+    }
     const value = (row: string[], name: string) => row[column.get(name) ?? -1]?.trim() ?? "";
     const entries = rows.filter((row) => row.some((cell) => cell.trim())).map((row) => ({
       key: value(row, "key"),
@@ -68,6 +80,7 @@ export class CocHelpIndex {
       occupationPoints: value(row, "occupation_points") || undefined,
       occupationSkills: value(row, "occupation_skills") || undefined,
       creditRating: value(row, "credit_rating") || undefined,
+      weapon: parseWeaponEntry((name: string) => value(row, name)),
     }));
     return new CocHelpIndex(entries);
   }
@@ -206,6 +219,7 @@ export function formatKpReference(text: string): string {
 
 export function formatHelpEntry(entry: CocHelpEntry, includeKp: boolean): string {
   const lines = [`**${escapeMarkdown(entry.key)}**`, entry.publicText];
+  if (entry.weapon) lines.push("", weaponPublicText(entry.weapon));
   if (entry.occupationPoints) lines.push("", `職業技能點：${entry.occupationPoints}`);
   if (entry.occupationSkills) lines.push(`本職技能：${entry.occupationSkills}`);
   if (entry.creditRating) lines.push(`信用評級：${entry.creditRating}`);

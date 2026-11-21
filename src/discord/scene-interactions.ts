@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CocScenes, actorLabel, isCombatActorReady, isRangedWeapon, resourcePlayer, type ChaseActor, type CombatActor, type CombatRules, type QuickWeapon, type SceneResult } from "../coc/scenes.ts";
 import type { CocHelpIndex } from "../coc/help.ts";
 import { MonsterPresetIndex } from "../coc/monster-presets.ts";
-import { WEAPON_PRESETS, WEAPON_TYPES, findWeaponPreset, presetSkill } from "../coc/weapon-presets.js";
+import { weaponPresetsFromEntries, WEAPON_TYPES, findWeaponPreset, presetSkill } from "../coc/weapon-presets.js";
 import { splitDiscordMessage } from "../engine.ts";
 import { buffScheduleLabel } from "../coc/resources.ts";
 import { combatCard, type CombatCard } from "./combat-card.ts";
@@ -33,6 +33,7 @@ export class SceneInteractions {
   private readonly engine: CocScenes;
   private readonly help: CocHelpIndex;
   private monsterIndex?: MonsterPresetIndex;
+  private weaponIndex?: import("../coc/weapon-presets.js").WeaponPreset[];
   private readonly actions = new Map<string, Action>();
   private readonly queues = new Map<string, Promise<void>>();
   private readonly published = new Map<string, string>();
@@ -41,6 +42,10 @@ export class SceneInteractions {
   constructor(token: string, applicationId: string, trpg: TrpgService, help: CocHelpIndex) {
     this.token = token; this.applicationId = applicationId; this.trpg = trpg; this.engine = new CocScenes(trpg);
     this.help = help;
+  }
+
+  private get weapons(): import("../coc/weapon-presets.js").WeaponPreset[] {
+    return this.weaponIndex ??= weaponPresetsFromEntries(this.help.allEntries());
   }
 
   private get monsters(): MonsterPresetIndex {
@@ -281,7 +286,7 @@ export class SceneInteractions {
       const bound = { ...action, ...(action.kind === "npc-edit" ? { target: interaction.data?.values?.[0] ?? action.target } : {}), owner: actor, kind: `${action.kind}-submit` };
       if (action.kind === "weapon") {
         bound.preset = interaction.data?.values?.[0] ?? "custom";
-        if (!findWeaponPreset(bound.preset)) {
+        if (!findWeaponPreset(this.weapons, bound.preset)) {
           await replyInteraction(this.applicationId, interaction, ["找不到武器範本，請重新開啟準備面板。"], true); return true;
         }
       }
@@ -299,7 +304,7 @@ export class SceneInteractions {
       "page", "combat-join", "combat-leave", "attack-target", "clear-target", "start", "end", "done", "aim", "reload", "delay",
       "attack", "attack-submit", "defense", "defense-submit",
     ] : ["page", "start", "end", "next", "chase-move", "chase-done", "chase-obstacle-submit", "chase-other-submit"]).includes(action.kind);
-    const personalPreparation = ["weapon-menu", "weapon-back", "config-submit", "weapon-submit", "weapon-remove", "slot", "ready", "modify"].includes(action.kind);
+    const personalPreparation = ["weapon-menu", "weapon-page", "weapon-back", "config-submit", "weapon-submit", "weapon-remove", "slot", "ready", "modify"].includes(action.kind);
     const editsPrivate = Boolean(interaction.message) && (personalPreparation || [
       "round-advance", "round-discard", "round-monster-submit", "monster-remove", "monster-search-submit", "monster-page", "surprise", "private-result", "chase-config-submit",
     ].includes(action.kind) || action.kind === "npc-edit-submit" && action.scene === "combat");
@@ -411,7 +416,7 @@ export class SceneInteractions {
           await this.refresh(action.guild, action.scope);
           return;
         }
-        if (action.kind === "weapon-menu" || action.kind === "weapon-remove") {
+        if (action.kind === "weapon-menu" || action.kind === "weapon-page" || action.kind === "weapon-remove") {
           const participant = session.combat?.actors?.find((item) => item.id === target);
           if (session.combat?.phase !== "preparing" || !participant || participant.ready) throw new Error("請在戰鬥準備期間解除鎖定，再管理武器");
           let notice: string | undefined;
@@ -426,11 +431,15 @@ export class SceneInteractions {
             notice = `已移除「${safe(name)}」。`;
             await this.refresh(action.guild, action.scope);
           }
-          const options = WEAPON_PRESETS.map((preset) => ({
-            label: preset.name, value: preset.id, description: preset.note ?? [WEAPON_TYPES[preset.type], preset.damage].filter(Boolean).join("｜"),
+          const page = Math.min(Math.max(0, action.page ?? 0), Math.max(0, Math.ceil(this.weapons.length / 25) - 1));
+          const options = this.weapons.slice(page * 25, (page + 1) * 25).map((preset) => ({
+            label: preset.name.slice(0, 100), value: preset.id, description: (preset.note ?? [WEAPON_TYPES[preset.type], preset.damage].filter(Boolean).join("｜")).slice(0, 100),
           }));
           const bound = { ...action, target, owner: actor, actorFingerprint: JSON.stringify(current) };
-          const controls = [select(this.id({ ...bound, kind: "weapon" }), "選擇武器範本", options)];
+          const controls = options.length ? [select(this.id({ ...bound, kind: "weapon" }), "選擇武器範本", options)] : [];
+          if (this.weapons.length > 25) controls.push(row(
+            ...(page > 0 ? [this.button({ ...bound, page: page - 1 }, "weapon-page", "上一頁")] : []),
+            ...(page + 1 < Math.ceil(this.weapons.length / 25) ? [this.button({ ...bound, page: page + 1 }, "weapon-page", "下一頁")] : [])));
           if (current.weapons.length) controls.push(select(this.id({ ...bound, kind: "weapon-remove" }), "移除已登記的武器",
             current.weapons.map((weapon, index) => ({ value: weapon.id, label: `${index + 1}｜${weapon.name}`.slice(0, 100) }))));
           controls.push(row(this.button(bound, "weapon-back", "返回個人準備")));
@@ -720,7 +729,7 @@ export class SceneInteractions {
         modalSelect("boost", "本次先手 +50 DEX", [["否", "一般順序（+0）"], ["是", "此次先手（+50）"]], action.preparation?.boosted ? "是" : "否"),
       ];
       case "weapon": {
-        const preset = findWeaponPreset(action.preset);
+        const preset = findWeaponPreset(this.weapons, action.preset);
         const gun = preset && (preset.capacity !== undefined || preset.fault !== undefined) ? `否/${preset.capacity ?? ""}/${preset.fault ?? ""}` : undefined;
         return [modalField("name", "武器名稱", true, preset?.id === "custom" ? undefined : preset?.name.split("｜").at(-1)),
           modalField("skill", "技能名稱:數值", true, presetSkill(preset)),
@@ -731,8 +740,9 @@ export class SceneInteractions {
       case "defense": {
         const fight = action.verb === "fight";
         const { dex, weapon, canApplyCounter, needsBuild } = action.defense ?? { canApplyCounter: false, needsBuild: false };
-        const skill = fight ? weapon?.skillValue ?? 25 : dex === undefined ? undefined : Math.floor(dex / 2);
-        const reason = fight ? weapon ? `已登記的 ${weapon.skillName}，可按本次用的技能修改。` : "預填基本格鬥（鬥毆）25，請按角卡技能修改。"
+        const unarmed = findWeaponPreset(this.weapons, "fist");
+        const skill = fight ? weapon?.skillValue ?? unarmed?.base : dex === undefined ? undefined : Math.floor(dex / 2);
+        const reason = fight ? weapon ? `已登記的 ${weapon.skillName}，可按本次用的技能修改。` : unarmed?.base === undefined ? "請填角卡的反擊技能值。" : `預填${unarmed.skill}基礎值 ${unarmed.base}，請按角卡技能修改。`
           : dex === undefined ? "請填角卡的閃避值。基礎值是敏捷（DEX）÷ 2，無條件捨去。" : `基礎值：DEX ${dex} ÷ 2，無條件捨去。若已提升，改填角卡的閃避值。`;
         return [
           modalField("skill", fight ? "反擊技能值" : "閃避技能值", true, skill?.toString(), reason.slice(0, 100)),
