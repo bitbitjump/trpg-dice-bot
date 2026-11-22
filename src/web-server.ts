@@ -10,6 +10,7 @@ import { DND_EXPLANATION, DND_GUIDE_CSS, DND_GUIDE_PATH, DND_PRACTICE } from "./
 import { COMMAND_PRACTICE_CSS, renderCommandPractice, renderScenarioPractice } from "./web-command-practice.ts";
 import { weaponPresetsFromEntries, weaponPublicText } from "./coc/weapon-presets.js";
 import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc/help.ts";
+import { chineseInstructionHtml } from "./discord/command-language.js";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
@@ -17,6 +18,7 @@ type RuleLibrary = { id: string; label: string; index: CocHelpIndex; example: st
 const RULES_PATH = "/rules";
 const GLOBAL_PRACTICE_PATH = "/commands/global";
 const guideScripts = new Map([
+  ["/commands/command-language.js", readFileSync(new URL("./discord/command-language.js", import.meta.url))],
   ["/commands/practice-ui.js", readFileSync(new URL("./web-practice-ui.js", import.meta.url))],  ["/commands/command-practice.js", readFileSync(new URL("./web-command-practice.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/practice.js`, readFileSync(new URL("./coc/web-practice.js", import.meta.url))],
   [`${COC_GUIDE_PATH}/check-rules.js`, readFileSync(new URL("./coc/check-rules.js", import.meta.url))],
@@ -684,7 +686,7 @@ function renderCommandsPage(displayName: string): string {
   ] as const;
   const content = groups.map(([title, commands], index) => accordionSection(
     `command-panel-${index}`, title,
-    commands.map(([command, description]) => `<div class="command"><code>${escapeHtml(command)}</code><span>${escapeHtml(description)}</span></div>`).join("") +
+    commands.map(([command, description]) => chineseInstructionHtml(`<div class="command"><code>${escapeHtml(command)}</code><span>${escapeHtml(description)}</span></div>`)).join("") +
       (title === "Double Cross 3rd" ? `<p><a class="back" href="${RULES_PATH}?system=dx3">DX3 規則詞條</a></p>`
         : title === "Dungeons & Dragons 5e" ? `<p><a class="back" href="${RULES_PATH}?system=dnd">D&D 規則詞條</a></p>` : ""),
   )).join("");
@@ -878,8 +880,8 @@ function renderTrainingGuide(displayName: string, title: string, group: "cc" | "
     <div class="guide-tabs" aria-label="指南區域">
       <a href="#practice" aria-current="page">練習</a><a href="#explain">講解</a>
     </div>
-    <div id="practice">${practiceViews(group, practice)}</div>
-    <div id="explain">${explanation}</div>
+    <div id="practice">${practiceViews(group, chineseInstructionHtml(practice))}</div>
+    <div id="explain">${chineseInstructionHtml(explanation)}</div>
     <script>
       const tabs = [...document.querySelectorAll('.guide-tabs a')];
       function showGuidePanel() {

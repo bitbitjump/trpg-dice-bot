@@ -35,26 +35,26 @@ D&D 專用根指令固定為 `/dd`：
 
 ```text
 /dd check
-/dd check kind:攻擊檢定 ability:3 proficiency:2 dc:15 mode:優勢 note:長劍
-/dd damage dice:1d8 ability:3 note:長劍
-/dd damage dice:1d8 ability:3 critical:是 note:長劍重擊
+/dd check 類型:攻擊檢定 屬性修正:3 熟練加值:2 目標值:15 模式:優勢 備註:長劍
+/dd damage 傷害骰:1d8 屬性修正:3 備註:長劍
+/dd damage 傷害骰:1d8 屬性修正:3 重擊:是 備註:長劍重擊
 /dd death
-/dd login url:<Google 試算表網址>
+/dd login 角卡網址:<Google 試算表網址>
 /dd sheet
-/dd growth class:法師 level:5 subclass:塑能學派 species:人類 background:侍僧 version:2014
-/dd build class:法師 level:5 subclass:塑能學派 species:人類 version:2014
-/dd spell term:人類定身術 version:2014
-/dd spell class:法師 level:3 school:塑能 version:2014
-/dd feat term:擒抱者 version:2014
-/dd feat category:起源 version:2024
-/dd class term:法師
-/dd class term:塑能學派
-/dd species term:人類
-/dd background term:侍僧
-/dd choose kind:法術 name:火球術
+/dd growth 職業:法師 等級:5 職業分支:塑能學派 種族:人類 背景:侍僧 規則版本:2014
+/dd build 職業:法師 等級:5 職業分支:塑能學派 種族:人類 規則版本:2014
+/dd spell 詞條:人類定身術 規則版本:2014
+/dd spell 職業:法師 法術環級:3 學派:塑能 規則版本:2014
+/dd feat 詞條:擒抱者 規則版本:2014
+/dd feat 分類:起源 規則版本:2024
+/dd class 詞條:法師
+/dd class 詞條:塑能學派
+/dd species 詞條:人類
+/dd background 詞條:侍僧
+/dd choose 類型:法術 名稱:火球術
 /dd help
-/dd help term:優勢
-/dd help term:robot
+/dd help 詞條:優勢
+/dd help 詞條:指令總覽
 ```
 
 `version` 省略時為 `2014`。選擇 `2024` 時面板與結果會標明新版；共通 D20 算法仍使用相同引擎。
@@ -122,7 +122,7 @@ D&D 專用根指令固定為 `/dd`：
 
 ## 7. Help 與資料檔
 
-Discord `/dd help` 與網站 `/rules?system=dnd` 共用以下資料：
+Discord `/dd help` 與網站 `/rules?規則系統=dnd` 共用以下資料：
 
 1. `data/dnd_規則詞條.csv`
 2. `data/dnd_srd_2014.json`
@@ -167,11 +167,11 @@ CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`d
 - `/dd growth` 只列目標等級新增的核心／分支／種族能力、職業表變化、新法術環級與必選項目；切換摘要、法術、專長、分支、版次與分頁都更新原私密訊息。
 - `/dd build` 保持相容，繼續列出截至指定等級的累積能力。
 - `/dd spell` 與 `/dd feat` 可按分類列出並按中英文名稱展開。
-- `/dd help term:種族` 等大分類優先顯示核心常見建議，不建立延續查詢按鈕；世界觀限定項目不進入預設推薦。所有種族詞條一律先顯示精簡摘要，可在原私密面板逐項展開並真正返回摘要。
+- `/dd help 詞條:種族` 等大分類優先顯示核心常見建議，不建立延續查詢按鈕；世界觀限定項目不進入預設推薦。所有種族詞條一律先顯示精簡摘要，可在原私密面板逐項展開並真正返回摘要。
 - 公開摘要與網站不含 DM 快速參考或怪物 HP；可戰鬥生物才顯示 DM 私密血量按鈕。玩家物種使用「DM：敵人／NPC 血量」，其他生物使用「DM：怪物血量」，並依等級、體魄與手動調整計算本場最大 HP。
 - 2014 與 2024 同名詞條必須並存；未指定版次的中文名稱優先對應 2014，2024 使用帶版次名稱。別名不得讓新版詞條覆蓋舊版主詞條。
 - 同一可選物種若同時有短介紹與完整特性，合併為一個主詞條；常用別名（例如「卓爾／黑暗精靈」）必須指向同一份可展開特性資料，不保留互相競爭的重複詞條。
-- `/dd spell term:人類定身術` 的詳細度包含施法時間、射程、構材、持續時間、效果、升環、職業與來源；`version:2024` 會切到新版而不混用。
+- `/dd spell 詞條:人類定身術` 的詳細度包含施法時間、射程、構材、持續時間、效果、升環、職業與來源；`version:2024` 會切到新版而不混用。
 - `/dd class`、`/dd species`、`/dd background` 先顯示精簡卡，再一次展開一個等級或特性；`/dd growth` 會合併目標等級的核心、分支與種族進程，`/dd build` 則保留累積檢視。
 - `/dd choose` 只接受有效法術／專長名稱，並在角卡同步後保留 Discord 選擇。
 - `/help`、`/help robot`、`/dd help`、網站指令頁、網站指南與詞條庫都能找到 D&D。

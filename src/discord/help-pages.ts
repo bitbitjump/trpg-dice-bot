@@ -1,4 +1,6 @@
-export const BOT_HELP_HOME = [
+import { chineseInstruction } from "./command-language.js";
+
+export const BOT_HELP_HOME = chineseInstruction([
   "**【骰塔｜TRPG 機器人】**",
   "寫給自己和朋友使用的 TRPG 骰子與團務工具。",
   "",
@@ -7,13 +9,13 @@ export const BOT_HELP_HOME = [
   "- Dungeons & Dragons 5e：2014 舊版為預設，2024 新版並存；使用 `/dd`。",
   "- Double Cross 3rd（DX3）：判定、團務狀態、戰鬥、Combo、Lois 與 Backtrack 使用 `/dx`。",
   "",
-  "使用 `/help robot` 查看全域指令。",
-  "使用 `/cc help robot` 查看 CoC 指令。",
+  "使用 `/help 主題:機器人全域指令` 查看全域指令。",
+  "使用 `/cc help 詞條:指令總覽` 查看 CoC 指令。",
   "使用 `/cc help term:<詞條>` 查詢 CoC 規則。",
   "使用 `/dd help term:robot` 查看 D&D 指令。",
-].join("\n");
+].join("\n"));
 
-export const BOT_HELP_ROBOT = [
+export const BOT_HELP_ROBOT = chineseInstruction([
   "**【骰塔｜全域指令】**",
   "- `/wake`：叫醒休眠的骰塔，稍候再使用其他指令；也可用原首頁網址喚醒。",
   "- `/r`：公開擲骰。",
@@ -31,12 +33,12 @@ export const BOT_HELP_ROBOT = [
   "",
   "**系統入口**",
   "- CoC 7版：`/cc`。",
-  "- 使用 `/cc help robot` 查看 CoC 專用指令。",
+  "- 使用 `/cc help 詞條:指令總覽` 查看 CoC 專用指令。",
   "- D&D 5e：`/dd`。預設 2014 舊版；使用 `/dd help term:robot` 查看專用指令。",
   "- DX3：`/dx`。使用 `/dx help term:robot` 查看 DX3 專用指令。",
-].join("\n");
+].join("\n"));
 
-export const DD_HELP_ROBOT = [
+export const DD_HELP_ROBOT = chineseInstruction([
   "**【D&D 5e｜可用指令】**",
   "- 預設採 2014 舊版規則；需要時可在 `version` 選 2024 新版。兩版資料不混用。",
   "- `/dd check`：開啟能力／技能檢定面板；可改為豁免、攻擊或先攻。",
@@ -54,9 +56,9 @@ export const DD_HELP_ROBOT = [
   "- `/dd class`、`/dd species`、`/dd background`：查職業／分支、種族／亞種及背景；長詞條先顯示摘要，再從選單查看單項特性。",
   "- `/dd choose`：綁定角卡後，把法術、專長、技能、特性／Buff 或職業分支加入／移出 Discord 角色設定。",
   "- `/dd help term:<詞條>`：查詢規則、職業、背景、技能、法術、專長、生物、工具或世界觀；大分類先列常見項目，再輸入具體詞條開啟精簡卡。生物與玩家物種可由 DM 私下選等級、體魄並調整怪物 HP，公開按鈕只送出摘要。",
-].join("\n");
+].join("\n"));
 
-export const DX3_HELP_ROBOT = [
+export const DX3_HELP_ROBOT = chineseInstruction([
   "**【Double Cross 3rd｜可用指令】**",
   "- `/trpg session start system:Double Cross 3rd`：建立 DX3 團務與加入面板。",
   "- `/dx status`：顯示公開團務狀態；由「我的 DX3 面板」編輯 HP／行動值／侵蝕、登場及切換其他功能。",
@@ -70,9 +72,9 @@ export const DX3_HELP_ROBOT = [
   "- `/dx backtrack`：依有效 Lois 進行通常振、倍振或符合條件時的追加振。",
   "- `/dx help term:<詞條>`：查詢規則、別名或分類；省略詞條會列出分類。",
   "- 支援 `10DX+5@8>=20` 與 `10DX8+5>=20`；Critical 省略時為 10。",
-].join("\n");
+].join("\n"));
 
-export const COC_HELP_ROBOT = [
+export const COC_HELP_ROBOT = chineseInstruction([
   "**【CoC 7版｜可用指令】**",
   "- `/cc help term:<詞條>`：查詢規則、別名或分類。",
   "- `/cc check`：技能／屬性百分骰檢定；`modifier` 填 +20、-20 或 20（純數字為加值），`bonus` 另選獎勵骰或懲罰骰。",
@@ -94,4 +96,4 @@ export const COC_HELP_ROBOT = [
   "- `/cc npc`：建立場景用臨時 NPC。",
   "",
   "輸入 `/cc help term:<詞條>` 可查詢已收錄的 CoC 規則。",
-].join("\n");
+].join("\n"));

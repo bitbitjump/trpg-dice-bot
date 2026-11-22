@@ -84,7 +84,7 @@ practice.querySelector("[data-roll]").addEventListener("click", () => {
       rounds.append(row);
     }
     const total = document.createElement("p");
-    total.textContent = roll.fumble ? "達成值 0｜Fumble（首輪全 1）" : `達成值｜${dx3Calculation(roll)}`;
+    total.textContent = roll.fumble ? "達成值 0｜大失敗（首輪全 1）" : `達成值｜${dx3Calculation(roll)}`;
     if (request.target !== undefined) total.textContent += `｜目標值 ${request.target}｜${roll.success ? "成功" : "失敗"}`;
     result.replaceChildren(rounds, total);
   } catch (cause) {
@@ -108,7 +108,7 @@ practice.querySelector("[data-reset]").addEventListener("click", () => {
 });
 
 function renderPanel() {
-  parameters.textContent = `${formatDx3Expression(request)}｜${request.dice} 顆 D10｜Critical ${request.critical}｜修正 ${request.modifier}｜目標 ${request.target ?? "未設定"}`;
+  parameters.textContent = `${formatDx3Expression(request)}｜${request.dice} 顆 D10｜爆骰門檻 ${request.critical}｜修正 ${request.modifier}｜目標 ${request.target ?? "未設定"}`;
   result.replaceChildren();
   showError(error);
 }

@@ -2,6 +2,7 @@ import { appendPracticeMessage } from "/commands/practice-ui.js";
 import { adjustedCocTarget, formatCocTarget, parseCocModifier, canMarkGrowth, classifyCocCheck, growthSucceeds, meleeWinner, rank, rollCocPercentile, successful } from "./check-rules.js";
 import { WEAPON_TYPES, findWeaponPreset, presetSkill } from "./weapon-presets.js";
 import { WEAPON_PRESETS } from "./weapon-data.js";
+import { chineseInstruction, fieldLabel } from "/commands/command-language.js";
 
 const practice = document.querySelector("#coc-practice");
 const lesson = practice.querySelector("[data-lesson]");
@@ -90,7 +91,7 @@ function updateMonsterOptions() {
 
 function makeField([name, example, options, optional = false, initial = ""]) {
   const label = document.createElement("label");
-  label.textContent = name + (optional ? "（選填）" : "");
+  label.textContent = fieldLabel(name, current?.command) + (optional ? "（選填）" : "");
   const input = document.createElement(options ? "select" : "input");
   input.name = name;
   input.required = !optional;
@@ -131,7 +132,7 @@ function show(id, focus = true) {
       id = current.run(demo);
     }
   }
-  status.textContent = current.prompt;
+  status.textContent = chineseInstruction(current.prompt);
   form.hidden = !current.command;
   commandInput.value = "";
   suggestions.replaceChildren();
@@ -900,7 +901,11 @@ function reset(focus = false) {
 
 function formatInput(data) {
   const values = Object.entries(data).filter(([name, value]) => name !== "command" && value.trim());
-  return current.command ? [current.command, ...values.map(([name, value]) => name + ":" + value)].join(" ")
+  return current.command ? [current.command, ...values.map(([name, value]) => {
+    const choices = current.fields?.find(([field]) => field === name)?.[2];
+    const label = choices?.find(([key]) => key === value)?.[1] ?? value;
+    return fieldLabel(name, current.command) + ":" + label;
+  })].join(" ")
     : values.map(([name, value]) => name + "：" + value).join("｜");
 }
 
@@ -919,7 +924,7 @@ form.addEventListener("submit", (event) => {
     submittedLine = undefined;
     show(next);
   } catch (error) {
-    status.textContent = error.message;
+    status.textContent = chineseInstruction(error.message);
   } finally {
     submittedLine = undefined;
   }
@@ -968,9 +973,9 @@ hpForm.addEventListener("submit", (event) => {
     } else {
       const damage = action === "damage";
       const next = damage ? Math.max(0, current - amount) : current + Math.min(Math.max(0, max - current), amount);
-      const baseline = firstChange.checked ? ` current:${current} max:${max}` : "";
-      const fields = firstChange.checked ? `，current 填 ${current}，max 填 ${max}` : "";
-      preview = `/cc hp action:${action} amount:${amount}${baseline}\nDiscord 欄位：action 選「${damage ? "傷害" : "恢復"}」，amount 填 ${amount}${fields}。\n基本 HP 試算：${current}/${max} → ${next}/${max}。實際指令也會依角色狀態處理重傷或瀕死。`;
+      const baseline = firstChange.checked ? ` 目前值:${current} 上限:${max}` : "";
+      const fields = firstChange.checked ? `，目前值填 ${current}，上限填 ${max}` : "";
+      preview = `/cc hp 操作:${damage ? "傷害" : "恢復"} 數值:${amount}${baseline}\nDiscord 欄位：操作選「${damage ? "傷害" : "恢復"}」，數值填 ${amount}${fields}。\n基本 HP 試算：${current}/${max} → ${next}/${max}。實際指令也會依角色狀態處理重傷或瀕死。`;
     }
   }
   hpPreview.hidden = false;

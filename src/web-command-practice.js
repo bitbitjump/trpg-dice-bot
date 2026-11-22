@@ -3,6 +3,7 @@ import { dndCheckCalculation, dndDeathRequest, rollDndCheck, rollDndDamage, roll
 import { dx3Calculation, dx3Request, parseDx3Expression, rollDx3 } from "/commands/dx3/check-rules.js";
 
 import { appendPracticeMessage, bindPracticeCommand, normalizePracticeCommand } from "/commands/practice-ui.js";
+import { chineseInstruction, fieldLabel } from "/commands/command-language.js";
 
 for (const practice of document.querySelectorAll("[data-command-practice]")) setup(practice);
 
@@ -98,7 +99,7 @@ function setup(practice) {
     form.hidden = false;
     input.value = "";
     input.placeholder = "例：" + lesson.command;
-    prompt.textContent = lesson.prompt;
+    prompt.textContent = chineseInstruction(lesson.prompt);
     required.replaceChildren(...lesson.options.filter((item) => item.required).map((item) => renderOption(item, lesson.sample[item.name])));
     const extras = lesson.options.filter((item) => !item.required);
     optional.querySelector("div").replaceChildren(...extras.map((item) => renderOption(item, lesson.sample[item.name])));
@@ -118,17 +119,17 @@ function setup(practice) {
 
   function renderReply(source) {
     return source.startsWith("$") ? simulate(source.slice(1), data, lesson.command)
-      : source.replace(/\{(\w+)\}/gu, (_, key) => data[key] ?? remembered[key] ?? "—");
+      : chineseInstruction(source).replace(/\{(\w+)\}/gu, (_, key) => data[key] ?? remembered[key] ?? "—");
   }
 
   function start(values, demo = false) {
     for (const [key, value] of Object.entries(stage?.match ?? {})) {
-      if (values[key] !== value) throw new Error("這個情境的 " + key + " 請選「" + nameFor(lesson.options.find((option) => option.name === key), value) + "」。");
+      if (values[key] !== value) throw new Error("這個情境的「" + fieldLabel(key, lesson.command) + "」請選「" + nameFor(lesson.options.find((option) => option.name === key), value) + "」。");
     }
     data = { ...values };
     const text = renderReply(lesson.reply);
     const entry = [lesson.command, ...lesson.options.flatMap((option) =>
-      values[option.name] ? [option.name + ":" + nameFor(option, values[option.name])] : [])].join(" ");
+      values[option.name] ? [fieldLabel(option.name, lesson.command) + ":" + nameFor(option, values[option.name])] : [])].join(" ");
     response.hidden = reset.hidden = false;
     form.hidden = true;
     const speaker = hostName() ? actor(startingSide()) : "你";
@@ -188,7 +189,7 @@ function setup(practice) {
     error.hidden = true;
     try { operation(); }
     catch (problem) {
-      error.textContent = problem.message;
+      error.textContent = chineseInstruction(problem.message);
       error.hidden = false;
     }
   }
@@ -270,7 +271,7 @@ function renderOption(option, example) {
   const sampleChoice = choices?.find((choice) => String(choice.value) === example);
   if (example && !choices) input.placeholder = "例如 " + example;
   const description = sampleChoice ? option.description + "。本題可選「" + sampleChoice.name + "」。" : option.description;
-  return labeled(option.name, input, option.guided ? description + "。這個情境會填此欄。" : description);
+  return labeled(option.name_localizations?.["zh-TW"] ?? fieldLabel(option.name), input, chineseInstruction(option.guided ? description + "。這個情境會填此欄。" : description));
 }
 
 function renderStepField(field) {

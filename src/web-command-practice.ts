@@ -5,6 +5,7 @@ import { PRACTICE_STORIES } from "./web-practice-scenarios.ts";
 type Option = {
   type: number;
   name: string;
+  name_localizations?: Record<string, string>;
   description: string;
   required?: boolean;
   choices?: { name: string; value: string | number }[];

@@ -4,6 +4,7 @@ import { formatTextRollReply, parseTextRoll, rollTextDice } from "./text-roll.ts
 import { textRollScope } from "./text-roll-scope.ts";
 import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from "../coc/checks.ts";
 import { growthSucceeds, parseCocModifier } from "../coc/check-rules.js";
+import { isCommandOverview } from "./command-language.js";
 import { CocHelpIndex, formatHelpEntry, isDelayedStatBlock } from "../coc/help.ts";
 import { parseDiceTable } from "../tables/table-parser.ts";
 import { ImportSessionStore } from "../tables/import-sessions.ts";
@@ -352,7 +353,7 @@ export class DiscordHandlers {
         const bonus = nestedOption<number>(sub, "bonus") ?? 0;
         const modifier = parseCocModifier(nestedOption<string>(sub, "modifier"));
         if (!/^\d+$/u.test(target)) {
-          if (skill) throw new Error("依角卡名稱檢定時只需填 target；skill 欄適用於手動數值。");
+          if (skill) throw new Error("依角卡名稱檢定時只需填「檢定值」；「技能名稱」欄適用於手動數值。");
           const binding = await this.requireSheetBinding(context.userId);
           const resolved = resolveCocSheetValue(binding.character, target);
           await this.checks.check(interaction, resolved.value, bonus, note, resolved.name, resolved.kind, undefined, modifier);
@@ -797,7 +798,7 @@ export class DiscordHandlers {
   }
 
   private async handleDdHelp(interaction: Interaction, term?: string): Promise<void> {
-    if (term?.trim().toLocaleLowerCase() === "robot") {
+    if (isCommandOverview(term)) {
       await this.reply(interaction, DD_HELP_ROBOT, true);
       return;
     }
@@ -844,7 +845,7 @@ export class DiscordHandlers {
   }
 
   private async handleDx3Help(interaction: Interaction, term?: string): Promise<void> {
-    if (term?.trim().toLocaleLowerCase() === "robot") {
+    if (isCommandOverview(term)) {
       await this.reply(interaction, DX3_HELP_ROBOT, true);
       return;
     }
@@ -924,7 +925,7 @@ export class DiscordHandlers {
   }
 
   private async handleCocHelp(interaction: Interaction, term: string): Promise<void> {
-    if (term.trim().toLocaleLowerCase() === "robot") {
+    if (isCommandOverview(term)) {
       await this.reply(interaction, COC_HELP_ROBOT, true);
       return;
     }

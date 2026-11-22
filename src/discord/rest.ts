@@ -128,7 +128,7 @@ export async function ensureCommandsRegistered(
   const path = guildId
     ? `/applications/${applicationId}/guilds/${guildId}/commands`
     : `/applications/${applicationId}/commands`;
-  const current = await discordRequest<unknown[]>(path, { token, attempts: 1 });
+  const current = await discordRequest<unknown[]>(`${path}?with_localizations=true`, { token, attempts: 1 });
   if (registeredCommandsMatch(current, commands)) return false;
   await registerCommands(token, applicationId, commands, guildId);
   return true;

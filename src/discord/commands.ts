@@ -1,3 +1,5 @@
+import { withChineseOptions } from "./command-language.js";
+
 const SUBCOMMAND = 1;
 const SUBCOMMAND_GROUP = 2;
 const STRING = 3;
@@ -12,7 +14,7 @@ const baselineOptions = [
   { type: INTEGER, name: "max", description: "尚未建立資料時的最大值", required: false, min_value: 1 },
 ];
 
-export const COMMANDS = [
+const COMMAND_DEFINITIONS = [
   { name: "wake", description: "叫醒骰塔；稍候上線後再使用其他指令" },
   { name: "r", description: "公開擲骰", options: rollOptions() },
   { name: "sr", description: "暗骰；結果只有你看得到", options: rollOptions() },
@@ -316,6 +318,8 @@ export const COMMANDS = [
   { name: "privacy", description: "查看機器人的資料保存與隱私說明" },
   { name: "servers", description: "查看骰塔目前加入的伺服器（限擁有者）" },
 ];
+
+export const COMMANDS = withChineseOptions(COMMAND_DEFINITIONS);
 
 function rollOptions() {
   return [

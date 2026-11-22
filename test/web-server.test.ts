@@ -169,16 +169,16 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
     assert.ok(guideHtml.includes(`aria-expanded="false" aria-controls="${topic}"`));
     assert.ok(guideHtml.includes(`id="${topic}" inert`));
   }
-  assert.match(guideHtml, /\/cc check target:60/u);
-  assert.match(guideHtml, /\/cc growth mode:marked/u);
-  assert.match(guideHtml, /\/cc combat action:next/u);
+  assert.match(guideHtml, /\/cc check 檢定值:60/u);
+  assert.match(guideHtml, /\/cc growth 模式:處理已標記技能/u);
+  assert.match(guideHtml, /\/cc combat 操作:下一回合/u);
   assert.match(guideHtml, /查看自己的詳細狀態.*初始化未知資源/u);
-  assert.match(guideHtml, /\/cc hp action:damage amount:3/u);
+  assert.match(guideHtml, /\/cc hp 操作:傷害 數值:3/u);
   assert.match(guideHtml, /name="hp" value="10\/12"/u);
   assert.match(guideHtml, /href="#practice"[^>]*>練習<\/a>/u);
   assert.match(guideHtml, /href="#explain">講解<\/a>/u);
   assert.match(guideHtml, /<select data-perspective>[\s\S]+>雙視角<[\s\S]+>玩家<[\s\S]+>KP</u);
-  assert.match(guideHtml, /\/cc combat rules:pulp/u);
+  assert.match(guideHtml, /\/cc combat 使用規則:Pulp（英雄規則）/u);
   assert.match(guideHtml, /戰鬥準備、攻防與增援/u);
   assert.match(guideHtml, /name="command" placeholder="例：\/cc status"/u);
   assert.match(guideHtml, /src="\/commands\/coc\/practice\.js"/u);
