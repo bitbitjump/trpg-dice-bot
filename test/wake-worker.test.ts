@@ -15,7 +15,7 @@ test("wake worker 驗證 Discord 簽章並回覆 PONG", async () => {
 test("wake worker 健康端點公布目前喚醒流程版本", async () => {
   const response = await wakeWorker.fetch(new Request("https://wake.example/healthz"), {} as WakeWorkerEnv, context());
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, mode: "same-bot-interactions", version: "2.3.0" });
+  assert.deepEqual(await response.json(), { ok: true, mode: "same-bot-interactions", version: "2.4.0" });
 });
 
 test("wake worker 拒絕偽造請求", async () => {
@@ -83,11 +83,14 @@ test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", asyn
   }
 });
 
-test("喚醒 Queue 對逾期請求不敲門，Render 失敗有限退避", async () => {
+test("喚醒 Queue 對逾期請求不敲門，Render 失敗有限退避", async (context) => {
   const originalFetch = globalThis.fetch;
   let requests = 0;
   let acknowledgements = 0;
   let retries = 0;
+  let now = Date.now();
+  context.mock.method(Date, "now", () => now);
+  context.mock.method(globalThis, "setTimeout", (callback: () => void, delay: number) => { now += delay; queueMicrotask(callback); });
   globalThis.fetch = async () => { requests++; return new Response("Render loading", { status: 503 }); };
   const env: WakeWorkerEnv = { DISCORD_APPLICATION_ID: "123", RENDER_INTERACTIONS_URL: "https://example.com/api/interactions", DISCORD_PUBLIC_KEY: "", RENDER_WAKE_URL: "https://example.com/api/wake", WAKE_QUEUE: { send: async () => undefined } };
   const message = (requestedAt: number) => ({ body: { requestedAt }, attempts: 1, ack: () => { acknowledgements++; }, retry: (options: { delaySeconds: number }) => { assert.equal(options.delaySeconds, 20); retries++; } });
@@ -96,7 +99,7 @@ test("喚醒 Queue 對逾期請求不敲門，Render 失敗有限退避", async 
     assert.equal(requests, 0);
     assert.equal(acknowledgements, 1);
     await wakeWorker.queue({ messages: [message(Date.now()), message(Date.now())] }, env);
-    assert.equal(requests, 2);
+    assert.ok(requests > 2 && requests <= 16, "載入中應有限退避等待，不是立刻放棄或密集輪詢");
     assert.equal(retries, 2);
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -104,6 +107,59 @@ test("喚醒 Queue 對逾期請求不敲門，Render 失敗有限退避", async 
 function context(): WakeWorkerContext {
   return { waitUntil: () => undefined };
 }
+
+test("冷啟動先回 503、載入頁、網路錯誤及非 JSON，仍等到應用啟動再喚醒", async (context) => {
+  let now = Date.now();
+  context.mock.method(Date, "now", () => now);
+  context.mock.method(globalThis, "setTimeout", (callback: () => void, delay: number) => { now += delay; queueMicrotask(callback); });
+  let healthChecks = 0, wakePosts = 0, patches = 0, acked = false;
+  const replies: string[] = [];
+  context.mock.method(globalThis, "fetch", async (_input, init) => {
+    if (init?.method === "PATCH") {
+      patches++;
+      replies.push(JSON.parse(String(init.body)).content);
+      return Response.json({ id: "original" });
+    }
+    if (init?.method === "POST") { wakePosts++; assert.equal(healthChecks, 5); return Response.json({ ok: true }, { status: 202 }); }
+    healthChecks++;
+    if (healthChecks === 1) return new Response("Starting", { status: 503 });
+    if (healthChecks === 2) return new Response("<html>Application loading</html>", { headers: { "Content-Type": "text/html" } });
+    if (healthChecks === 3) throw new TypeError("Connection reset during deploy");
+    if (healthChecks === 4) return new Response("Not JSON", { headers: { "Content-Type": "application/json" } });
+    return Response.json({ ok: true, gateway_ready: healthChecks >= 7, revision: "new", uptime_seconds: healthChecks - 5 });
+  });
+  await wakeWorker.queue({ messages: [{ body: { requestedAt: now, replyToken: "test" }, attempts: 1,
+    ack: () => { acked = true; }, retry: () => assert.fail("同一次有剩餘時限，不應提早放棄") }] },
+    { DISCORD_APPLICATION_ID: "123", RENDER_WAKE_URL: "https://example.com/api/wake" } as WakeWorkerEnv);
+  assert.equal(wakePosts, 1);
+  assert.equal(patches, 1);
+  assert.equal(acked, true);
+  assert.match(replies[0], /已上線/u);
+});
+
+test("喚醒中部署換版或同版重啟，會喚醒新進程；同進程只送一次 POST", async (context) => {
+  let now = Date.now();
+  context.mock.method(Date, "now", () => now);
+  context.mock.method(globalThis, "setTimeout", (callback: () => void, delay: number) => { now += delay; queueMicrotask(callback); });
+  for (const revisions of [["old", "new"], ["same", "same"]]) {
+    const states = [
+      { revision: revisions[0], uptime_seconds: 40 }, { revision: revisions[0], uptime_seconds: 41 },
+      { revision: revisions[1], uptime_seconds: 1 }, { revision: revisions[1], uptime_seconds: 2 },
+    ];
+    let polls = 0, posts = 0, patches = 0;
+    context.mock.method(globalThis, "fetch", async (_input, init) => {
+      if (init?.method === "POST") { posts++; return Response.json({ ok: true }, { status: 202 }); }
+      if (init?.method === "PATCH") { patches++; assert.match(JSON.parse(String(init.body)).content, /已上線/u); return Response.json({}); }
+      const state = states[polls++] ?? states.at(-1);
+      return Response.json({ ok: true, gateway_ready: polls > states.length, ...state });
+    });
+    await wakeWorker.queue({ messages: [{ body: { requestedAt: now, replyToken: "test" }, attempts: 1,
+      ack() {}, retry: () => assert.fail("新進程應重新接受喚醒") }] },
+      { DISCORD_APPLICATION_ID: "123", RENDER_WAKE_URL: "https://example.com/api/wake" } as WakeWorkerEnv);
+    assert.equal(posts, 2);
+    assert.equal(patches, 1);
+  }
+});
 
 async function signedRequest(body: string, privateKey: CryptoKey): Promise<Request> {
   const timestamp = String(Math.floor(Date.now() / 1_000));

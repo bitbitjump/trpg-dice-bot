@@ -298,6 +298,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - Render 的 `DISCORD_PUBLIC_KEY` 使用原 Application 的 Public Key（非秘密）；本專案原骰塔 ID 附有公開驗證鍵 fallback，其他自行部署者必須改填自己的 key。兩端均拒絕偽造、過期及其他 Application 的請求，Render 以互動 ID 去重。
 - 使用 Cloudflare Workers Free 與 Queues Free，額度與該 Cloudflare 帳號其他服務共用，不加入付費方案。部署步驟及註冊指令見 `wake-worker/README.md`。
 - `/wake` 接受請求不代表 Gateway 已經 Ready；不得把排隊成功宣稱成 Bot 已上線。網址喚醒仍保留。正式驗收須包含真實 `/wake`、Render 休眠後冷啟動、原有指令、按鈕與 modal 可用。失敗回復：清空原 Application 的 Interactions Endpoint，恢復原 Gateway 接收；不更換 Token、不刪除 Application。
+- 更新與冷啟動驗收必須包含「先回載入 HTML／503／非 JSON／連線重置，後回應用健康 JSON」與「已接受喚醒後換版或同版重啟」兩種情境。前者在既有期限內退避等候，不能立即結束嘗試；後者按 revision 變動或 uptime 倒退辨識新進程並重送冪等喚醒。不得自動重播一般指令。首頁狀態查驗亦須能對新的應用進程補送喚醒，不能只等待舊進程的請求生效。
 
 喚醒入口的原回覆編輯與喚醒等待須分開計時。喚醒最多 4 分鐘，原訊息在 14 分鐘安全期限內結束狀態更新。暫時的 Unknown Message 404 不能當編輯成功，429 遵守 retry_after，明確失效權杖停止重試。同批採最早期限，不讓新工作拖到舊回覆被靜默略過。只 PATCH 原訊息，不另發上線通知。
 

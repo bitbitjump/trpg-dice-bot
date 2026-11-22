@@ -5,6 +5,7 @@
 ## 行為
 
 - `/wake`：驗證 Discord Ed25519 簽章、Application ID 與新鮮度後立即私密回覆。Queue consumer 先請求 `GET /healthz` 觸發 Render 冷啟動，再呼叫 `POST /api/wake` 啟動 Gateway。只在 `/healthz` 回報 `gateway_ready: true` 時編輯原回覆為「骰塔已上線」。重試後仍未確認就編輯原回覆並保留網站喚醒。
+- 冷啟動先回 HTML 載入頁、503、非 JSON 或短暫連線錯誤時，在本次有限時限內退避等待，不能立刻消耗一次 Queue 嘗試。只有取得應用自己的健康 JSON 後才送喚醒 POST；等待過程若版號改變或 uptime 倒退，代表換了進程，必須重新送一次喚醒。同一進程已接受時只查驗就緒狀態，不重複送 POST。單個 HTTP 請求最多 10 秒，避免單次卡住用光整個喚醒時限。
 - 其他 Slash Commands、按鈕、選單、modal submit：帶原簽章及短送達期限轉送 `/api/interactions`。Render 重新驗證並立即回空 202，沿用既有 REST callback，所以私密回覆、defer 與 type-9 modal 不變。
 - Render 冷啟動造成送達逾期：不執行、不排隊重播原操作，只排喚醒；網路錯誤回覆提醒先確認是否有結果，禁止自動重試修改。
 - 所有對外 fetch 使用 `redirect: "manual"`。互動轉送及 `POST /api/wake` 須回傳預期的 202，Gateway 是否就緒取自 `/healthz` JSON。

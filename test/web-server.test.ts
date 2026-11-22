@@ -76,6 +76,30 @@ test("喚醒頁與 healthz 反映 Gateway 狀態", async (context) => {
   assert.equal(state.textContent, "機器人已上線：Dice#0001");
   assert.equal(nextPolls, 0);
 
+  // The page may have been served by the old process just before a deploy cutover.
+  const states = [
+    { ok: true, gateway_ready: false, revision: "old", uptime_seconds: 40 },
+    { ok: true, gateway_ready: false, revision: "new", uptime_seconds: 1 },
+    { ok: true, gateway_ready: true, revision: "new", uptime_seconds: 2, user: "Dice#0001" },
+  ];
+  const scheduled: Array<() => Promise<void>> = [];
+  let wakePosts = 0;
+  const restartedState = { textContent: "", className: "" };
+  runInNewContext(script, {
+    document: { querySelector: (selector: string) => selector === "#state" ? restartedState : { addEventListener() {} } },
+    get sessionStorage() { throw new Error("Storage blocked"); },
+    fetch: async (input: string) => input === "/api/wake"
+      ? (wakePosts++, { status: 202 }) : { json: async () => states.shift() },
+    AbortSignal, setTimeout: (callback: () => Promise<void>) => { scheduled.push(callback); },
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(wakePosts, 1);
+  await scheduled.shift()!();
+  assert.equal(wakePosts, 2, "新進程不應只等待舊進程的喚醒請求");
+  await scheduled.shift()!();
+  assert.equal(restartedState.className, "ready");
+  assert.equal(wakePosts, 2);
+
   const wake = await fetch(`${baseUrl}/api/wake`, { method: "POST" });
   assert.equal(wake.status, 202);
   assert.equal(wakeRequests, 2);

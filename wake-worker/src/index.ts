@@ -26,7 +26,7 @@ type Interaction = { id?: string; application_id?: string; type?: number; token?
 export default {
   async fetch(request: Request, env: WakeWorkerEnv, context: WakeWorkerContext): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/healthz") {
-      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.3.0" });
+      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.4.0" });
     }
     if (request.method !== "POST") return new Response("Discord interaction endpoint", { status: 405, headers: { Allow: "POST" } });
     const receivedAt = Date.now();
@@ -138,35 +138,52 @@ async function wakeRender(env: WakeWorkerEnv, timeout: number): Promise<boolean>
   const options = () => ({
     headers: { Accept: "application/json" },
     redirect: "manual" as const,
-    signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+    signal: AbortSignal.timeout(Math.max(1, Math.min(10_000, deadline - Date.now()))),
   });
-  // Start with a GET, as the wake website does. Dispatch the POST once Render serves the app.
-  const before = await fetch(healthUrl, options());
-  if (await gatewayHealth(before) === true) return true;
-  if (before.status >= 300 && before.status < 400) return false;
-  const response = await fetch(wakeUrl, { ...options(), method: "POST" });
-  const accepted = response.status === 202 && response.headers.get("content-type")?.includes("application/json");
-  await response.body?.cancel();
-  if (!accepted) return false;
-  // Gateway READY trails the accepted POST by a few seconds. Keep this Queue
-  // attempt alive inside its existing deadline instead of reporting failure and
-  // making Discord wait for the next 20-second Queue retry.
+  let accepted = false;
+  let previous: GatewayHealth | undefined;
+  let backoff = 1_000;
+  // Loading pages, 503s and timeouts are startup progress, not a completed attempt.
+  // Only POST after the application's own health JSON is available.
   while (Date.now() < deadline) {
-    if (await gatewayHealth(await fetch(healthUrl, options())) === true) return true;
+    let healthy = false;
+    try {
+      const response = await fetch(healthUrl, options());
+      if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); return false; }
+      const health = await gatewayHealth(response);
+      if (health?.gateway_ready) return true;
+      if (health) {
+        healthy = true;
+        // A deploy can replace the process after it accepted our first POST.
+        if (previous && (health.revision !== previous.revision
+          || typeof health.uptime_seconds === "number" && typeof previous.uptime_seconds === "number" && health.uptime_seconds < previous.uptime_seconds)) accepted = false;
+        previous = health;
+        if (!accepted && Date.now() < deadline) {
+          const wake = await fetch(wakeUrl, { ...options(), method: "POST" });
+          accepted = wake.status === 202 && Boolean(wake.headers.get("content-type")?.includes("application/json"));
+          if (!accepted) healthy = false;
+          const redirected = wake.status >= 300 && wake.status < 400;
+          await wake.body?.cancel();
+          if (redirected) return false;
+        }
+      }
+    } catch { /* Retry only the idempotent wake handshake, never the user's original operation. */ }
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
-    await new Promise((resolve) => setTimeout(resolve, Math.min(gatewayPollInterval, remaining)));
+    const delay = healthy ? gatewayPollInterval : (backoff = Math.min(8_000, backoff * 2));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(delay, remaining)));
   }
   return false;
 }
 
-async function gatewayHealth(response: Response): Promise<boolean> {
+type GatewayHealth = { ok: true; gateway_ready: boolean; revision?: string; uptime_seconds?: number };
+async function gatewayHealth(response: Response): Promise<GatewayHealth | undefined> {
   if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
     await response.body?.cancel();
-    return false;
+    return undefined;
   }
-  const result = await response.json() as { ok?: boolean; gateway_ready?: boolean };
-  return result?.ok === true && result.gateway_ready === true;
+  const result = await response.json() as GatewayHealth;
+  return result?.ok === true && typeof result.gateway_ready === "boolean" ? result : undefined;
 }
 
 async function editWakeReply(env: WakeWorkerEnv, job: WakeJob, content: string): Promise<void> {

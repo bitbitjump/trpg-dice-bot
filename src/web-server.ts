@@ -364,14 +364,23 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
     const state = document.querySelector('#state');
     const retry = document.querySelector('#wake-retry');
     let startedAt;
+    let wakeAccepted = false;
+    let previousHealth;
+    async function requestWake() {
+      try {
+        const response = await fetch('/api/wake', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        wakeAccepted = response.status === 202;
+      } catch (_) { wakeAccepted = false; }
+    }
     async function wake(sendRequest) {
       retry.hidden = true;
       startedAt = Date.now();
+      wakeAccepted = false;
+      previousHealth = undefined;
       state.textContent = '主機醒了，正在登入 Discord……';
       state.className = 'waiting';
       if (sendRequest) {
-        try { await fetch('/api/wake', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(8000) }); }
-        catch (_) { /* A timeout can still mean the request reached the server. Check status below. */ }
+        await requestWake();
       }
       await check();
     }
@@ -384,6 +393,10 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
           state.className = 'ready';
           return;
         }
+        if (previousHealth && (data.revision !== previousHealth.revision
+          || typeof data.uptime_seconds === 'number' && typeof previousHealth.uptime_seconds === 'number' && data.uptime_seconds < previousHealth.uptime_seconds)) wakeAccepted = false;
+        previousHealth = data;
+        if (data.ok && !wakeAccepted) await requestWake();
       } catch (_) { /* Keep checking until the current attempt expires. */ }
       if (Date.now() - startedAt < 60000) setTimeout(check, 3000);
       else {
