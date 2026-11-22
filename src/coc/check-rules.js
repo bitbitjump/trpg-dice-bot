@@ -65,3 +65,23 @@ export function canMarkGrowth({ level, attributeName, luckSpent, skillName, bonu
   return level !== "失敗" && level !== "大失敗" && !attributeName && !luckSpent && bonus <= 0
     && !["克蘇魯神話", "信用評級", "信用等級", "信譽"].includes(skillName?.normalize("NFKC").trim());
 }
+
+/** Fixed target adjustment, separate from bonus/penalty percentile dice. */
+export function parseCocModifier(input) {
+  const text = String(input ?? "").normalize("NFKC").trim().replaceAll("−", "-");
+  if (!text) return 0;
+  if (!/^[+-]?\d+$/u.test(text) || !Number.isSafeInteger(Number(text))) throw new Error("數值修正請填 +20、-20 或 20 這類整數，純數字視為正數。");
+  return Number(text);
+}
+
+export function adjustedCocTarget(baseValue, modifier = 0) {
+  if (!Number.isSafeInteger(baseValue) || baseValue < 0 || baseValue > 999) throw new Error("原檢定數值必須是 0 到 999 的整數");
+  if (!Number.isSafeInteger(modifier)) throw new Error("數值修正必須是整數");
+  const target = baseValue + modifier;
+  if (!Number.isSafeInteger(target) || target < 0 || target > 999) throw new Error("原值加上修正後的檢定數值必須介於 0 到 999，請確認修正值。");
+  return target;
+}
+
+export function formatCocTarget(baseValue, modifier = 0) {
+  return modifier ? `${baseValue} ${modifier < 0 ? "−" : "+"} ${Math.abs(modifier)} = ${baseValue + modifier}` : String(baseValue);
+}

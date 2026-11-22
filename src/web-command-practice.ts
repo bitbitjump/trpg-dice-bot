@@ -56,7 +56,7 @@ const scenarios: Record<string, Scenario> = {
   "/table list": example("想知道伺服器有哪些可用的骰表。", {}, "遭遇表（1D6）\n旅館傳聞（1D12）"),
   "/table show": example("想先核對骰表的骰式和條目。", { name: "遭遇表" }, "「{name}」｜1D6\n1–3 巡邏\n4–6 空無一人"),
   "/table delete": example("要刪除範例骰表。請將 confirm 選為是。", { name: "遭遇表", confirm: "true" }, "$tableDelete"),
-  "/cc check": example("擲偵查 60。KP 給一顆獎勵骰時，可打開選填欄位。", { target: "60", skill: "偵查", bonus: "1" }, "$cocCheck"),
+  "/cc check": example("擲偵查 60。數值修正 modifier 可填 +20、-20 或 20；純數字是加值。bonus 另選獎懲骰，兩者可並用。", { target: "60", skill: "偵查", modifier: "-20" }, "$cocCheck"),
   "/cc help": example("想弄懂信用評級的用途，順便練習怎麼把詞條分享給團員。", { term: "信用評級" }, "只有你看得到｜{term} 的搜尋結果。", step("公開這條規則", "已在頻道公開詞條「{term}」。")),
   "/cc sc": example("未開團也能擲。你的 SAN 為 55，成功損失 0，失敗損失 1D6。", { san: "55", loss: "0/1d6" }, "$san", step("症狀｜填 INT", "$sanInt", field("int", "INT", "65"))),
   "/cc status": example("已加入 CoC 團務。先打開狀態，再登記新的角色資源。", {}, "調查員｜小雨　HP —／—｜MP —／—｜SAN —｜Luck —。", step("查看自己的詳細狀態", "可用「初始化未知資源」填入目前值。"), step("初始化未知資源", "已更新小雨｜HP {hp}。", field("hp", "目前／最大 HP", "10/12"))),

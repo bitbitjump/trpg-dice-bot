@@ -2116,3 +2116,8 @@ SKS半自動步槍,SKS,武器/槍械,detail,"SKS 是來源角卡列出的現代�
 布倫式輕機槍,Bren;布倫輕機槍,武器/槍械,detail,"布倫是英國的輕機槍，格林威治皇家博物館記載它於 1937 年引入。因此不能只因角卡把它列在 1920s，就當成一般 1920 年代裝備。
 
 來源列有不同彈匣容量，本範本選 30 作起點。機槍的全自動射擊與一般單目標快捷攻擊有差別，連發結算由 KP 確認。",,武器數值怎麼看;自動武器,使用者指定兩份CoC7角卡武器表，歷史依所列原廠或博物館來源,https://docs.google.com/spreadsheets/d/1zrGoPAhhfq-WcY46zsO63LWN-THbAYPpdE3y1jQ6yMc/edit#gid=881446865 範圍 A93:K93 https://docs.google.com/spreadsheets/d/1rNlufFwXTJCq-PVv_55XgmjJ-UKE3aoXsnOf-e_pJEQ/edit#gid=157058147 https://www.rmg.co.uk/collections/objects/rmgc-object-221951,角卡年代1920s與博物館1937年引入資料不符，公開介紹依博物館修正。,,,,bren,firearm,射擊（機槍）,10,2D6+4,30,96,110 碼,1 或 全自動,是,容量可按實際彈匣修改。連發與全自動另由KP確認。
+檢定數值修正,數值修正;加減值;modifier,檢定,topic,"-# 骰塔操作：/cc check 的 modifier 選填本次加減值；+20 和 20 都是加 20，-20 是減 20，不填為 0。target 填原技能值或角卡名稱。
+
+-# 例如偵查 60、modifier:-20，結果列出 60 − 20 = 40；一般／困難／極難門檻為 40／20／8。角卡不改寫，成長仍沿用原技能 60。
+
+-# modifier 是本次數值修正，bonus 另選獎懲骰，兩者可並用；是否使用固定加減由 KP 決定，不取代 CoC 獎懲骰規則。修正後須為 0～999 的整數，超出範圍會請你更正。",-# 數值修正與獎懲骰分開填：modifier 改本次目標值，bonus 改百分骰的候選採用方式。此為骰塔操作選項，非新增正式通則。,檢定;獎勵骰;懲罰骰,骰塔操作（使用者指定功能）,docs/02_COC.md 第 2.1 節,手動或綁定角卡皆適用；本次值供判定與 Luck，原值供成長。,,,,,,,,,,,,,,

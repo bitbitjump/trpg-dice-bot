@@ -3,7 +3,7 @@ import { DiceEvaluationError } from "../errors.ts";
 import { formatTextRollReply, parseTextRoll, rollTextDice } from "./text-roll.ts";
 import { textRollScope } from "./text-roll-scope.ts";
 import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from "../coc/checks.ts";
-import { growthSucceeds } from "../coc/check-rules.js";
+import { growthSucceeds, parseCocModifier } from "../coc/check-rules.js";
 import { CocHelpIndex, formatHelpEntry, isDelayedStatBlock } from "../coc/help.ts";
 import { parseDiceTable } from "../tables/table-parser.ts";
 import { ImportSessionStore } from "../tables/import-sessions.ts";
@@ -350,16 +350,17 @@ export class DiscordHandlers {
         const note = nestedOption<string>(sub, "note")?.trim();
         const skill = nestedOption<string>(sub, "skill")?.trim();
         const bonus = nestedOption<number>(sub, "bonus") ?? 0;
+        const modifier = parseCocModifier(nestedOption<string>(sub, "modifier"));
         if (!/^\d+$/u.test(target)) {
           if (skill) throw new Error("依角卡名稱檢定時只需填 target；skill 欄適用於手動數值。");
           const binding = await this.requireSheetBinding(context.userId);
           const resolved = resolveCocSheetValue(binding.character, target);
-          await this.checks.check(interaction, resolved.value, bonus, note, resolved.name, resolved.kind);
+          await this.checks.check(interaction, resolved.value, bonus, note, resolved.name, resolved.kind, undefined, modifier);
           return;
         }
         const value = Number(target);
         if (!Number.isSafeInteger(value) || value < 0 || value > 999) throw new Error("檢定數值必須是 0 到 999 的整數");
-        await this.checks.check(interaction, value, bonus, note, undefined, undefined, skill);
+        await this.checks.check(interaction, value, bonus, note, undefined, undefined, skill, modifier);
         return;
       }
       case "help": {

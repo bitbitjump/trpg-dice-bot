@@ -64,6 +64,8 @@ export type CocCheckEvent = {
   userId: string;
   occurredAt: string;
   targetValue: number;
+  baseValue?: number;
+  modifier?: number;
   roll: number;
   bonus?: number;
   level: string;

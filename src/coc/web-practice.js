@@ -1,5 +1,5 @@
 import { appendPracticeMessage } from "/commands/practice-ui.js";
-import { canMarkGrowth, classifyCocCheck, growthSucceeds, meleeWinner, rank, rollCocPercentile, successful } from "./check-rules.js";
+import { adjustedCocTarget, formatCocTarget, parseCocModifier, canMarkGrowth, classifyCocCheck, growthSucceeds, meleeWinner, rank, rollCocPercentile, successful } from "./check-rules.js";
 import { WEAPON_TYPES, findWeaponPreset, presetSkill } from "./weapon-presets.js";
 import { WEAPON_PRESETS } from "./weapon-data.js";
 
@@ -270,15 +270,16 @@ function afterSearch() {
 }
 
 function recordLabel(record) {
-  return (record.skillName || "未命名檢定") + " " + record.value + "｜" + record.dice + " → " + record.level;
+  return (record.skillName || "未命名檢定") + " " + formatCocTarget(record.baseValue ?? record.value, record.modifier ?? 0) + "｜" + record.dice + " → " + record.level;
 }
 
 function markRecord() {
   const record = state.selected;
   record.marked = true;
   const key = record.skillName.normalize("NFKC").toLocaleLowerCase("zh-Hant");
-  if (!state.marks.has(key)) state.marks.set(key, record);
-  say("骰塔", "已標記「" + record.skillName + " " + record.value + "」的本次成長。");
+  const baseValue = record.baseValue ?? record.value;
+  if (!state.marks.has(key)) state.marks.set(key, { ...record, value: baseValue });
+  say("骰塔", "已標記「" + record.skillName + " " + baseValue + "」的本次成長。");
   return "growth-list";
 }
 
@@ -461,16 +462,19 @@ const steps = {
     },
   },
   check: {
-    actor: "小雨", command: "/cc check", prompt: "KP 說「翻書桌，擲偵查」。target 填數值，skill 填名稱，成長面板會沿用兩欄。",
+    actor: "小雨", command: "/cc check", prompt: "KP 說「翻書桌，擲偵查」。target 填原值，skill 填名稱；modifier 可填 +20、-20 或 20，純數字視為加值。成長沿用原技能值。",
     fields: [["target", "例如 60"], ["note", "例如 翻書桌", undefined, true], ["skill", "例如 偵查", undefined, true],
+      ["modifier", "+20、-20 或 20；不填為 0", undefined, true],
       ["bonus", "", [["0", "普通"], ["1", "獎勵骰 1 顆"], ["2", "獎勵骰 2 顆"], ["-1", "懲罰骰 1 顆"], ["-2", "懲罰骰 2 顆"]], true, "0"]],
     demo: { target: "60", note: "翻書桌", skill: "偵查" },
     run(data) {
       const bonus = Number(data.bonus ?? 0);
-      const { result: roll, text: dice } = rollCocPercentile(integer(data.target.trim()), bonus, {
+      const baseValue = integer(data.target.trim());
+      const modifier = parseCocModifier(data.modifier);
+      const { result: roll, text: dice } = rollCocPercentile(adjustedCocTarget(baseValue, modifier), bonus, {
         integer: (min, max) => min - 1 + die(max - min + 1),
       });
-      const record = { ...roll, bonus, dice, skillName: data.skill.normalize("NFKC").trim(), marked: false };
+      const record = { ...roll, baseValue, modifier, bonus, dice, skillName: data.skill.normalize("NFKC").trim(), marked: false };
       if (canMarkGrowth(record)) state.successes.push(record);
       say("骰塔", recordLabel(record) + "\n一般 " + roll.regular + "｜困難 " + roll.hard + "｜極難 " + roll.extreme + "。這筆檢定已記錄。");
       return successful(roll) ? "success" : "failed";

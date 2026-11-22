@@ -1,4 +1,4 @@
-import { classifyCocCheck, growthSucceeds, rollCocPercentile } from "/commands/coc/check-rules.js";
+import { adjustedCocTarget, formatCocTarget, parseCocModifier, classifyCocCheck, growthSucceeds, rollCocPercentile } from "/commands/coc/check-rules.js";
 import { dndCheckCalculation, dndDeathRequest, rollDndCheck, rollDndDamage, rollDndDeath } from "/commands/dnd/check-rules.js";
 import { dx3Calculation, dx3Request, parseDx3Expression, rollDx3 } from "/commands/dx3/check-rules.js";
 
@@ -347,10 +347,12 @@ function simulate(kind, data, command) {
     case "tableDelete": return data.confirm === "true" ? "已刪除「" + data.name + "」。" : "請將 confirm 選為「是」後再送出。";
     case "cocCheck": {
       const known = { "偵查": 60, "聆聽": 45, "力量": 55 };
-      const target = /^\d+$/u.test(data.target) ? Number(data.target) : Object.hasOwn(known, data.target) ? known[data.target] : undefined;
-      if (target === undefined) throw new Error("這張練習角卡有偵查、聆聽、力量，也可直接填數值。");
+      const baseValue = /^\d+$/u.test(data.target) ? Number(data.target) : Object.hasOwn(known, data.target) ? known[data.target] : undefined;
+      if (baseValue === undefined) throw new Error("這張練習角卡有偵查、聆聽、力量，也可直接填數值。");
+      const modifier = parseCocModifier(data.modifier);
+      const target = adjustedCocTarget(baseValue, modifier);
       const { text, result } = rollCocPercentile(target, num("bonus"), { integer: (min, max) => min - 1 + die(max - min + 1) });
-      return (data.skill || data.target) + "｜" + text + " → " + result.level + "\n一般 " + result.regular + "｜困難 " + result.hard + "｜極難 " + result.extreme;
+      return (data.skill || data.target) + " " + formatCocTarget(baseValue, modifier) + "｜" + text + " → " + result.level + "\n一般 " + result.regular + "｜困難 " + result.hard + "｜極難 " + result.extreme;
     }
     case "san": {
       const pair = data.loss.split("/");

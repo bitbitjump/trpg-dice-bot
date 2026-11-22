@@ -75,7 +75,7 @@ export const DX3_HELP_ROBOT = [
 export const COC_HELP_ROBOT = [
   "**【CoC 7版｜可用指令】**",
   "- `/cc help term:<詞條>`：查詢規則、別名或分類。",
-  "- `/cc check`：手動數值或已綁定角卡的技能／屬性百分骰檢定；在 `bonus` 選獎勵骰或懲罰骰。",
+  "- `/cc check`：技能／屬性百分骰檢定；`modifier` 填 +20、-20 或 20（純數字為加值），`bonus` 另選獎勵骰或懲罰骰。",
   "- `/cc sc`：填目前 SAN 與成功／失敗損失式，未開團也能擲。",
   "- `/cc create`：調查員基本屬性擲骰。",
   "- `/cc status`：查看調查員目前狀態。",

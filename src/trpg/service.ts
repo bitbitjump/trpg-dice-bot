@@ -188,22 +188,23 @@ export class TrpgService {
       if (!canMarkGrowth(event)) {
         throw new Error("這筆檢定不符合成長標記條件");
       }
-      const cleanName = validateGrowthSkill(skillName ?? event.skillName ?? "", event.targetValue);
+      const baseValue = event.baseValue ?? event.targetValue;
+      const cleanName = validateGrowthSkill(skillName ?? event.skillName ?? "", baseValue);
       if (event.skillName && normalizeName(event.skillName) !== normalizeName(cleanName)) {
         throw new Error(`這筆檢定已綁定技能「${event.skillName}」，不能改成其他技能`);
       }
-      if (skillValue !== undefined && event.targetValue !== skillValue) {
-        throw new Error(`這筆檢定的技能值是 ${event.targetValue}，不能改成 ${skillValue}`);
+      if (skillValue !== undefined && baseValue !== skillValue) {
+        throw new Error(`這筆檢定的技能值是 ${baseValue}，不能改成 ${skillValue}`);
       }
       const player = findPlayer(session, userId);
       player.growthMarks ??= [];
       const existing = player.growthMarks.find((mark) => normalizeName(mark.skillName) === normalizeName(cleanName));
-      if (event.growthMarked) return { added: false, skillName: cleanName, skillValue: event.targetValue };
+      if (event.growthMarked) return { added: false, skillName: cleanName, skillValue: baseValue };
       event.skillName ??= cleanName;
       event.growthEligible = true;
       event.growthMarked = true;
       if (existing) return { added: false, ...structuredClone(existing) };
-      const mark = { skillName: cleanName, skillValue: event.targetValue };
+      const mark = { skillName: cleanName, skillValue: baseValue };
       player.growthMarks.push(mark);
       return { added: true, ...mark };
     });

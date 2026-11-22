@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { runCocPercentileCheck } from "../coc/checks.ts";
-import { canMarkGrowth } from "../coc/check-rules.js";
+import { adjustedCocTarget, formatCocTarget, canMarkGrowth } from "../coc/check-rules.js";
 import type { TrpgService } from "../trpg/service.ts";
 import type { FeatureInteraction } from "./feature-interactions.ts";
 import { deferInteractionResponse, discordRequest, editDiscordMessage, replyInteraction, showInteractionModal, updateDeferredComponentMessage } from "./rest.ts";
@@ -13,18 +13,20 @@ export class CheckInteractions {
   constructor(token: string, applicationId: string, trpg: TrpgService) { this.token = token; this.applicationId = applicationId; this.trpg = trpg; }
 
   // Caller has deferred before reading a sheet or the guild data attachment.
-  async check(interaction: FeatureInteraction, target: number, bonus: number, note?: string, sourceName?: string, sourceKind?: "attribute" | "skill", manualSkill?: string): Promise<void> {
+  async check(interaction: FeatureInteraction, target: number, bonus: number, note?: string, sourceName?: string, sourceKind?: "attribute" | "skill", manualSkill?: string, modifier = 0): Promise<void> {
     const actor = interaction.member?.user?.id ?? interaction.user?.id;
     if (!actor || !interaction.guild_id || !interaction.channel_id) throw new Error("請在伺服器使用");
+    const baseValue = target;
+    target = adjustedCocTarget(baseValue, modifier);
     const { result, text } = runCocPercentileCheck(target, bonus);
     const event = randomUUID();
     const skill = sourceKind === "skill" ? sourceName : manualSkill?.normalize("NFKC").trim() || undefined;
     const attributeName = sourceKind === "attribute" ? sourceName : undefined;
     const eligible = canMarkGrowth({ level: result.level, attributeName, skillName: skill, bonus });
-    const recorded = await this.trpg.recordCocCheck(interaction.guild_id, interaction.channel_id, { userId: actor, targetValue: target, roll: result.roll, level: result.level, ...(bonus ? { bonus } : {}), source: sourceName ? "sheet" : "manual", skillName: skill, attributeName, note, growthEligible: Boolean(skill) && eligible }, event);
+    const recorded = await this.trpg.recordCocCheck(interaction.guild_id, interaction.channel_id, { userId: actor, targetValue: target, baseValue, modifier, roll: result.roll, level: result.level, ...(bonus ? { bonus } : {}), source: sourceName ? "sheet" : "manual", skillName: skill, attributeName, note, growthEligible: Boolean(skill) && eligible }, event);
     const label = sourceName ?? skill;
     const dice = bonus ? text : `1D100 = ${String(result.roll).padStart(2, "0")}`;
-    const content = [`**${safe(label ?? note ?? "檢定")} ${target}**`, ...(label && note ? [`備註：${safe(note)}`] : []), dice, `**${result.level}**`, `一般：${result.regular}｜困難（÷2）：${result.hard}｜極難（÷5）：${result.extreme}`, ...(!recorded ? ["本次未寫入 CoC 場次紀錄。"] : [])].join("\n");
+    const content = [`**${safe(label ?? note ?? "檢定")} ${formatCocTarget(baseValue, modifier)}**`, ...(label && note ? [`備註：${safe(note)}`] : []), dice, `**${result.level}**`, `一般：${result.regular}｜困難（÷2）：${result.hard}｜極難（÷5）：${result.extreme}`, ...(!recorded ? ["本次未寫入 CoC 場次紀錄。"] : [])].join("\n");
     await updateDeferredComponentMessage(this.applicationId, interaction, content, []);
     if (!recorded) return;
     const session = await this.trpg.getSession(interaction.guild_id, interaction.channel_id);
@@ -68,7 +70,7 @@ export class CheckInteractions {
         await updateDeferredComponentMessage(this.applicationId, interaction, `花費 Luck：原骰 ${event.roll} − 成功門檻 ${threshold} = ${event.roll - threshold}。確定套用？`, [{ type: 1, components: [{ type: 2, style: 3, label: "確定花費 Luck", custom_id: this.id({ ...action, kind: "confirm", difficulty: difficulty as Action["difficulty"] }) }] }]);
       } else {
         const text = action.kind === "confirm" ? await this.trpg.spendCheckLuck(action.guild, action.scope, actor!, action.event, action.difficulty!, action.session)
-          : await this.markGrowth(interaction, action, event.skillName, event.targetValue);
+          : await this.markGrowth(interaction, action, event.skillName, event.baseValue ?? event.targetValue);
         this.actions.delete(custom.slice(9));
         await updateDeferredComponentMessage(this.applicationId, interaction, text, []);
         if (action.kind === "confirm") {

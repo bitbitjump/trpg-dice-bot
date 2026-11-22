@@ -209,7 +209,8 @@ export const COC_GUIDE_SECTIONS = [
     <ul>
       <li><strong>已綁角卡：</strong> <code>/cc check target:偵查 note:翻書桌</code>。技能名稱要對應自己的角卡；忘記名稱可以先用 <code>/cc sheet</code> 查。</li>
       <li><strong>手動輸入：</strong> <code>/cc check target:60 skill:偵查 note:翻書桌</code>。骰塔會擲 1D100，列出成功等級和門檻。技能 60 的一般／困難／極難門檻是 60／30／12，困難用技能 ÷ 2，極難用技能 ÷ 5，都捨去小數。KP 說這次要困難成功時，就用 30 判斷。</li>
-      <li><strong>獎勵骰／懲罰骰：</strong> KP 說「加一顆獎勵骰」時，把 <code>bonus</code> 選「獎勵骰 1 顆」。獎懲骰共用同一顆個位骰，只多擲十位骰。獎勵採較低結果，懲罰採較高結果。</li>
+      <li><strong>數值加減：</strong> <code>/cc check target:60 skill:偵查 modifier:-20</code>，或已綁角卡時 <code>/cc check target:偵查 modifier:-20</code>。<code>modifier</code> 接受 <code>+20</code>、<code>-20</code> 或 <code>20</code>，純數字視為正數，不填為 0。結果列出「60 − 20 = 40」，一般／困難／極難門檻變成 40／20／8。這是本次檢定的操作選項，是否使用由 KP 決定；不會改寫角卡，成長仍用原技能 60。</li>
+      <li><strong>獎勵骰／懲罰骰：</strong> KP 說「加一顆獎勵骰」時，把 <code>bonus</code> 選「獎勵骰 1 顆」。獎懲骰共用同一顆個位骰，只多擲十位骰。獎勵採較低結果，懲罰採較高結果。<code>bonus</code> 可和 <code>modifier</code> 同時使用；數值加減不會自動變成獎懲骰。</li>
       <li><strong>SAN 檢定：</strong> <code>/cc sc san:55 loss:0/1d6</code>，未開團也能擲。填目前 SAN，以及成功、失敗各會損失多少。骰塔顯示剩餘 SAN；如果角色已有 CoC SAN 狀態，會同步。</li>
       <li><strong>只要骰點數：</strong> 聊天室直接打 <code>2d6</code>，或用 <code>/r expression:1d100</code>。這兩種只回骰值；要留下 CoC 技能檢定紀錄，請用 <code>/cc check</code>。</li>
     </ul>`,

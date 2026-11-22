@@ -398,7 +398,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
       ['/table import','用下一則多行訊息匯入自訂骰表。'],
       ['/trpg session start','在目前頻道開團，玩家可按鈕自行加入。'],
       ['/trpg note recap','保存你的多行團務回顧筆記。'],
-      ['/cc check','進行 CoC 7版百分骰技能或屬性檢定。'],
+      ['/cc check','進行 CoC 7版百分骰檢定；modifier 填 +20、-20 或 20（純數字是加值），bonus 另選獎懲骰。'],
       ['/cc sc','進行理智檢定並計算 SAN 損失。'],
       ['/cc create','開啟 CoC 調查員基本屬性擲骰面板。'],
       ['/cc growth','開啟本場檢定紀錄與批次技能成長面板。'],

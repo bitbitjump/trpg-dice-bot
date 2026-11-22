@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { formatCocTarget } from "../coc/check-rules.js";
 import { combatCard } from "./combat-card.ts";
 import { rollExpression, splitDiscordMessage } from "../engine.ts";
 import { CocHelpIndex, formatKpReference, formatPublicHelpEntry, type CocHelpEntry } from "../coc/help.ts";
@@ -1058,7 +1059,7 @@ export function renderGrowthSheet(
     for (const event of visible) {
       const selected = event.id === sheet.selectedEventId ? "▶ " : "";
       const name = sanitizeGrowthText(event.skillName ?? event.attributeName ?? "未命名檢定");
-      lines.push(`${selected}${name} ${event.targetValue}｜1D100=${String(event.roll).padStart(2, "0")}｜${sanitizeGrowthText(event.level)}${event.growthMarked ? "｜已標記" : ""}`);
+      lines.push(`${selected}${name} ${formatCocTarget(event.baseValue ?? event.targetValue, event.modifier ?? 0)}｜1D100=${String(event.roll).padStart(2, "0")}｜${sanitizeGrowthText(event.level)}${event.growthMarked ? "｜已標記" : ""}`);
     }
   }
   lines.push("", "從本場成功紀錄選一筆，再按「標記選定紀錄」。骰塔會沿用原技能值；只有未命名的紀錄需要補上名稱。");
@@ -1081,7 +1082,7 @@ export function growthComponents(
       custom_id: growthCustomId(sheet, "select"),
       placeholder: "選擇一筆檢定紀錄",
       options: visible.map((event) => ({
-        label: `${event.skillName ?? event.attributeName ?? "未命名檢定"} ${event.targetValue}｜${event.level}`.slice(0, 100),
+        label: `${event.skillName ?? event.attributeName ?? "未命名檢定"} ${formatCocTarget(event.baseValue ?? event.targetValue, event.modifier ?? 0)}｜${event.level}`.slice(0, 100),
         description: `1D100=${String(event.roll).padStart(2, "0")}${event.growthMarked ? "｜已標記" : ""}`.slice(0, 100),
         value: event.id,
         default: event.id === sheet.selectedEventId,
