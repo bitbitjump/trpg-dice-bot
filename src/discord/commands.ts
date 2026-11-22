@@ -106,12 +106,12 @@ const COMMAND_DEFINITIONS = [
         { type: STRING, name: "action", description: "省略時開啟互動面板", required: false, choices: [{ name: "開啟面板", value: "panel" }, { name: "立即抽一次", value: "roll" }, { name: "瀏覽特徵表", value: "list" }, { name: "依名稱搜尋", value: "search" }] },
         { type: STRING, name: "name", description: "搜尋時提供特徵名稱", required: false, max_length: 100 },
       ] },
-      { type: SUBCOMMAND, name: "login", description: "綁定自己的公開 Google 試算表角卡", options: [
+      { type: SUBCOMMAND, name: "login", description: "登記個人角卡並選用於本頻道，其他角色保留", options: [
         { type: STRING, name: "url", description: "公開可檢視的 Google 試算表網址", required: true, max_length: 500 },
       ] },
-      { type: SUBCOMMAND, name: "sheet", description: "開啟自己的角卡選單，查詢屬性與技能數值" },
+      { type: SUBCOMMAND, name: "sheet", description: "查詢角卡或切換本頻道使用角色，其他團不切換" },
       { type: SUBCOMMAND, name: "sheet-sync", description: "重新同步已綁定的 Google 試算表角卡" },
-      { type: SUBCOMMAND, name: "logout", description: "清除自己的角卡綁定與快取" },
+      { type: SUBCOMMAND, name: "logout", description: "移除選定角色的角卡與快取，其他角色保留" },
       {
         type: SUBCOMMAND, name: "combat", description: "戰鬥面板", options: [
           { type: STRING, name: "action", description: "操作", required: false, choices: [{ name: "開始／查看", value: "start" }, { name: "下一回合", value: "next" }, { name: "結束", value: "end" }] },
@@ -178,9 +178,9 @@ const COMMAND_DEFINITIONS = [
       { type: SUBCOMMAND, name: "login", description: "綁定並讀取 D&D Google 角卡", options: [
         { type: STRING, name: "url", description: "知道連結的任何人可檢視的 Google 試算表網址", required: true, max_length: 500 },
       ] },
-      { type: SUBCOMMAND, name: "sheet", description: "私下瀏覽已綁定的 D&D 角卡" },
+      { type: SUBCOMMAND, name: "sheet", description: "查詢 D&D 角卡或切換本頻道角色，其他團不切換" },
       { type: SUBCOMMAND, name: "sheet-sync", description: "從原 Google 試算表重新同步 D&D 角卡" },
-      { type: SUBCOMMAND, name: "logout", description: "清除 D&D 角卡綁定與快取" },
+      { type: SUBCOMMAND, name: "logout", description: "移除選定 D&D 角色的角卡與快取，其他角色保留" },
       { type: SUBCOMMAND, name: "growth", description: "開啟升級面板，查看本級獲得能力與必選項目", options: [
         { type: STRING, name: "class", description: "省略時從已綁定角卡預填", required: false, choices: ["野蠻人", "吟遊詩人", "牧師", "德魯伊", "戰士", "武僧", "聖騎士", "遊俠", "遊蕩者", "術士", "契術師", "法師"].map((value) => ({ name: value, value })) },
         { type: INTEGER, name: "level", description: "升到的職業等級 1–20；省略時從角卡預填", required: false, min_value: 1, max_value: 20 },

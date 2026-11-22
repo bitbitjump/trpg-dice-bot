@@ -353,7 +353,7 @@ function simulate(kind, data, command) {
       const modifier = parseCocModifier(data.modifier);
       const target = adjustedCocTarget(baseValue, modifier);
       const { text, result } = rollCocPercentile(target, num("bonus"), { integer: (min, max) => min - 1 + die(max - min + 1) });
-      return (data.skill || data.target) + " " + formatCocTarget(baseValue, modifier) + "｜" + text + " → " + result.level + "\n一般 " + result.regular + "｜困難 " + result.hard + "｜極難 " + result.extreme;
+      return "小雨｜" + (data.skill || data.target) + " " + formatCocTarget(baseValue, modifier) + "｜" + text + " → " + result.level + "\n一般 " + result.regular + "｜困難 " + result.hard + "｜極難 " + result.extreme;
     }
     case "san": {
       const pair = data.loss.split("/");

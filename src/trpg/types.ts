@@ -62,6 +62,8 @@ export type CocPlayerState = {
 export type CocCheckEvent = {
   id: string;
   userId: string;
+  characterId?: string;
+  characterName?: string;
   occurredAt: string;
   targetValue: number;
   baseValue?: number;

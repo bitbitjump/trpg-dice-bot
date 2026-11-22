@@ -271,7 +271,7 @@ function afterSearch() {
 }
 
 function recordLabel(record) {
-  return (record.skillName || "未命名檢定") + " " + formatCocTarget(record.baseValue ?? record.value, record.modifier ?? 0) + "｜" + record.dice + " → " + record.level;
+  return (record.characterName ? record.characterName + "｜" : "") + (record.skillName || "未命名檢定") + " " + formatCocTarget(record.baseValue ?? record.value, record.modifier ?? 0) + "｜" + record.dice + " → " + record.level;
 }
 
 function markRecord() {
@@ -475,7 +475,7 @@ const steps = {
       const { result: roll, text: dice } = rollCocPercentile(adjustedCocTarget(baseValue, modifier), bonus, {
         integer: (min, max) => min - 1 + die(max - min + 1),
       });
-      const record = { ...roll, baseValue, modifier, bonus, dice, skillName: data.skill.normalize("NFKC").trim(), marked: false };
+      const record = { ...roll, characterName: "小雨", baseValue, modifier, bonus, dice, skillName: data.skill.normalize("NFKC").trim(), marked: false };
       if (canMarkGrowth(record)) state.successes.push(record);
       say("骰塔", recordLabel(record) + "\n一般 " + roll.regular + "｜困難 " + roll.hard + "｜極難 " + roll.extreme + "。這筆檢定已記錄。");
       return successful(roll) ? "success" : "failed";

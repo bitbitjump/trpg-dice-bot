@@ -176,3 +176,8 @@ CSV 每列必須有 `key`、`aliases`、`category`、`kind`、`public_text`、`d
 - `/dd choose` 只接受有效法術／專長名稱，並在角卡同步後保留 Discord 選擇。
 - `/help`、`/help robot`、`/dd help`、網站指令頁、網站指南與詞條庫都能找到 D&D。
 - 完整 `npm test` 通過後才可合併。
+
+
+## 多角色與並行跑團
+
+遵守 `01_GLOBAL.md` 共用角色規範。`/dd login` 新增或更新個人卡庫，僅在目前伺服器頻道選用；`/dd sheet` →「切換角色」選擇本頻道角色，選單私密且原地更新。`/dd growth`、`/dd build`、`/dd choose`、同步及查詢均讀取此頻道的選擇；兩團互不切換。同步保留該張卡自己的 Discord 選擇。`/dd logout` 只移除選定角色與其選擇，其他角色保留。沒有團務也能使用。

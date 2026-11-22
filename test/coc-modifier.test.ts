@@ -33,7 +33,7 @@ test("/cc check 手填及角卡共用修正，獎懲骰獨立，成長保留原�
   });
   const trpg = new TrpgService(new MemoryGuildDataStore());
   await trpg.startSession("1", "2", "3", ["4"]);
-  const binding = { character: { values: [{ name: "偵查", aliases: [], kind: "skill", value: 60 }] } };
+  const binding = { spreadsheetId: "example", character: { name: "小雨", values: [{ name: "偵查", aliases: [], kind: "skill", value: 60 }] } };
   const snapshot = structuredClone(binding);
   const users: string[] = [];
   const handlers = new DiscordHandlers("fake", "bot", {} as never, trpg, {} as never, { handle: async () => false } as never,
@@ -61,7 +61,7 @@ test("/cc check 手填及角卡共用修正，獎懲骰獨立，成長保留原�
   for (const event of events.slice(0, 3)) {
     assert.equal((await trpg.markGrowthEvent("1", "2", "4", event.id)).skillValue, 60);
   }
-  assert.deepEqual(users, ["4"]);
+  assert.deepEqual(users, ["4", "4", "4", "4"]);
   assert.deepEqual(binding, snapshot);
 });
 

@@ -208,6 +208,7 @@ export const COC_GUIDE_SECTIONS = [
     content: `<p>在 Discord 選 <code>/cc check</code>，在 <code>target</code> 填技能名稱或數字。<code>note</code> 可填這次在做什麼。</p>
     <ul>
       <li><strong>已綁角卡：</strong> <code>/cc check target:偵查 note:翻書桌</code>。技能名稱要對應自己的角卡；忘記名稱可以先用 <code>/cc sheet</code> 查。</li>
+      <li><strong>同時跑兩團：</strong> 分別登記角卡後，在各團頻道用 <code>/cc sheet</code> →「切換角色」。檢定會顯示「小雨｜圖書館使用 70 − 20 = 50」；另一團可選阿青，兩邊不互相切換。多張卡但這個頻道尚未選用時，先選角色再按技能名稱檢定。新增卡不會刪掉其他卡。</li>
       <li><strong>手動輸入：</strong> <code>/cc check target:60 skill:偵查 note:翻書桌</code>。骰塔會擲 1D100，列出成功等級和門檻。技能 60 的一般／困難／極難門檻是 60／30／12，困難用技能 ÷ 2，極難用技能 ÷ 5，都捨去小數。KP 說這次要困難成功時，就用 30 判斷。</li>
       <li><strong>數值加減：</strong> <code>/cc check target:60 skill:偵查 modifier:-20</code>，或已綁角卡時 <code>/cc check target:偵查 modifier:-20</code>。<code>modifier</code> 接受 <code>+20</code>、<code>-20</code> 或 <code>20</code>，純數字視為正數，不填為 0。結果列出「60 − 20 = 40」，一般／困難／極難門檻變成 40／20／8。這是本次檢定的操作選項，是否使用由 KP 決定；不會改寫角卡，成長仍用原技能 60。</li>
       <li><strong>獎勵骰／懲罰骰：</strong> KP 說「加一顆獎勵骰」時，把 <code>bonus</code> 選「獎勵骰 1 顆」。獎懲骰共用同一顆個位骰，只多擲十位骰。獎勵採較低結果，懲罰採較高結果。<code>bonus</code> 可和 <code>modifier</code> 同時使用；數值加減不會自動變成獎懲骰。</li>

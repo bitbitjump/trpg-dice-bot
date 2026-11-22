@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { SheetPicker } from "../characters/sheet-picker.ts";
+import { sheetScope } from "../characters/sheet-library.ts";
 import type { FeatureInteraction } from "../discord/feature-interactions.ts";
 import { deferComponentUpdate, deferInteractionResponse, replyInteraction, updateDeferredComponentMessage } from "../discord/rest.ts";
 import type { DndSheetBinding } from "./sheet-client.ts";
@@ -11,13 +13,15 @@ const PAGE_SIZE = 20;
 export class DndSheetPanel {
   private readonly applicationId: string;
   private readonly store: DndSheetBindingStore;
-  constructor(applicationId: string, store: DndSheetBindingStore) { this.applicationId = applicationId; this.store = store; }
+  private readonly picker: SheetPicker<DndSheetBinding>;
+  constructor(applicationId: string, store: DndSheetBindingStore) { this.applicationId = applicationId; this.store = store; this.picker = new SheetPicker(applicationId, "dd", store, (binding, owner, interaction) => this.render(binding, owner, interaction)); }
   async open(interaction: FeatureInteraction, userId: string): Promise<void> {
     await deferInteractionResponse(interaction, true);
-    try { const binding = await this.store.get(userId); if (!binding) throw new Error("尚未綁定 D&D 角卡；請先使用 /dd login"); const panel = renderDndSheetPanel(binding, userId); await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components); }
+    try { const binding = await this.store.get(userId, sheetScope(interaction)); const panel = binding ? this.render(binding, userId, interaction) : await this.picker.render(userId, interaction); await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components); }
     catch (error) { await updateDeferredComponentMessage(this.applicationId, interaction, message(error), []); }
   }
   async handle(interaction: FeatureInteraction): Promise<boolean> {
+    if (await this.picker.handle(interaction)) return true;
     const custom = interaction.data?.custom_id;
     if (interaction.type !== 3 || !custom?.startsWith("ddsheet:")) return false;
     const [, owner, version, categoryText, pageText, action] = custom.split(":");
@@ -25,7 +29,7 @@ export class DndSheetPanel {
     if (!owner || actor !== owner) { await replyInteraction(this.applicationId, interaction, ["只能查詢自己的 D&D 角卡。"], true); return true; }
     await deferComponentUpdate(interaction);
     try {
-      const binding = await this.store.get(owner); if (!binding) throw new Error("角卡已登出；請先使用 /dd login。");
+      const binding = await this.store.get(owner, sheetScope(interaction)); if (!binding) throw new Error("本頻道尚未選用角色；請先使用 /dd sheet。");
       if (version !== versionOf(binding)) throw new Error("角卡已更新，請重新使用 /dd sheet。");
       if (!(categoryText in LABELS)) throw new Error("角卡選單無效。");
       let category = categoryText as Category; let page = Number(pageText); let selected: number | undefined;
@@ -33,10 +37,15 @@ export class DndSheetPanel {
       else if (action === "prev") page -= 1; else if (action === "next") page += 1;
       else if (action === "select") { const value = interaction.data?.values?.[0]; if (!value || !/^\d+$/u.test(value)) throw new Error("選擇的角卡欄位無效。"); selected = Number(value); }
       else throw new Error("角卡選單操作無效。");
-      const panel = renderDndSheetPanel(binding, owner, category, page, selected);
+      const panel = this.render(binding, owner, interaction, category, page, selected);
       await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components);
     } catch (error) { await updateDeferredComponentMessage(this.applicationId, interaction, message(error), []); }
     return true;
+  }
+  private render(binding: DndSheetBinding, owner: string, interaction: FeatureInteraction, category: Category = "ability", page = 0, selected?: number) {
+    const panel = renderDndSheetPanel(binding, owner, category, page, selected);
+    panel.components.push(this.picker.button(owner, interaction));
+    return panel;
   }
 }
 

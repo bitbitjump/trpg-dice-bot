@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { SheetPicker } from "../characters/sheet-picker.ts";
+import { sheetScope } from "../characters/sheet-library.ts";
 import type { CocSheetBinding } from "./sheet-client.ts";
 import type { CocSheetBindingStore } from "./sheet-binding-store.ts";
 import type { FeatureInteraction } from "../discord/feature-interactions.ts";
@@ -10,18 +12,19 @@ type Category = "attribute" | "skill";
 export class CocSheetPanel {
   private readonly applicationId: string;
   private readonly store: CocSheetBindingStore;
+  private readonly picker: SheetPicker<CocSheetBinding>;
 
   constructor(applicationId: string, store: CocSheetBindingStore) {
     this.applicationId = applicationId;
     this.store = store;
+    this.picker = new SheetPicker(applicationId, "cc", store, (binding, owner, interaction) => this.render(binding, owner, interaction));
   }
 
   async open(interaction: FeatureInteraction, userId: string): Promise<void> {
     await deferInteractionResponse(interaction, true);
     try {
-      const binding = await this.store.get(userId);
-      if (!binding) throw new Error("尚未綁定角卡；請先使用 /cc login");
-      const panel = renderSheetPanel(binding, userId);
+      const binding = await this.store.get(userId, sheetScope(interaction));
+      const panel = binding ? this.render(binding, userId, interaction) : await this.picker.render(userId, interaction);
       await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components);
     } catch (error) {
       await updateDeferredComponentMessage(this.applicationId, interaction, sheetPanelError(error), []);
@@ -29,6 +32,7 @@ export class CocSheetPanel {
   }
 
   async handle(interaction: FeatureInteraction): Promise<boolean> {
+    if (await this.picker.handle(interaction)) return true;
     const customId = interaction.data?.custom_id;
     if (interaction.type !== 3 || !customId?.startsWith("cocsheet:")) return false;
     const owner = customId.split(":")[1];
@@ -40,7 +44,7 @@ export class CocSheetPanel {
     await deferComponentUpdate(interaction);
     try {
       const [, , version, category, pageText, action] = customId.split(":");
-      const binding = await this.store.get(actor);
+      const binding = await this.store.get(actor, sheetScope(interaction));
       if (!binding) throw new Error("角卡已登出，請先使用 /cc login。");
       if (version !== sheetVersion(binding)) throw new Error("角卡已更新，請重新使用 /cc sheet 開啟最新選單。");
       if (category !== "attribute" && category !== "skill") throw new Error("角卡選單無效。");
@@ -60,12 +64,17 @@ export class CocSheetPanel {
           throw new Error("選擇的角卡欄位無效。");
         }
       } else throw new Error("角卡選單操作無效。");
-      const panel = renderSheetPanel(binding, owner, nextCategory, page, selected);
+      const panel = this.render(binding, owner, interaction, nextCategory, page, selected);
       await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components);
     } catch (error) {
       await updateDeferredComponentMessage(this.applicationId, interaction, sheetPanelError(error), []);
     }
     return true;
+  }
+  private render(binding: CocSheetBinding, owner: string, interaction: FeatureInteraction, category: Category = "attribute", page = 0, selected?: number) {
+    const panel = renderSheetPanel(binding, owner, category, page, selected);
+    panel.components.push(this.picker.button(owner, interaction));
+    return panel;
   }
 }
 

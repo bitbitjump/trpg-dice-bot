@@ -5,6 +5,7 @@ import { textRollScope } from "./text-roll-scope.ts";
 import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from "../coc/checks.ts";
 import { growthSucceeds, parseCocModifier } from "../coc/check-rules.js";
 import { isCommandOverview } from "./command-language.js";
+import { sheetScope, sheetCardId } from "../characters/sheet-library.ts";
 import { CocHelpIndex, formatHelpEntry, isDelayedStatBlock } from "../coc/help.ts";
 import { parseDiceTable } from "../tables/table-parser.ts";
 import { ImportSessionStore } from "../tables/import-sessions.ts";
@@ -354,14 +355,16 @@ export class DiscordHandlers {
         const modifier = parseCocModifier(nestedOption<string>(sub, "modifier"));
         if (!/^\d+$/u.test(target)) {
           if (skill) throw new Error("依角卡名稱檢定時只需填「檢定值」；「技能名稱」欄適用於手動數值。");
-          const binding = await this.requireSheetBinding(context.userId);
+          const binding = await this.requireSheetBinding(context.userId, sheetScope(interaction));
           const resolved = resolveCocSheetValue(binding.character, target);
-          await this.checks.check(interaction, resolved.value, bonus, note, resolved.name, resolved.kind, undefined, modifier);
+          await this.checks.check(interaction, resolved.value, bonus, note, resolved.name, resolved.kind, undefined, modifier, { id: sheetCardId(binding), name: binding.character.name });
           return;
         }
         const value = Number(target);
         if (!Number.isSafeInteger(value) || value < 0 || value > 999) throw new Error("檢定數值必須是 0 到 999 的整數");
-        await this.checks.check(interaction, value, bonus, note, undefined, undefined, skill, modifier);
+        // Manual checks remain available even without a readable sheet binding.
+        const binding = await this.sheetBindings?.get(context.userId, sheetScope(interaction)).catch(() => undefined);
+        await this.checks.check(interaction, value, bonus, note, undefined, undefined, skill, modifier, binding ? { id: sheetCardId(binding), name: binding.character.name } : undefined);
         return;
       }
       case "help": {
@@ -541,8 +544,8 @@ export class DiscordHandlers {
         const url = requiredNested<string>(sub, "url");
         await this.runDeferred(interaction, true, true, () => this.withSheetMutation(context.userId, async () => {
           const binding = await this.requireSheetClient().load(url);
-          await this.requireSheetStore().save(context.userId, binding);
-          return this.formatSheetSummary(binding, "已綁定並同步角卡");
+          await this.requireSheetStore().save(context.userId, binding, sheetScope(interaction));
+          return this.formatSheetSummary(binding, "已登記並選用本頻道角卡") + "\n其他角卡仍保留，其他頻道不會切換；可用 /cc sheet 的「切換角色」選用。";
         }));
         return;
       }
@@ -553,15 +556,15 @@ export class DiscordHandlers {
       }
       case "sheet-sync": {
         await this.runDeferred(interaction, true, true, () => this.withSheetMutation(context.userId, async () => {
-          const previous = await this.requireSheetStore().get(context.userId);
-          if (!previous) throw new Error("尚未綁定角卡；請先使用 /cc login");
+          const previous = await this.requireSheetStore().get(context.userId, sheetScope(interaction));
+          if (!previous) throw new Error("本頻道尚未選用角卡；請用 /cc sheet 選擇角色，尚未登記則先用 /cc login。");
           try {
             const binding = await this.requireSheetClient().load(previous.sourceUrl);
             await this.requireSheetStore().save(context.userId, binding);
             return this.formatSheetSummary(binding, "角卡同步完成");
           } catch (error) {
             if (error instanceof CocSheetError && error.code === "permission") {
-              await this.requireSheetStore().markAccessRevoked(context.userId);
+              await this.requireSheetStore().markAccessRevoked(context.userId, sheetScope(interaction), sheetCardId(previous));
             }
             throw error;
           }
@@ -570,8 +573,8 @@ export class DiscordHandlers {
       }
       case "logout": {
         await this.runDeferred(interaction, true, false, () => this.withSheetMutation(context.userId, async () => {
-          const removed = await this.requireSheetStore().delete(context.userId);
-          return removed ? "已清除你的角卡綁定與本地快取。Google 試算表本身沒有被修改。" : "你目前沒有綁定角卡。";
+          const removed = await this.requireSheetStore().delete(context.userId, sheetScope(interaction));
+          return removed ? "已移除此角色的綁定與快取，其他角色仍保留。使用此角色的頻道須重新選卡；Google 試算表沒有被修改。" : "本頻道尚未選用角色，請先用 /cc sheet 選擇要移除的角卡。";
         }));
         return;
       }
@@ -643,8 +646,8 @@ export class DiscordHandlers {
       const url = requiredNested<string>(sub, "url");
       await this.runDeferred(interaction, true, true, () => this.withSheetMutation(`dnd:${userId}`, async () => {
         const binding = await this.requireDndSheetClient().load(url);
-        await this.requireDndSheetStore().save(userId, binding);
-        return this.formatDndSheetSummary(binding, "已綁定並同步 D&D 角卡");
+        await this.requireDndSheetStore().save(userId, binding, sheetScope(interaction));
+        return this.formatDndSheetSummary(binding, "已登記並選用本頻道 D&D 角卡") + "\n其他角卡仍保留；可用 /dd sheet 的「切換角色」選用。";
       }));
       return;
     }
@@ -655,15 +658,15 @@ export class DiscordHandlers {
     }
     if (sub.name === "sheet-sync") {
       await this.runDeferred(interaction, true, true, () => this.withSheetMutation(`dnd:${userId}`, async () => {
-        const previous = await this.requireDndSheetStore().get(userId);
-        if (!previous) throw new Error("尚未綁定 D&D 角卡；請先使用 /dd login");
+        const previous = await this.requireDndSheetStore().get(userId, sheetScope(interaction));
+        if (!previous) throw new Error("本頻道尚未選用 D&D 角卡；請用 /dd sheet 選擇角色，尚未登記則先用 /dd login。");
         try {
           const binding = await this.requireDndSheetClient().load(previous.sourceUrl);
           binding.selections = previous.selections;
           await this.requireDndSheetStore().save(userId, binding);
           return this.formatDndSheetSummary(binding, "D&D 角卡同步完成");
         } catch (error) {
-          if (error instanceof DndSheetError && error.code === "permission") await this.requireDndSheetStore().markAccessRevoked(userId);
+          if (error instanceof DndSheetError && error.code === "permission") await this.requireDndSheetStore().markAccessRevoked(userId, sheetScope(interaction), sheetCardId(previous));
           throw error;
         }
       }));
@@ -671,15 +674,15 @@ export class DiscordHandlers {
     }
     if (sub.name === "logout") {
       await this.runDeferred(interaction, true, false, () => this.withSheetMutation(`dnd:${userId}`, async () => {
-        const removed = await this.requireDndSheetStore().delete(userId);
-        return removed ? "已清除 D&D 角卡綁定、Discord 角色選擇與快取。Google 試算表沒有被修改。" : "你目前沒有綁定 D&D 角卡。";
+        const removed = await this.requireDndSheetStore().delete(userId, sheetScope(interaction));
+        return removed ? "已移除此 D&D 角色的綁定、選擇與快取，其他角色仍保留；使用此角色的頻道須重新選卡。Google 試算表沒有被修改。" : "本頻道尚未選用 D&D 角色；請先用 /dd sheet 選擇角卡。";
       }));
       return;
     }
     if (sub.name === "growth") {
       if (!this.dndHelp) throw new Error("D&D 升級資料尚未載入");
       await deferInteractionResponse(interaction, true);
-      const binding = await this.dndSheetBindings?.get(userId);
+      const binding = await this.dndSheetBindings?.get(userId, sheetScope(interaction));
       await this.dnd.openGrowth(interaction, dndGrowthRequest({
         className: nestedOption<string>(sub, "class"), level: nestedOption<number>(sub, "level"),
         subclass: nestedOption<string>(sub, "subclass"), species: nestedOption<string>(sub, "species"), background: nestedOption<string>(sub, "background"),
@@ -689,7 +692,7 @@ export class DiscordHandlers {
     }
     if (sub.name === "build") {
       if (!this.dndHelp) throw new Error("D&D 角色資料尚未載入");
-      const binding = await this.dndSheetBindings?.get(userId);
+      const binding = await this.dndSheetBindings?.get(userId, sheetScope(interaction));
       await this.dnd.openCatalog(interaction, formatDndBuild(this.dndHelp, {
         className: nestedOption<string>(sub, "class"), level: nestedOption<number>(sub, "level"),
         subclass: nestedOption<string>(sub, "subclass"), species: nestedOption<string>(sub, "species"), background: nestedOption<string>(sub, "background"),
@@ -1223,9 +1226,9 @@ export class DiscordHandlers {
     return this.sheetBindings;
   }
 
-  private async requireSheetBinding(userId: string): Promise<CocSheetBinding> {
-    const binding = await this.requireSheetStore().get(userId);
-    if (!binding) throw new Error("尚未綁定角卡；請先使用 /cc login");
+  private async requireSheetBinding(userId: string, scope?: string): Promise<CocSheetBinding> {
+    const binding = await this.requireSheetStore().get(userId, scope);
+    if (!binding) throw new Error("本頻道尚未選用角卡；請用 /cc sheet 選擇角色，尚未登記則先用 /cc login。");
     if (binding.accessRevokedAt) throw new Error("角卡來源已無法匿名讀取；請重新公開角卡後執行 /cc sheet-sync，或重新 /cc login");
     return binding;
   }
