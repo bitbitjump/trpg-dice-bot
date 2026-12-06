@@ -62,6 +62,13 @@ test("戰鬥技能及急救只更新原卡片，讀操作者技能、不切回�
   assert.match(after.combat!.lastResult!, /急救使用 60/u);
   assert.equal(body.filter((b) => b.method === "POST" && /\/channels\/2\/messages$/u.test(b.url)).length, 0);
   assert.ok(body.filter((b) => b.method === "PATCH").every((b) => /\/channels\/2\/messages\/battle$/u.test(b.url)));
+  const lastResult = after.combat!.lastResult;
+  await handlers.dispatch("INTERACTION_CREATE", { ...base, id: "bad-patient", type: 5,
+    data: { custom_id: `cocutility:submit:${sceneId}`, components: [
+      { component: { custom_id: "skill", value: "急救" } }, { component: { custom_id: "target", value: "不存在的玩家" } },
+    ] } });
+  assert.equal(body.at(-1).flags, 64, "輸入錯誤僅操作者可見");
+  assert.equal((await trpg.getSession("1", "2"))!.combat!.lastResult, lastResult);
   await assert.rejects(trpg.damageHp("1", "2", "4", "5", 1), /只能/u);
 });
 

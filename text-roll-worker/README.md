@@ -31,7 +31,7 @@
 
 `POST /runtime-activity` 使用同一 Secret 的不同 HMAC 領域，保存目前使用／主服務啟用時間。主程式的有效操作送 touch；讀 status 不續期。部署後主程式僅接續未閒置 15 分鐘的使用狀態。DO 的文字骰操作只在主服務原本活躍時延長其閒置時間，不能因每次普通擲骰就啟動休眠主服務。cron 僅維持文字 Gateway，不敲 Render。資料不包含玩家或操作歷史，observability 維持停用。
 
-正式發佈：`wrangler deploy --config text-roll-worker/wrangler.jsonc --keep-vars --var DICE_GATEWAY_MODE:live --var RENDER_PUBLIC_URL:https://dice-tower-bitbitjump-oregon.onrender.com/`。新版本先部署這個 Worker，再部署主程式，保留既有 Secret 及 DO 資料。
+正式發佈使用 Wrangler 4.171.0 以上，例如 `pnpm dlx wrangler@4.171.0 deploy --config text-roll-worker/wrangler.jsonc --keep-vars --var DICE_GATEWAY_MODE:live --var RENDER_PUBLIC_URL:https://dice-tower-bitbitjump-oregon.onrender.com/`。新版本先部署這個 Worker，再部署主程式，保留既有 Secret 及 DO 資料。設定檔的 `code_update_strategy.mode = immediate` 避免既有連線繼續執行舊程式；部署後必須確認健康端點的程式 `version` 與 `ready:true`，不能只看發佈成功。立即套用會讓 Gateway 重新連線，重複來源訊息的回覆仍以同一 nonce 去重。
 
 成員在頻道單獨送出 `.roll close` 即關閉該頻道的文字骰，單獨送出 `.roll open` 重新開啟。關閉時控制指令仍可用，`/r`、`/sr` 與其他頻道保持原有行為。設定保存於既有 Durable Object，重啟不會恢復成開啟。控制指令與擲骰在同頻道依序處理，重複訊息 ID 不再次寫入或回覆。
 
@@ -39,4 +39,4 @@
 
 每次擲骰只發一則回覆，格式為顯示提及擲骰者、原骰式、完整骰值。只顯示提及而不發通知，乘號保持可見。超長結果仍用同一則附件回覆。
 
-更新程式時先 dry-run，再保留現有 Secret 與 vars 發布。正式 live 服務使用 `wrangler deploy --config text-roll-worker/wrangler.jsonc --keep-vars --var DICE_GATEWAY_MODE:live`，不得用檔案內的初始 off 模式覆蓋正式服務。Render 設定了 `CLOUD_TEXT_ROLL_WORKER_URL` 後，文字骰及文字開關只交此 Worker，短期同步失敗不會啟用另一條忽略開關的備援讀骰路徑。
+更新程式時先 dry-run，再按上方固定工具版本與 live 參數發佈，保留現有 Secret 與 vars；不得用檔案內的初始 off 模式覆蓋正式服務。Render 設定了 `CLOUD_TEXT_ROLL_WORKER_URL` 後，文字骰及文字開關只交此 Worker，短期同步失敗不會啟用另一條忽略開關的備援讀骰路徑。

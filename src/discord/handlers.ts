@@ -952,7 +952,7 @@ export class DiscordHandlers {
     const values = new Map<string, string>();
     for (const row of interaction.data?.components ?? []) for (const field of row.component ? [row.component] : row.components ?? []) values.set(field.custom_id, field.value?.trim() ?? "");
     const skill = values.get("skill")?.normalize("NFKC").trim();
-    if (!skill) throw new Error("請填技能名稱。");
+    if (!skill) { await sendInteractionFollowup(this.applicationId, interaction.token, "請填技能名稱。", true); return true; }
     const input = values.get("value") ?? "";
     let result = "";
     try {
@@ -974,7 +974,7 @@ export class DiscordHandlers {
         await this.performCheck(interaction, parsed, 0, async (content) => { result = content; return { id: interaction.message?.id ?? "" }; }, false);
         result += "\n效果由 KP 裁定；不自動消耗攻擊次數或切回合。場次內技能可從 /cc growth 檢視。";
       }
-    } catch (error) { result = userFacingError(error); }
+    } catch (error) { await sendInteractionFollowup(this.applicationId, interaction.token, userFacingError(error), true); return true; }
     await this.trpg.mutateSession(guildId, channelId, (live) => {
       if (live.combat?.id !== sceneId || !live.combat.active) throw new Error("戰鬥已結束或變更。");
       live.combat.lastResult = result;

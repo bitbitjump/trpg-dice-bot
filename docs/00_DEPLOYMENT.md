@@ -298,6 +298,7 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 - 僅 `cc <技能或數值> [加減值]`、`sc [理智] <成功/失敗損失式>` 會經 HMAC 簽署轉送 `/api/coc-shortcut`。使用現有 Bot Token 作簽署金鑰，Token 本身不在請求中傳送。一般聊天、Bot／Webhook、歷史訊息、關閉的頻道不轉送。正式 Worker 停用操作紀錄。
 - 冷啟動先有限等待唯讀 `/healthz`，主程式可處理後才傳送一次真正操作；不重送結果不明的修改。主程式驗證簽章、來源訊息時效及核准伺服器，按來源訊息 ID 去重。Discord 回覆使用相同 nonce，後續編輯同一則訊息。
 - 本次先部署文字骰 Worker（保留 Secret、原有 vars、明確設 `DICE_GATEWAY_MODE:live` 及 `RENDER_PUBLIC_URL`），再部署 Render 與喚醒 Worker。兩邊更新中不啟用第二條重複擲骰路由。先 dry-run 及本機測試，再核對實機 revision、常駐 Gateway 與喚醒健康狀態。
+- 文字骰 Worker 設定 `durable_objects.code_update_strategy.mode = immediate`，使用支援此設定的 Wrangler 4.171.0 或更新版；舊工具不能作為成功驗收依據。Cloudflare 預設可延後常駐物件換版，發佈完成不代表現有 WebSocket 已用新程式。部署後須確認 `/healthz` 回報程式內的 `version` 及 `ready:true`，不能只看部署版本 ID。[Cloudflare 官方說明](https://developers.cloudflare.com/changelog/post/2026-10-30-durable-objects-deferred-code-updates/)
 - 真實 Discord 驗收由使用者自行測：休眠後 `/wake` 原訊息變已上線；不用 `/wake` 傳 `cc 偵查 -50`、`sc 0/1d6` 與 `sc 70 0/1d6`；持續操作超過 15 分鐘仍可用；停止後才休眠。不能將 mock 或後端握手當成完成這些驗收。
 
 #### 互動入口細節
