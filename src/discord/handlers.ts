@@ -9,7 +9,7 @@ import { sheetScope, sheetCardId } from "../characters/sheet-library.ts";
 import { PcProfileStore } from "../characters/pc-store.ts";
 import { PcInteractions, type PcSourceInfo } from "../characters/pc-interactions.ts";
 import { PcProxy } from "../characters/pc-proxy.ts";
-import { parsePcMessage, type PcSource } from "../characters/pc-types.ts";
+import { defaultPcAlias, matchPcMessage, pcAlias, parsePcMessage, type PcSource } from "../characters/pc-types.ts";
 import type { SheetImage } from "../characters/sheet-images.ts";
 import { parseCheckInput, parseCocShortcut, type CocShortcut } from "../coc/shortcuts.ts";
 import { randomUUID } from "node:crypto";
@@ -172,7 +172,7 @@ export class DiscordHandlers {
     this.usage = usage;
     this.sheetClient = sheetClient;
     this.sheetBindings = sheetBindings;
-    if (sheetBindings) this.sheetPanel = new CocSheetPanel(applicationId, sheetBindings);
+    if (sheetBindings) this.sheetPanel = new CocSheetPanel(applicationId, sheetBindings, (binding, owner, interaction) => this.pcManager.cardButton(owner, interaction, this.pcCardInfo(binding, "coc")));
     this.heavyTasks = heavyTasks;
     this.cloudTextRollScopes = cloudTextRollScopes;
     this.cloudHandlesGuild = cloudHandlesGuild;
@@ -190,7 +190,7 @@ export class DiscordHandlers {
       this.trpg.canViewKpReference(interaction.guild_id, interaction.channel_id, userId));
     this.dndSheetClient = dndSheetClient;
     this.dndSheetBindings = dndSheetBindings;
-    if (dndSheetBindings) this.dndSheetPanel = new DndSheetPanel(applicationId, dndSheetBindings);
+    if (dndSheetBindings) this.dndSheetPanel = new DndSheetPanel(applicationId, dndSheetBindings, (binding, owner, interaction) => this.pcManager.cardButton(owner, interaction, this.pcCardInfo(binding, "dnd")));
   }
 
   async dispatch(eventName: string, data: unknown, onMessageActivity?: () => void): Promise<void> {
@@ -301,7 +301,7 @@ export class DiscordHandlers {
       if (await this.usage?.check(interaction.channel_id)) return;
       switch (interaction.data.name) {
         case "r": await this.handleRoll(interaction, false); return;
-        case "pc": await this.pcManager.open(interaction, true); return;
+        case "pc": await this.handlePc(interaction); return;
         case "sr": await this.handleRoll(interaction, true); return;
         case "table": await this.handleTable(interaction); return;
         case "cc": await this.handleCc(interaction); return;
@@ -563,7 +563,7 @@ export class DiscordHandlers {
         await this.runDeferred(interaction, true, true, () => this.withSheetMutation(context.userId, async () => {
           const binding = await this.requireSheetClient().load(url);
           await this.requireSheetStore().save(context.userId, binding, sheetScope(interaction));
-          return this.formatSheetSummary(binding, "已登記並選用本頻道角卡") + "\n其他角卡仍保留，其他頻道不會切換；可用 /cc sheet 的「切換角色」選用。";
+          return this.registeredPcResult(context.userId, binding, "coc", interaction, this.formatSheetSummary(binding, "已登記並選用本頻道角卡") + "\n其他角卡仍保留，其他頻道不會切換；可用 /cc sheet 的「切換角色」選用。");
         }));
         return;
       }
@@ -579,7 +579,7 @@ export class DiscordHandlers {
           try {
             const binding = await this.requireSheetClient().load(previous.sourceUrl);
             await this.requireSheetStore().save(context.userId, binding);
-            return this.formatSheetSummary(binding, "角卡同步完成");
+            return this.registeredPcResult(context.userId, binding, "coc", interaction, this.formatSheetSummary(binding, "角卡同步完成"));
           } catch (error) {
             if (error instanceof CocSheetError && error.code === "permission") {
               await this.requireSheetStore().markAccessRevoked(context.userId, sheetScope(interaction), sheetCardId(previous));
@@ -665,7 +665,7 @@ export class DiscordHandlers {
       await this.runDeferred(interaction, true, true, () => this.withSheetMutation(`dnd:${userId}`, async () => {
         const binding = await this.requireDndSheetClient().load(url);
         await this.requireDndSheetStore().save(userId, binding, sheetScope(interaction));
-        return this.formatDndSheetSummary(binding, "已登記並選用本頻道 D&D 角卡") + "\n其他角卡仍保留；可用 /dd sheet 的「切換角色」選用。";
+        return this.registeredPcResult(userId, binding, "dnd", interaction, this.formatDndSheetSummary(binding, "已登記並選用本頻道 D&D 角卡") + "\n其他角卡仍保留；可用 /dd sheet 的「切換角色」選用。");
       }));
       return;
     }
@@ -682,7 +682,7 @@ export class DiscordHandlers {
           const binding = await this.requireDndSheetClient().load(previous.sourceUrl);
           binding.selections = previous.selections;
           await this.requireDndSheetStore().save(userId, binding);
-          return this.formatDndSheetSummary(binding, "D&D 角卡同步完成");
+          return this.registeredPcResult(userId, binding, "dnd", interaction, this.formatDndSheetSummary(binding, "D&D 角卡同步完成"));
         } catch (error) {
           if (error instanceof DndSheetError && error.code === "permission") await this.requireDndSheetStore().markAccessRevoked(userId, sheetScope(interaction), sheetCardId(previous));
           throw error;
@@ -941,15 +941,23 @@ export class DiscordHandlers {
     try {
       this.usage?.noteChannel(message.channel_id);
       if (pc) {
-        const profile = await this.pcProfiles.get(message.author.id, pc.alias);
-        if (!profile) throw new Error(`尚未設定呼叫詞「${pc.alias}」；請用 /pc 新增自己的角色。`);
+        const [profiles, cards] = await Promise.all([this.pcProfiles.list(message.author.id), this.ownedPcCards(message.author.id)]);
+        const unregistered = cards.filter((card) => !profiles.some((p) => p.source?.system === card.source.system && p.source.cardId === card.source.cardId));
+        const matched = matchPcMessage(message.content, [...profiles.map((p) => p.alias), ...unregistered.map((card) => defaultPcAlias(card.name, card.source.cardId))]);
+        if (!matched) throw new Error("找不到你的角色名或呼叫詞；登記角卡後預設用角色名發言，/pc 可修改簡稱。");
+        let profile = profiles.find((p) => p.alias === matched.alias);
+        if (!profile) {
+          const matchingCards = unregistered.filter((card) => defaultPcAlias(card.name, card.source.cardId) === matched.alias);
+          if (matchingCards.length !== 1) throw new Error("有多張同名角卡，請從角卡選單的「角色呼叫詞／頭像」設定不同簡稱。");
+          profile = await this.pcProfiles.ensureCard(message.author.id, matchingCards[0]!.name, matchingCards[0]!.source);
+        }
         if (profile.source?.imageId) {
           const source = await this.loadPcSource(message.author.id, profile.source.system, sheetScope(interaction), profile.source.cardId, true);
           const image = source?.images.find((image) => image.id === profile.source?.imageId);
           if (!image) throw new Error("目前無法讀取選定的角卡頭像；原訊息保留。請 /cc sheet-sync 後，從 /pc 重新選頭像。");
           profile.avatarUrl = image.url;
         }
-        await this.pcProxy.send(message, profile, pc.speech);
+        await this.pcProxy.send(message, profile, matched.speech);
       } else if (shortcut!.kind === "check") await this.performCheck(interaction, shortcut! as Extract<CocShortcut, { kind: "check" }>, 0, publish);
       else { const sc = shortcut! as Extract<CocShortcut, { kind: "sc" }>; await this.withSheetMutation(message.author.id, () => this.performSc(interaction, sc.san, sc.loss, publish)); }
     } catch (error) { await publish(userFacingError(error), []); }
@@ -957,6 +965,43 @@ export class DiscordHandlers {
 
   private async handleSc(interaction: Interaction, subcommand: CommandOption): Promise<void> {
     await this.withSheetMutation(actorId(interaction), () => this.performSc(interaction, nestedOption<number>(subcommand, "san"), requiredNested<string>(subcommand, "loss")));
+  }
+
+  private pcCardInfo(binding: { spreadsheetId: string; character: { name: string; images?: SheetImage[] } }, system: PcSource["system"]): PcSourceInfo {
+    return { name: binding.character.name, images: binding.character.images ?? [], source: { system, cardId: sheetCardId(binding) } };
+  }
+  private async ownedPcCards(user: string): Promise<PcSourceInfo[]> {
+    const [coc, dnd] = await Promise.all([this.sheetBindings?.list(user) ?? [], this.dndSheetBindings?.list(user) ?? []]);
+    return [...coc.map(({ binding }) => this.pcCardInfo(binding, "coc")), ...dnd.map(({ binding }) => this.pcCardInfo(binding, "dnd"))];
+  }
+  private async registeredPcResult(user: string, binding: { spreadsheetId: string; character: { name: string; images?: SheetImage[] } }, system: PcSource["system"], interaction: Interaction, content: string) {
+    const source = this.pcCardInfo(binding, system);
+    try {
+      const profile = await this.pcProfiles.ensureCard(user, source.name, source.source);
+      content += `\n角色發言：pc ${profile.alias} 發言內容\n預設呼叫詞是角色名；可用 /pc 修改，無須再次新增角色。`;
+    } catch { content += "\n角卡已保存；發言設定暫未完成，可從下方角卡設定入口繼續。"; }
+    return { content, components: [this.pcManager.cardButton(user, interaction, source)] };
+  }
+  private async handlePc(interaction: Interaction): Promise<void> {
+    const name = option<string>(interaction, "character"), alias = option<string>(interaction, "alias");
+    if (name === undefined && alias === undefined) { await this.pcManager.open(interaction, true); return; }
+    if (!name?.trim() || !alias?.trim()) throw new Error("請同時填角色名與新呼叫詞，例如 /pc 角色名:小雨 呼叫詞:rain。");
+    const user = actorId(interaction);
+    await this.runDeferred(interaction, true, false, () => this.withSheetMutation(`pc:${user}`, async () => {
+      const normalized = (text: string) => text.normalize("NFKC").trim().toLowerCase();
+      const [cards, profiles] = await Promise.all([this.ownedPcCards(user), this.pcProfiles.list(user)]);
+      const matches = cards.filter((card) => normalized(card.name) === normalized(name));
+      if (matches.length > 1) throw new Error("有多張同名角卡，請從該張角卡選單的「角色呼叫詞／頭像」修改，避免改錯角色。");
+      let profile = matches.length === 1 ? await this.pcProfiles.ensureCard(user, matches[0]!.name, matches[0]!.source) : undefined;
+      if (!profile) {
+        const standalone = profiles.filter((p) => normalized(p.name) === normalized(name));
+        if (standalone.length !== 1) throw new Error("找不到唯一的已登記角色；請確認角色名，或從角卡選單設定。");
+        profile = standalone[0]!;
+      }
+      const next = { ...profile, alias: pcAlias(alias) };
+      await this.pcProfiles.put(user, next, profile);
+      return `已將「${escapeMarkdown(profile.name)}」的呼叫詞改為「${escapeMarkdown(next.alias)}」。\n發言：pc ${next.alias} 發言內容\n角卡、頭像與其他角色保持原設定。`;
+    }));
   }
 
   private async loadPcSource(user: string, system: PcSource["system"], scope: string, id?: string, fresh = false): Promise<PcSourceInfo | undefined> {
@@ -1456,7 +1501,7 @@ export class DiscordHandlers {
     interaction: Interaction,
     ephemeral: boolean,
     heavy: boolean,
-    operation: () => Promise<string>,
+    operation: () => Promise<string | { content: string; components: unknown[] }>,
   ): Promise<void> {
     if (!this.deferred.has(interaction)) {
       await deferInteractionResponse(interaction, ephemeral);
@@ -1465,7 +1510,8 @@ export class DiscordHandlers {
     try {
       const execute = () => operation();
       const content = heavy && this.heavyTasks ? await this.heavyTasks.run(execute) : await execute();
-      await this.reply(interaction, content, ephemeral);
+      if (typeof content === "string") await this.reply(interaction, content, ephemeral);
+      else await this.replyWithComponents(interaction, content.content, content.components);
     } catch (error) {
       await editDeferredInteraction(this.applicationId, interaction.token, `執行失敗：${userFacingError(error)}`);
     }

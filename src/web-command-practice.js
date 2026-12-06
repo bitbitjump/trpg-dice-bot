@@ -333,9 +333,11 @@ function simulate(kind, data, command) {
     return "已設定 " + data.pcName.trim() + "，發言格式：pc " + data.pcAlias.trim() + " 發言內容。";
   }
   if (kind === "pcSpeak") {
-    const match = /^pc[ \t]+([^\s]+)[ \t]+([\s\S]+)$/iu.exec(data.pcMessage ?? "");
-    if (!match || match[1].normalize("NFKC").toLowerCase() !== data.pcAlias?.trim().normalize("NFKC").toLowerCase()) throw new Error("請輸入 pc " + data.pcAlias + " 發言內容。");
-    return (data.pcName || "角色") + "：" + match[2] + "\n已用角色名字與選定頭像發言；原 pc 指令在成功後移除。這是練習，不傳送到 Discord。";
+    const alias = data.alias || data.pcAlias || data.character;
+    const escaped = alias?.trim().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\s+/gu, "[ \\t]+");
+    const match = escaped && new RegExp("^pc[ \\t]+" + escaped + "[ \\t]+([\\s\\S]+)$", "iu").exec(data.pcMessage ?? "");
+    if (!match) throw new Error("請輸入 pc " + alias + " 發言內容。");
+    return (data.character || data.pcName || "角色") + "：" + match[1] + "\n已用角色名字與選定頭像發言；原 pc 指令在成功後移除。這是練習，不傳送到 Discord。";
   }
   const num = (key, base = 0) => Number(data[key] ?? base);
   switch (kind) {

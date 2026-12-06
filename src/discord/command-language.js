@@ -1,6 +1,7 @@
 // Shared display names. Canonical Discord names and submitted choice values stay unchanged.
 export const FIELD_LABELS = Object.freeze({
   expression: "骰式", times: "次數", display: "顯示方式", comment: "擲骰備註",
+  character: "角色名", alias: "呼叫詞",
   target: "檢定值", note: "備註", skill: "技能名稱", modifier: "加減值", bonus: "獎懲骰",
   term: "詞條", san: "目前理智", loss: "理智損失", player: "玩家", action: "操作",
   amount: "數值", current: "目前值", max: "上限", hp_current: "目前生命", hp_max: "生命上限",

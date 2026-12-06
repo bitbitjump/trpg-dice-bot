@@ -57,7 +57,7 @@ export class DiceGateway extends DurableObject {
     }
     if (path === "/status" && request.method === "GET") {
       return Response.json({
-        version: "2.1.0",
+        version: "2.2.0",
         mode: this.mode,
         ...(this.gateway?.status() ?? { ready: false, fatalCode: null }),
         guildSync: this.snapshot !== undefined,

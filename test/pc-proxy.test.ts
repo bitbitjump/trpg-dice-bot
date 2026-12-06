@@ -1,19 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pcAlias, parsePcMessage } from "../src/characters/pc-types.ts";
+import { matchPcMessage, pcAlias, parsePcMessage } from "../src/characters/pc-types.ts";
 import { sheetImages } from "../src/characters/sheet-images.ts";
 import { PcProxy, channelPermissions } from "../src/characters/pc-proxy.ts";
 import { PcProfileStore } from "../src/characters/pc-store.ts";
 import { PcInteractions } from "../src/characters/pc-interactions.ts";
 import { forwardShortcut, readShortcut, shortcutSignatureHeader } from "../src/coc/shortcut-bridge.ts";
 import { TextRollReceiver } from "../text-roll-worker/src/receiver.ts";
+import { DiscordHandlers } from "../src/discord/handlers.ts";
+import { TrpgService } from "../src/trpg/service.ts";
+import { MemoryGuildDataStore } from "../src/trpg/guild-data-store.ts";
+import { sheetCardId } from "../src/characters/sheet-library.ts";
 
 test("僅辨識 pc 呼叫詞 發言，台詞保留格式，不把一般聊天或骰式轉成角色", () => {
   assert.deepEqual(parsePcMessage("pc rain 你好\n第二行 *動作*"), { alias: "rain", speech: "你好\n第二行 *動作*" });
   assert.deepEqual(parsePcMessage("PC 小雨 你好"), { alias: "小雨", speech: "你好" });
   assert.equal(pcAlias(" ＲＡＩＮ "), "rain");
   for (const text of ["你好", "2d6", "cc 偵查 -20", "sc 0/1d6", "說 pc rain 你好", "```pc rain 你好```", "    pc rain 你好", "pc rain", "/pc rain 你好"]) assert.equal(parsePcMessage(text), undefined);
-  for (const alias of ["a b", "@everyone", "", "<@123>"]) assert.throws(() => pcAlias(alias));
+  assert.equal(pcAlias("John Doe"), "john doe");
+  assert.deepEqual(matchPcMessage("pc John Doe 你好\nＦｕｌｌ", ["john", "john doe"]), { alias: "john doe", speech: "你好\nＦｕｌｌ" });
+  for (const alias of ["@everyone", "", "<@123>"]) assert.throws(() => pcAlias(alias));
 });
 
 test("角卡圖片依儲存格與浮動位置辨識；合併欄位、裝飾圖與不可信網址不誤當頭像", () => {
@@ -125,26 +131,36 @@ test("呼叫詞設定只存本人私訊，兩個伺服器共用同帳號；重�
   await restart.put("alice", { ...old, name: "新版小雨" }, old);
   await assert.rejects(restart.put("alice", { ...old, name: "舊面板覆寫" }, old), /已更新/u);
   assert.ok([...messages.keys()].every((key) => key.startsWith("dm-")));
+  const source = { system: "coc" as const, cardId: "a".repeat(24) };
+  const automatic = await restart.ensureCard("alice", "小雨", source);
+  assert.equal(automatic.alias, "小雨");
+  await restart.put("alice", { ...automatic, alias: "r" }, automatic);
+  assert.equal((await restart.ensureCard("alice", "小雨", source)).alias, "r", "重新登記／同步不能重置自訂呼叫詞");
+  assert.equal((await restart.list("alice")).filter((p) => p.source?.cardId === source.cardId).length, 1);
 });
 
 test("/pc 私密面板讀角卡、預覽圖片再確認；他人不能操作、原地更新不刷公開訊息", async (context) => {
   const calls: any[] = [], profiles: any[] = [];
   context.mock.method(globalThis, "fetch", async (_url, init) => { calls.push(JSON.parse(String(init?.body))); return Response.json({ id: "panel" }); });
-  const store = { list: async () => structuredClone(profiles), get: async (_u: string, alias: string) => structuredClone(profiles.find((p) => p.alias === alias)), put: async (_u: string, p: any, old: any) => { if (old) profiles.splice(profiles.findIndex((p) => p.alias === old.alias), 1, p); else profiles.push(p); } };
+  const store = { list: async () => structuredClone(profiles), get: async (_u: string, alias: string) => structuredClone(profiles.find((p) => p.alias === alias)), ensureCard: async (_u: string, name: string, source: any) => { const p = { alias: name, name, source }; profiles.push(p); return p; }, put: async (_u: string, p: any, old: any) => { if (old) profiles.splice(profiles.findIndex((p) => p.alias === old.alias), 1, p); else profiles.push(p); } };
   const source = { source: { system: "coc" as const, cardId: "a".repeat(24) }, name: "小雨", images: [{ id: "cell:AH3:0", cell: "AH3", kind: "cell" as const, url: "https://image.test/portrait.png" }] };
   let sourceReads = 0;
   const pc = new PcInteractions("bot", store as never, async () => { sourceReads++; return source; });
   const base = { id: "i", token: "token", type: 2, guild_id: "g", channel_id: "c", member: { user: { id: "alice" } } };
   await pc.open(base);
   assert.equal(calls[0].data.flags, 64);
-  const importButton = calls.at(-1).components.flatMap((r: any) => r.components).find((b: any) => b.label === "讀目前 CoC 角卡");
-  const readsBeforeModal = sourceReads;
+  const importButton = (pc.cardButton("alice", base, source) as any).components[0];
   await pc.handle({ ...base, type: 3, data: { custom_id: importButton.custom_id } });
+  assert.equal(profiles[0].alias, "小雨", "角卡入口直接使用預設角色名，不再要求新增角色");
+  const editButton = calls.at(-1).components.flatMap((r: any) => r.components).find((b: any) => b.label === "修改呼叫詞");
+  const readsBeforeModal = sourceReads;
+  await pc.handle({ ...base, type: 3, data: { custom_id: editButton.custom_id } });
   assert.equal(sourceReads, readsBeforeModal, "開 Modal 前不得再等角卡 I/O 耗掉 Discord 回應期限");
   const modal = calls.at(-1).data;
-  assert.equal(modal.components[1].component.value, "小雨");
+  assert.equal(modal.components.length, 1);
+  assert.equal(modal.components[0].component.value, "小雨");
   await pc.handle({ ...base, type: 5, data: { custom_id: modal.custom_id, components: [
-    { component: { custom_id: "alias", value: "rain" } }, { component: { custom_id: "name", value: "小雨" } }, { component: { custom_id: "avatar", value: "" } },
+    { component: { custom_id: "alias", value: "rain" } },
   ] } });
   const button = calls.at(-1).components.flatMap((r: any) => r.components).find((b: any) => b.label === "角卡頭像");
   await pc.handle({ ...base, type: 3, member: { user: { id: "bob" } }, data: { custom_id: button.custom_id } });
@@ -155,4 +171,43 @@ test("/pc 私密面板讀角卡、預覽圖片再確認；他人不能操作、�
   const use = calls.at(-1).components.flatMap((r: any) => r.components).find((b: any) => b.label === "使用此頭像");
   await pc.handle({ ...base, type: 3, data: { custom_id: use.custom_id } });
   assert.equal(profiles[0].source.imageId, "cell:AH3:0"); assert.equal(profiles[0].avatarUrl, source.images[0]!.url);
+});
+
+test("登記角卡即用角色名；/pc 改簡稱保留同一角色，舊角卡及含空格名稱不用重登記", async (context) => {
+  const responses: any[] = [], speeches: any[] = [], profiles: any[] = [];
+  context.mock.method(globalThis, "fetch", async (_url, init) => { if (init?.body) responses.push(JSON.parse(String(init.body))); return Response.json({ id: "panel" }); });
+  context.mock.method(PcProxy.prototype, "send", async (_message, profile, speech) => { speeches.push({ profile: structuredClone(profile), speech }); });
+  const card: any = { spreadsheetId: "first", syncedAt: "2026-12-06T00:00:00Z", sourceUrl: "https://docs.google.com/spreadsheets/d/first/edit",
+    character: { template: "coc7_auto_v3", name: "小雨", summary: {}, values: [] } };
+  const cards = [card];
+  const sheetStore = { save: async () => {}, get: async () => card, list: async () => cards.map((binding) => ({ binding, id: sheetCardId(binding) })) };
+  const trpg = new TrpgService(new MemoryGuildDataStore());
+  const handler = new DiscordHandlers("fake", "bot", {} as never, trpg, {} as never, { handle: async () => false } as never,
+    undefined, undefined, { load: async () => card } as never, sheetStore as never);
+  const store = (handler as any).pcProfiles as PcProfileStore;
+  context.mock.method(store, "list", async () => structuredClone(profiles));
+  context.mock.method(store, "ensureCard", async (_user, name, source) => { const old = profiles.find((p) => p.source.cardId === source.cardId); if (old) return structuredClone(old); const p = { alias: pcAlias(name), name, source }; profiles.push(p); return structuredClone(p); });
+  context.mock.method(store, "put", async (_user, next, previous) => { const index = profiles.findIndex((p) => p.alias === previous?.alias); profiles.splice(index, 1, next); });
+  const interaction = { id: "login", token: "token", type: 2, guild_id: "g", channel_id: "c", member: { user: { id: "alice" } } };
+  await handler.dispatch("INTERACTION_CREATE", { ...interaction, data: { name: "cc", options: [{ name: "login", type: 1, options: [{ name: "url", type: 3, value: card.sourceUrl }] }] } });
+  assert.equal(profiles[0].alias, "小雨");
+  assert.match(responses.at(-1).content, /pc 小雨 發言內容/u);
+  assert.equal(responses.at(-1).components[0].components[0].label, "角色呼叫詞／頭像");
+  const speak = (content: string, id: string) => handler.handleTextShortcut({ id, guild_id: "g", channel_id: "c", author: { id: "alice" }, type: 0, content });
+  await speak("pc 小雨 你好", "speech1");
+  assert.equal(speeches.at(-1).profile.name, "小雨");
+  await handler.dispatch("INTERACTION_CREATE", { ...interaction, id: "rename", data: { name: "pc", options: [
+    { name: "character", type: 3, value: "小雨" }, { name: "alias", type: 3, value: "rain" },
+  ] } });
+  assert.equal(profiles.length, 1); assert.equal(profiles[0].alias, "rain");
+  await speak("pc rain 你好", "speech2");
+  assert.equal(speeches.at(-1).speech, "你好");
+  await handler.dispatch("INTERACTION_CREATE", { ...interaction, id: "sync", data: { name: "cc", options: [{ name: "sheet-sync", type: 1 }] } });
+  assert.equal(profiles[0].alias, "rain"); assert.equal(profiles.length, 1);
+  await speak("pc 小雨 舊簡稱", "old-alias");
+  assert.equal(speeches.length, 2, "改過的呼叫詞不能又被角卡預設重設");
+  cards.push({ ...card, spreadsheetId: "legacy", character: { ...card.character, name: "John Doe" } });
+  await speak("pc John Doe Ｆｕｌｌ\n多行", "legacy");
+  assert.equal(speeches.at(-1).profile.name, "John Doe");
+  assert.equal(speeches.at(-1).speech, "Ｆｕｌｌ\n多行");
 });

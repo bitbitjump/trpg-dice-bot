@@ -14,7 +14,8 @@ export class DndSheetPanel {
   private readonly applicationId: string;
   private readonly store: DndSheetBindingStore;
   private readonly picker: SheetPicker<DndSheetBinding>;
-  constructor(applicationId: string, store: DndSheetBindingStore) { this.applicationId = applicationId; this.store = store; this.picker = new SheetPicker(applicationId, "dd", store, (binding, owner, interaction) => this.render(binding, owner, interaction)); }
+  private readonly speechButton?: (binding: DndSheetBinding, owner: string, interaction: FeatureInteraction) => unknown;
+  constructor(applicationId: string, store: DndSheetBindingStore, speechButton?: (binding: DndSheetBinding, owner: string, interaction: FeatureInteraction) => unknown) { this.applicationId = applicationId; this.store = store; this.speechButton = speechButton; this.picker = new SheetPicker(applicationId, "dd", store, (binding, owner, interaction) => this.render(binding, owner, interaction)); }
   async open(interaction: FeatureInteraction, userId: string): Promise<void> {
     await deferInteractionResponse(interaction, true);
     try { const binding = await this.store.get(userId, sheetScope(interaction)); const panel = binding ? this.render(binding, userId, interaction) : await this.picker.render(userId, interaction); await updateDeferredComponentMessage(this.applicationId, interaction, panel.content, panel.components); }
@@ -45,6 +46,7 @@ export class DndSheetPanel {
   private render(binding: DndSheetBinding, owner: string, interaction: FeatureInteraction, category: Category = "ability", page = 0, selected?: number) {
     const panel = renderDndSheetPanel(binding, owner, category, page, selected);
     panel.components.push(this.picker.button(owner, interaction));
+    if (this.speechButton) panel.components.push(this.speechButton(binding, owner, interaction));
     return panel;
   }
 }

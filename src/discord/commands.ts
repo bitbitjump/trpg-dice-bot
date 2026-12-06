@@ -16,7 +16,10 @@ const baselineOptions = [
 
 const COMMAND_DEFINITIONS = [
   { name: "wake", description: "叫醒骰塔；稍候上線後再使用其他指令" },
-  { name: "pc", description: "設定角色呼叫詞、名字和角卡頭像；發言用 pc 呼叫詞 內容" },
+  { name: "pc", description: "修改已登記角色的呼叫詞；預設直接用角色名發言", options: [
+    { type: STRING, name: "character", description: "已登記的角色名稱", required: false, max_length: 100 },
+    { type: STRING, name: "alias", description: "要改用的呼叫詞", required: false, max_length: 80 },
+  ] },
   { name: "r", description: "公開擲骰", options: rollOptions() },
   { name: "sr", description: "暗骰；結果只有你看得到", options: rollOptions() },
   {

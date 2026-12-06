@@ -1,5 +1,5 @@
 import { createDm, discordRequest, listDiscordMessages, sendChannelAttachment } from "../discord/rest.ts";
-import { pcAlias, pcProfile, type PcProfile } from "./pc-types.ts";
+import { defaultPcAlias, pcAlias, pcProfile, type PcProfile, type PcSource } from "./pc-types.ts";
 type Library = { version: 1; userId: string; profiles: PcProfile[] };
 type Message = { id: string; content: string; attachments: Array<{ filename: string; size: number; url: string }> };
 export class PcProfileStore {
@@ -10,6 +10,20 @@ export class PcProfileStore {
   private marker(user: string) { return `trpg-dice-bot:${this.applicationId}:pc-profiles:${user}:v1`; }
   async list(user: string): Promise<PcProfile[]> { return structuredClone((await this.load(user)).profiles); }
   async get(user: string, alias: string) { return (await this.list(user)).find((p) => p.alias === pcAlias(alias)); }
+  async ensureCard(user: string, name: string, source: PcSource): Promise<PcProfile> {
+    const existing = (await this.list(user)).find((p) => p.source?.system === source.system && p.source.cardId === source.cardId);
+    if (existing) return existing;
+    let selected!: PcProfile;
+    await this.mutate(user, (data) => {
+      const old = data.profiles.find((p) => p.source?.system === source.system && p.source.cardId === source.cardId);
+      if (old) { selected = old; return; }
+      if (data.profiles.length >= 200) throw new Error("角色發言設定已滿；角卡本身仍保留。");
+      const base = defaultPcAlias(name, source.cardId); let alias = base, suffix = 2;
+      while (data.profiles.some((p) => p.alias === alias)) alias = `${base.slice(0, 70)}-${suffix++}`;
+      selected = pcProfile({ alias, name, source }); data.profiles.push(selected);
+    });
+    return structuredClone(selected);
+  }
   async put(user: string, input: PcProfile, previous?: PcProfile): Promise<void> {
     const profile = pcProfile(input);
     await this.mutate(user, (data) => {

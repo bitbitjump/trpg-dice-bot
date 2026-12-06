@@ -25,7 +25,7 @@ export const PRACTICE_STORIES: Record<string, Story[]> = {
   global: [
     { id: "pc-speech", title: "角色發言：呼叫詞、角卡頭像與台詞", stages: [
       stage("/help", "先查看機器人全域指令，找到 /pc 角色發言入口。", { sample: { topic: "robot" } }),
-      stage("/pc", "你已選好本頻道角卡。用 /pc 建立自己的呼叫詞，預覽角卡頭像，再輸入 pc 呼叫詞 發言。普通聊天仍維持原樣。"),
+      stage("/pc", "你已登記小雨的角卡，預設可直接用 pc 小雨 發言。現在用 /pc 把呼叫詞改成 rain，並練習發言；角卡選單可選頭像。"),
     ] },
     { id: "dice-table", title: "做一張遭遇表：匯入、檢查、試擲、清理", stages: [
       stage("/table import", "你是準備今晚跑團的人。先匯入一張 1D6 遭遇表，再依骰塔提示貼上條目。", { remember: ["name"] }),

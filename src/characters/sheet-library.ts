@@ -5,7 +5,7 @@ export type SheetBinding = { discordUserId?: string; spreadsheetId: string; sour
 type Library<T> = { version: 2; discordUserId: string; cards: T[]; activeByScope: Record<string, string | null>; sanByScope?: Record<string, number> };
 type Message = { id: string; content: string; attachments: Array<{ filename: string; size: number; url: string }> };
 export function sheetScope(context: { guild_id?: string; channel_id?: string }): string { return context.guild_id && context.channel_id ? `${context.guild_id}:${context.channel_id}` : "dm"; }
-export function sheetCardId(binding: SheetBinding): string { return createHash("sha256").update(binding.spreadsheetId).digest("hex").slice(0, 24); }
+export function sheetCardId(binding: Pick<SheetBinding, "spreadsheetId">): string { return createHash("sha256").update(binding.spreadsheetId).digest("hex").slice(0, 24); }
 
 /** Private user-owned library; active roles are independent in each guild/channel. */
 export class SheetLibraryStore<T extends SheetBinding> {

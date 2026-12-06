@@ -13,10 +13,12 @@ export class CocSheetPanel {
   private readonly applicationId: string;
   private readonly store: CocSheetBindingStore;
   private readonly picker: SheetPicker<CocSheetBinding>;
+  private readonly speechButton?: (binding: CocSheetBinding, owner: string, interaction: FeatureInteraction) => unknown;
 
-  constructor(applicationId: string, store: CocSheetBindingStore) {
+  constructor(applicationId: string, store: CocSheetBindingStore, speechButton?: (binding: CocSheetBinding, owner: string, interaction: FeatureInteraction) => unknown) {
     this.applicationId = applicationId;
     this.store = store;
+    this.speechButton = speechButton;
     this.picker = new SheetPicker(applicationId, "cc", store, (binding, owner, interaction) => this.render(binding, owner, interaction));
   }
 
@@ -74,6 +76,7 @@ export class CocSheetPanel {
   private render(binding: CocSheetBinding, owner: string, interaction: FeatureInteraction, category: Category = "attribute", page = 0, selected?: number) {
     const panel = renderSheetPanel(binding, owner, category, page, selected);
     panel.components.push(this.picker.button(owner, interaction));
+    if (this.speechButton) panel.components.push(this.speechButton(binding, owner, interaction));
     return panel;
   }
 }

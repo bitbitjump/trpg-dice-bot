@@ -14,6 +14,9 @@ export class PcInteractions {
   private readonly app: string; private readonly store: PcProfileStore; private readonly source: PcSourceLoader;
   private readonly actions = new Map<string, Action>();
   constructor(app: string, store: PcProfileStore, source: PcSourceLoader) { this.app = app; this.store = store; this.source = source; }
+  cardButton(owner: string, interaction: Context, source: PcSourceInfo): unknown {
+    return row(this.button({ owner, scope: sheetScope(interaction), source, page: 0, verb: "card" }, "角色呼叫詞／頭像"));
+  }
   async open(interaction: Context, deferred = false): Promise<void> {
     if (!deferred) await deferInteractionResponse(interaction, true);
     const owner = actor(interaction);
@@ -37,22 +40,28 @@ export class PcInteractions {
         if (["coc", "dnd"].includes(action.verb) && !source) throw new Error("本頻道尚未選用這個系統的角卡；請先用 /cc sheet 或 /dd sheet 選角色。");
         const field = (id: string, label: string, value = "", required = true, max = 80) => ({ type: 18, label, component: { type: 4, custom_id: id, style: 1, required, max_length: max, ...(value ? { value: value.slice(0, max) } : {}) } });
         await showInteractionModal(interaction, this.id({ ...action, verb: "save", previous, source }), "設定 pc 角色發言", [
-          field("alias", "呼叫詞（例如 rain；發言用 pc rain 內容）", previous?.alias, true, 32),
-          field("name", "角色顯示名稱", previous?.name ?? source?.name),
-          field("avatar", "頭像網址（可留空，稍後按「角卡頭像」）", previous?.avatarUrl, false, 4000),
+          field("alias", "呼叫詞（預設角色名；可改成 rain 等簡稱）", previous?.alias, true, 80),
+          ...(!previous?.source ? [field("name", "角色顯示名稱", previous?.name ?? source?.name), field("avatar", "頭像網址（可留空）", previous?.avatarUrl, false, 4000)] : []),
         ]); return true;
       }
       await deferComponentUpdate(interaction);
       if (interaction.type === 5 && action.verb === "save") {
         const values = fields(interaction);
-        const profile = pcProfile({ alias: values.alias ?? "", name: values.name ?? "", avatarUrl: values.avatar,
+        const profile = pcProfile({ alias: values.alias ?? "", name: values.name ?? action.previous?.name ?? action.source?.name ?? "", avatarUrl: values.avatar === undefined ? action.previous?.avatarUrl : values.avatar,
           source: action.source?.source ?? action.previous?.source });
         if (action.previous?.source?.imageId && profile.avatarUrl !== action.previous.avatarUrl) profile.source = { ...action.previous.source, imageId: undefined };
         await this.store.put(owner, profile, action.previous); this.actions.delete(key);
         await this.panel(interaction, { ...action, selected: profile.alias }, `已保存。輸入 pc ${profile.alias} 發言內容，即可以此角色發言。`); return true;
       }
       if (interaction.type !== 3) throw new Error("操作類型不符。");
-      if (action.verb === "choose") {
+      if (action.verb === "card") {
+        const requested = action.source?.source;
+        if (!requested) throw new Error("角卡來源已失效，請重新開啟角卡選單。");
+        const source = await this.source(owner, requested.system, action.scope, requested.cardId);
+        if (!source) throw new Error("這張角卡已移除，請重新開啟角卡選單。");
+        const profile = await this.store.ensureCard(owner, source.name, source.source);
+        await this.panel(interaction, { ...action, selected: profile.alias }, `可直接輸入 pc ${profile.alias} 發言，不用再新增角色。`);
+      } else if (action.verb === "choose") {
         const selected = interaction.data?.values?.[0];
         const visible = (await this.store.list(owner)).slice(action.page * PAGE, (action.page + 1) * PAGE);
         if (!visible.some((p) => p.alias === selected)) throw new Error("角色選項已變更，請重新開啟。");
@@ -93,19 +102,15 @@ export class PcInteractions {
   }
   private async panel(interaction: Context, state: { owner: string; scope: string; page: number; selected?: string }, notice = ""): Promise<void> {
     const profiles = await this.store.list(state.owner), page = Math.max(0, Math.min(state.page, Math.max(0, Math.ceil(profiles.length / PAGE) - 1)));
-    const [coc, dnd] = await Promise.all([
-      this.source(state.owner, "coc", state.scope).catch(() => undefined),
-      this.source(state.owner, "dnd", state.scope).catch(() => undefined),
-    ]);
     const selected = profiles.find((p) => p.alias === state.selected) ?? profiles[page * PAGE];
     const bound = { ...state, page, selected: selected?.alias };
     const components: unknown[] = [];
     if (profiles.length) components.push({ type: 1, components: [{ type: 3, custom_id: this.id({ ...bound, verb: "choose" }), placeholder: "選擇要管理的呼叫詞", options: profiles.slice(page * PAGE, (page + 1) * PAGE).map((p) => ({ label: `${p.alias}｜${p.name}`.slice(0, 100), value: p.alias, default: p.alias === selected?.alias })) }] });
-    components.push(row(this.button({ ...bound, verb: "new" }, "新增角色", 1), this.button({ ...bound, verb: "edit", previous: selected }, "修改角色", 2, !selected), this.button({ ...bound, verb: "delete" }, "移除呼叫詞", 4, !selected)));
-    components.push(row(this.button({ ...bound, verb: "coc", source: coc }, "讀目前 CoC 角卡", 2, !coc), this.button({ ...bound, verb: "dnd", source: dnd }, "讀目前 D&D 角卡", 2, !dnd), this.button({ ...bound, verb: "images" }, "角卡頭像", 2, !selected?.source)));
+    components.push(row(this.button({ ...bound, verb: "edit", previous: selected }, "修改呼叫詞", 1, !selected), this.button({ ...bound, verb: "images" }, "角卡頭像", 2, !selected?.source), this.button({ ...bound, verb: "delete" }, "移除呼叫詞", 4, !selected)));
+    components.push(row(this.button({ ...bound, verb: "new" }, "新增獨立 NPC")));
     if (profiles.length > PAGE) components.push(row(this.button({ ...bound, verb: "prev" }, "上一頁", 2, page === 0), this.button({ ...bound, verb: "next" }, "下一頁", 2, (page + 1) * PAGE >= profiles.length)));
     await this.write(interaction, [`**【pc 角色發言設定】**`, "設定綁你的 Discord 帳號，可跨伺服器使用；選單僅自己可見。", notice,
-      selected ? `呼叫詞：${safe(selected.alias)}\n顯示名稱：${safe(selected.name)}\n用法：pc ${safe(selected.alias)} 發言內容` : "先新增角色，或讀取本頻道目前選用的角卡。",
+      selected ? `呼叫詞：${safe(selected.alias)}\n顯示名稱：${safe(selected.name)}\n用法：pc ${safe(selected.alias)} 發言內容` : "登記角卡後即可用角色名發言。呼叫詞與頭像可從角卡選單設定；/pc 角色名 呼叫詞 可改簡稱。",
       "只有 pc 呼叫詞 後面的文字會代言；不會自動轉換其他聊天。"].filter(Boolean).join("\n"), components, selected?.avatarUrl);
   }
   private button(action: Omit<Action, "expires">, label: string, style = 2, disabled = false) { return { type: 2, label, style, disabled, custom_id: this.id(action) }; }

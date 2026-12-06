@@ -17,7 +17,7 @@
 - `/table roll`、`list`、`show`、`delete`
 - `/privacy` 直接查看資料保存方式
 - CoC 7版 `/cc check`、`/cc sc`、單項／批次技能成長、本場成功技能清單、一般對抗與車卡擲骰面板
-- `/pc` 管理綁帳號的角色呼叫詞與角卡頭像；聊天輸入 `pc rain 大家好` 以指定角色發言，成功後移除原指令，不轉換普通聊天。可從公開角卡預覽選取儲存格／浮動圖片，跨伺服器使用。
+- 登記角卡後直接用 `pc 小雨 大家好` 發言；`/pc 角色名:小雨 呼叫詞:rain` 可改簡稱，角卡選單可選頭像。成功後移除原指令，不轉換普通聊天。可從公開角卡預覽選取儲存格／浮動圖片，跨伺服器使用。
 - Double Cross 3rd `/dx check` 判定面板：支援 `10DX+5@8>=20`、預填後手動調整、逐顆骰值、Critical 鏈與完整加減算式；[網頁操作講解與模擬練習](https://dice-tower-bitbitjump-oregon.onrender.com/commands/dx3)
 - D&D 5e `/dd check`、`/dd damage`、`/dd death`：2014 舊版為預設、2024 新版並存；另有 `/dd login` 角卡匯入、`/dd growth` 原訊息升級面板，以及 SRD `/dd spell`、`/dd feat`、`/dd class`、`/dd species`、`/dd background` 精簡卡與分項查詢
 - DX3 團務閉環：公開／個人狀態、行動值、登場侵蝕、戰鬥面板、Combo 保存與使用、Lois／Titus、傷害骰及 Backtrack
