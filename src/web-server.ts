@@ -35,11 +35,12 @@ export type WebServerOptions = {
   displayName: string;
   getGatewayStatus: () => GatewayStatus;
   buildRevision?: string;
-  wakeGateway?: () => void;
+  wakeGateway?: () => void | Promise<void>;
   approvals?: ApprovalManager;
   tables?: TableStore;
   ruleLibraries?: readonly RuleLibrary[];
   handleHttpInteraction?: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
+  handleCocShortcut?: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
 };
 
 export function startWebServer(options: WebServerOptions) {
@@ -68,6 +69,9 @@ async function handleRequest(
     try {
       applySecurityHeaders(response);
       const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+      if (request.method === "POST" && url.pathname === "/api/coc-shortcut" && options.handleCocShortcut) {
+        await options.handleCocShortcut(request, response); return;
+      }
       if (request.method === "POST" && url.pathname === "/api/interactions" && options.handleHttpInteraction) {
         await options.handleHttpInteraction(request, response);
         return;
@@ -88,7 +92,7 @@ async function handleRequest(
         const navigation = request.headers["sec-fetch-mode"] === "navigate"
           && request.headers["sec-fetch-dest"] === "document"
           && !request.headers["sec-purpose"] && !request.headers.purpose;
-        if (navigation) options.wakeGateway?.();
+        if (navigation) void Promise.resolve(options.wakeGateway?.()).catch(() => console.warn("暫時無法保存喚醒狀態"));
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         response.end(renderLandingPage(options.displayName, options.applicationId, Boolean(options.approvals), Boolean(options.ruleLibraries?.length), navigation));
         return;
@@ -206,7 +210,7 @@ async function handleRequest(
         return;
       }
       if (request.method === "POST" && url.pathname === "/api/wake") {
-        options.wakeGateway?.();
+        await options.wakeGateway?.();
         response.writeHead(202, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
         response.end('{"ok":true}');
         return;

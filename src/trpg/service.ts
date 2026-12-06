@@ -427,20 +427,23 @@ export class TrpgService {
     newSan: number,
     loss: number,
     expectedSessionId?: string,
+    character?: { id: string; name: string },
+    initializeIfUnknown = false,
   ): Promise<string | undefined> {
     const session = await this.getSession(guildId, scopeId);
-    if (!session || session.system !== "coc" || !session.playerUserIds.includes(userId) || session.players.find((player) => player.userId === userId)?.sanCurrent === undefined) return;
+    if (!session || session.system !== "coc" || !session.playerUserIds.includes(userId) || !initializeIfUnknown && session.players.find((player) => player.userId === userId)?.sanCurrent === undefined) return;
     if (expectedSessionId !== undefined && session.sessionId !== expectedSessionId) return;
     return this.store.update(guildId, (data) => {
       const currentSession = data.sessions.find((item) => item.scopeId === scopeId && item.active && item.sessionId === session.sessionId);
       if (!currentSession?.playerUserIds.includes(userId)) return;
       const player = findPlayer(currentSession, userId);
-      if (player.sanCurrent === undefined) return;
-      if (player.sanCurrent !== inputSan) {
+      if (player.sanCurrent === undefined && !initializeIfUnknown) return;
+      if (player.sanCurrent !== undefined && player.sanCurrent !== inputSan) {
         throw new Error(`輸入 SAN ${inputSan} 與目前狀態 ${player.sanCurrent} 不一致`);
       }
-      const oldValue = player.sanCurrent;
+      const oldValue = player.sanCurrent ?? inputSan;
       player.sanCurrent = newSan;
+      if (character) { player.sanCharacterId = character.id; player.sanCharacterName = character.name; }
       if (player.dayStartSan !== undefined) player.daySanLoss = (player.daySanLoss ?? 0) + loss;
       addEvent(player, { resource: "SAN", summary: `SAN ${oldValue} → ${newSan}｜/cc sc 損失 ${loss}`, oldValue, newValue: newSan });
       if (player.dayStartSan === undefined) return "本日 SAN 基準未知，無法自動判定 1/5 門檻。";
@@ -605,7 +608,7 @@ export class TrpgService {
       if (kind === "recovery" && ["極難成功", "大成功"].includes(check.level)) player.hpMajorWound = false;
       if (kind === "medicine") lines.push("本次醫學治療需至少約一小時的劇情時間；同一傷害不重複回血。");
       return lines.join("\n");
-    });
+    }, kind !== "recovery");
   }
 
   async saveItem(guildId: string, scopeId: string, userId: string, name: string, note: string): Promise<InventoryItem> {
@@ -853,12 +856,17 @@ export class TrpgService {
     actorId: string,
     targetId: string,
     operation: (player: CocPlayerState, session: TrpgSession) => T,
+    treatment = false,
   ): Promise<T> {
     return this.store.update(guildId, (data) => {
       const session = requireSession(data, scopeId);
       requireCocSystem(session);
       if (!session.playerUserIds.includes(targetId)) throw new Error("指定玩家不在目前團務中");
-      if (actorId !== targetId && actorId !== session.kpUserId) throw new Error("一般玩家只能修改自己的狀態");
+      if (actorId !== targetId && actorId !== session.kpUserId) {
+        if (!treatment || !session.playerUserIds.includes(actorId)) throw new Error("一般玩家只能修改自己的狀態；參團玩家可透過急救／醫學治療隊友。");
+        const patient = findPlayer(session, targetId);
+        if (patient.hpCurrent === undefined || patient.hpMax === undefined) throw new Error("請對方先登記目前／最大 HP，再進行治療。");
+      }
       return operation(findPlayer(session, targetId), session);
     });
   }

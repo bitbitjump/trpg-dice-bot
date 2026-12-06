@@ -668,6 +668,7 @@ export class SceneInteractions {
     if (action.scene === "combat") {
       if (scene.phase === "preparing") controls.push(this.button(action, "monster-menu", "KP 準備怪物", { owner: session.kpUserId }));
       controls.push(this.button(action, "surprise-menu", "KP 設定", { owner: session.kpUserId, page }));
+      if (scene.phase === "running") controls.push({ type: 2, style: 2, label: "技能／治療", custom_id: `cocutility:open:${scene.id}` });
     }
     else if (scene.phase === "running") controls.push(this.button(action, "obstacle", "新增障礙", { owner: session.kpUserId }));
     if (count > 1) controls.push(this.button(action, "page", "切換名單頁", { page: (page + 1) % count }));
@@ -676,7 +677,10 @@ export class SceneInteractions {
       if (detail && detail.length > 1000) controls.push(this.button(action, "combat-details", "完整結果"));
       const description = [...lines.slice(1), ...(roster.length ? ["", "**參戰名單**", ...roster] : [])].join("\n");
       const title = scene.phase === "preparing" ? "CoC｜戰鬥準備" : `CoC｜戰鬥 · 第 ${scene.round} 輪`;
-      rows.push(row(...controls));
+      // Keep the utility and scene controls reachable within Discord's five-row limit.
+      while (rows.length > 4) rows.pop();
+      if (controls.length > 5) controls.splice(controls.findIndex((item: any) => item.label === "完整結果"), 1);
+      rows.push(row(...controls.slice(0, 5)));
       return { ...combatCard(title, description, detail), components: rows.slice(0, 5) };
     }
     let content = lines.join("\n");

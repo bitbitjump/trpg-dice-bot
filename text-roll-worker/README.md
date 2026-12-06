@@ -25,6 +25,14 @@
 
 ## 頻道開關與回覆
 
+### 系統簡寫及有效活動
+
+設定 `RENDER_PUBLIC_URL` 為主站 HTTPS 網址。常駐入口另辨識 `cc 偵查 -50`、`sc 0/1d6`、`sc 70 0/1d6`，遵守相同核准名單、文字開關、年齡及去重限制。僅將明確的當次簡寫經 HMAC 轉送主站 `/api/coc-shortcut`；先等健康端點完成冷啟動，真正操作最多送一次。普通文字骰仍直接回覆，不依賴 Render。
+
+`POST /runtime-activity` 使用同一 Secret 的不同 HMAC 領域，保存目前使用／主服務啟用時間。主程式的有效操作送 touch；讀 status 不續期。部署後主程式僅接續未閒置 15 分鐘的使用狀態。DO 的文字骰操作只在主服務原本活躍時延長其閒置時間，不能因每次普通擲骰就啟動休眠主服務。cron 僅維持文字 Gateway，不敲 Render。資料不包含玩家或操作歷史，observability 維持停用。
+
+正式發佈：`wrangler deploy --config text-roll-worker/wrangler.jsonc --keep-vars --var DICE_GATEWAY_MODE:live --var RENDER_PUBLIC_URL:https://dice-tower-bitbitjump-oregon.onrender.com/`。新版本先部署這個 Worker，再部署主程式，保留既有 Secret 及 DO 資料。
+
 成員在頻道單獨送出 `.roll close` 即關閉該頻道的文字骰，單獨送出 `.roll open` 重新開啟。關閉時控制指令仍可用，`/r`、`/sr` 與其他頻道保持原有行為。設定保存於既有 Durable Object，重啟不會恢復成開啟。控制指令與擲骰在同頻道依序處理，重複訊息 ID 不再次寫入或回覆。
 
 整個伺服器使用 `.roll close server`／`.roll open server`，只允許伺服器擁有者、Administrator 或有 Manage Guild 權限者。權限只在明確操作時向 Discord 即時確認。伺服器關閉會蓋過各頻道設定，單頻道 `.roll open` 不會繞過它。重新開啟伺服器後，個別關閉的頻道仍維持關閉。伺服器開關也保存在既有 DO，重啟後保留。Discord `/help robot` 與網站「指令說明」同步列出兩種範圍。

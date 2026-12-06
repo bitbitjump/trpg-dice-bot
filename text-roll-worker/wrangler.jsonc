@@ -14,6 +14,7 @@
   "triggers": { "crons": ["*/2 * * * *"] },
   "vars": {
     "DICE_GATEWAY_MODE": "off",
+    "RENDER_PUBLIC_URL": "https://dice-tower-bitbitjump-oregon.onrender.com/",
     "DISCORD_APPLICATION_ID": "1556983102121844776",
     "TEXT_ROLL_CHANNELS": "1444374687290495100/1444380239982497956"
   }

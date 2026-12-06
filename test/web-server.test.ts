@@ -204,7 +204,8 @@ test("公開網站提供指令頁，伺服器成員可從網頁新增及修改�
   assert.match(guideHtml, /<select data-perspective>[\s\S]+>雙視角<[\s\S]+>玩家<[\s\S]+>KP</u);
   assert.match(guideHtml, /\/cc combat 使用規則:Pulp（英雄規則）/u);
   assert.match(guideHtml, /戰鬥準備、攻防與增援/u);
-  assert.match(guideHtml, /name="command" placeholder="例：\/cc status"/u);
+  assert.match(guideHtml, /name="command" placeholder="例：\/cc status 或 cc 偵查 -50"/u);
+  assert.match(guideHtml, /自動理智與手填確認/u);
   assert.match(guideHtml, /src="\/commands\/coc\/practice\.js"/u);
   assert.match(guide.headers.get("Content-Security-Policy") ?? "", /connect-src 'none'/u);
   for (const asset of ["practice.js", "check-rules.js", "weapon-presets.js"]) {

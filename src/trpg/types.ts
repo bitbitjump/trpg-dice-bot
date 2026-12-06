@@ -33,6 +33,8 @@ export type CocPlayerState = {
   mpCurrent?: number;
   mpMax?: number;
   sanCurrent?: number;
+  sanCharacterId?: string;
+  sanCharacterName?: string;
   luckCurrent?: number;
   powValue?: number;
   conValue?: number;

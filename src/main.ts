@@ -18,6 +18,8 @@ import { BoundedTaskQueue } from "./concurrency/bounded-task-queue.ts";
 import { COMMANDS } from "./discord/commands.ts";
 import { ensureCommandsRegistered } from "./discord/rest.ts";
 import { isDiscordUserActivity, RenderActivityTouch } from "./render-activity.ts";
+import { CloudRuntimeActivity } from "./runtime-activity.ts";
+import { readShortcut, shortcutSignatureHeader } from "./coc/shortcut-bridge.ts";
 import { createHttpInteractionHandler } from "./discord/http-interactions.ts";
 import { textRollScopes } from "./discord/text-roll-scope.ts";
 import { TextRollApprovalSync } from "./discord/text-roll-approvals.ts";
@@ -55,6 +57,11 @@ const dndSheetClient = new DndSheetClient(config.externalHttpTimeoutMs, config.e
 const dndSheetBindings = new DndSheetBindingStore(config.token, config.applicationId);
 const heavyTasks = new BoundedTaskQueue(config.heavyTaskConcurrency, config.heavyTaskQueueLimit);
 const renderActivity = new RenderActivityTouch(config.publicUrl);
+const runtimeActivity = workerUrl ? new CloudRuntimeActivity(workerUrl, config.token) : undefined;
+function noteActivity(): void {
+  renderActivity.touch();
+  void runtimeActivity?.touch().catch(() => console.warn("暫時無法同步目前活動時間"));
+}
 console.log(`CoC Help 已載入 ${help.count()} 個詞條`);
 console.log(`DX3 Help 已載入 ${dx3Help.count()} 個詞條`);
 console.log(`D&D Help 已載入 ${dndHelp.count()} 個詞條`);
@@ -81,8 +88,8 @@ const handlers = new DiscordHandlers(
 );
 let commandSyncStarted = false;
 const gateway = new DiscordGateway(config.token, async (eventName, data) => {
-  if (isDiscordUserActivity(eventName, data)) renderActivity.touch();
-  await handlers.dispatch(eventName, data, () => renderActivity.touch());
+  if (isDiscordUserActivity(eventName, data)) noteActivity();
+  await handlers.dispatch(eventName, data, noteActivity);
   if (eventName === "READY") {
     cloudTextRoll?.refresh();
     void handlers.reconcileGuildApprovals();
@@ -106,7 +113,17 @@ const webServer = startWebServer({
   displayName: config.botDisplayName,
   getGatewayStatus: () => gateway.status(),
   buildRevision: process.env.RENDER_GIT_COMMIT,
-  wakeGateway: () => gateway.start(),
+  wakeGateway: async () => { gateway.start(); renderActivity.touch(); await runtimeActivity?.touch().catch(() => console.warn("暫時無法保存喚醒狀態")); },
+  handleCocShortcut: async (request, response) => {
+    const parts: Buffer[] = []; let length = 0;
+    for await (const part of request) { length += part.length; if (length > 16_000) { response.writeHead(413); response.end(); return; } parts.push(part); }
+    const message = await readShortcut(Buffer.concat(parts).toString("utf8"), String(request.headers[shortcutSignatureHeader.toLowerCase()] ?? ""), config.token);
+    if (!message) { response.writeHead(401); response.end(); return; }
+    gateway.start(); noteActivity();
+    // Handler claims the message synchronously before awaiting state/Discord I/O.
+    void handlers.handleTextShortcut(message).catch(() => console.warn("文字檢定處理未完成"));
+    response.writeHead(202, { "Cache-Control": "no-store" }); response.end();
+  },
   approvals,
   tables,
   ruleLibraries: [
@@ -122,7 +139,8 @@ const webServer = startWebServer({
     applicationId: config.applicationId,
     dispatch: async (interaction) => {
       gateway.start();
-      await handlers.dispatch("INTERACTION_CREATE", interaction);
+      if (isDiscordUserActivity("INTERACTION_CREATE", interaction)) noteActivity();
+      await handlers.dispatch("INTERACTION_CREATE", interaction, noteActivity);
     },
   }) : undefined,
 });
@@ -130,6 +148,9 @@ const webServer = startWebServer({
 void initializeBackgroundServices().catch((error) => {
   console.error("背景初始化失敗；Web 與 Gateway 會繼續運作", error);
 });
+// A deploy replaces process memory. Resume only an unexpired user-activity lease.
+void runtimeActivity?.shouldResume().then((resume) => { if (resume) gateway.start(); })
+  .catch(() => console.warn("暫時無法讀取更新前的啟用狀態；仍可使用喚醒入口"));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {

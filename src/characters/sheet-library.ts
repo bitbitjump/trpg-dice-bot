@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createDm, discordRequest, listDiscordMessages, sendChannelAttachment } from "../discord/rest.ts";
 
 export type SheetBinding = { discordUserId?: string; spreadsheetId: string; sourceUrl: string; syncedAt: string; character: { name: string }; accessRevokedAt?: string; selections?: unknown };
-type Library<T> = { version: 2; discordUserId: string; cards: T[]; activeByScope: Record<string, string | null> };
+type Library<T> = { version: 2; discordUserId: string; cards: T[]; activeByScope: Record<string, string | null>; sanByScope?: Record<string, number> };
 type Message = { id: string; content: string; attachments: Array<{ filename: string; size: number; url: string }> };
 export function sheetScope(context: { guild_id?: string; channel_id?: string }): string { return context.guild_id && context.channel_id ? `${context.guild_id}:${context.channel_id}` : "dm"; }
 export function sheetCardId(binding: SheetBinding): string { return createHash("sha256").update(binding.spreadsheetId).digest("hex").slice(0, 24); }
@@ -44,6 +44,16 @@ export class SheetLibraryStore<T extends SheetBinding> {
     await this.mutate(userId, (library) => { const card = library.cards.find((item) => sheetCardId(item) === id); if (!card) throw new Error("角卡已移除，請重新開啟選單。"); library.activeByScope[scope] = id; selected = structuredClone(card); });
     return selected;
   }
+  async getSan(userId: string, scope: string, id: string): Promise<number | undefined> { return (await this.load(userId)).sanByScope?.[`${scope}/${id}`]; }
+  async setSan(userId: string, scope: string, id: string, expected: number | undefined, current: number): Promise<void> {
+    await this.mutate(userId, (library) => {
+      if (!Number.isSafeInteger(current) || current < 0 || current > 999) throw new Error("理智值必須介於 0 到 999");
+      if (!library.cards.some((card) => sheetCardId(card) === id)) throw new Error("角卡已移除，未保存理智變更。");
+      const key = `${scope}/${id}`;
+      if (library.sanByScope?.[key] !== expected) throw new Error("理智值已被其他操作更新，本次未重複扣除。");
+      library.sanByScope ??= {}; library.sanByScope[key] = current;
+    });
+  }
   async delete(userId: string, scope?: string): Promise<boolean> {
     if (!await this.get(userId, scope)) return false;
     let removed = false;
@@ -52,6 +62,7 @@ export class SheetLibraryStore<T extends SheetBinding> {
       if (!card) return;
       const id = sheetCardId(card); removed = true;
       library.cards = library.cards.filter((item) => sheetCardId(item) !== id);
+      for (const key of Object.keys(library.sanByScope ?? {})) if (key.endsWith(`/${id}`)) delete library.sanByScope![key];
       for (const key of Object.keys(library.activeByScope)) if (library.activeByScope[key] === id) library.activeByScope[key] = null;
       if (scope !== undefined) library.activeByScope[scope] = null;
     });
@@ -74,7 +85,8 @@ export class SheetLibraryStore<T extends SheetBinding> {
       else throw new Error("角卡資料格式不相容");
       if (library.discordUserId !== userId || !Array.isArray(library.cards) || !library.activeByScope || typeof library.activeByScope !== "object" || Array.isArray(library.activeByScope)
         || library.cards.some((card) => !this.valid(card, userId)) || new Set(library.cards.map(sheetCardId)).size !== library.cards.length
-        || Object.values(library.activeByScope).some((id) => id !== null && (typeof id !== "string" || !library.cards.some((card) => sheetCardId(card) === id)))) throw new Error("角卡資料格式不相容");
+        || Object.values(library.activeByScope).some((id) => id !== null && (typeof id !== "string" || !library.cards.some((card) => sheetCardId(card) === id)))
+        || library.sanByScope !== undefined && (!library.sanByScope || typeof library.sanByScope !== "object" || Array.isArray(library.sanByScope) || Object.values(library.sanByScope).some((value) => !Number.isSafeInteger(value) || value < 0 || value > 999))) throw new Error("角卡資料格式不相容");
     }
     this.cache.set(userId, library); return library;
   }

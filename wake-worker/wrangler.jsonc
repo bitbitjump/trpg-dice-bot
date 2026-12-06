@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "dice-tower-wake",
+  "account_id": "e1af8fe8b0bfdb24b461b21b5f73ff18",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-14",
   "workers_dev": true,

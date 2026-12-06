@@ -288,6 +288,20 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 
 ### 7.4 Discord `/wake` 入口（原本同一隻骰塔）
 
+部署換程序時不能只靠主程式記憶體保存喚醒意圖。既有文字骰 DO 以 HMAC 保護的 `POST /runtime-activity` 保存「最後使用時間」及「主服務有效啟用時間」，不保存歷史；讀取狀態不續期。主程式啟動時只在最後有效使用仍在 15 分鐘內時接續啟動 Gateway。真人操作續期；背景同步、健康輪詢及心跳不續期。文字骰只在主服務原本活躍時敲公開健康網址延後 Render 閒置，不另設 Render cron 保活。
+
+`/wake` consumer 即使健康回覆已 READY，也要送一次 `POST /api/wake` 更新目前啟用時間，避免剛好讀到部署前的舊程序便略過喚醒。等待期間若 revision 變更或 uptime 回退，重新送喚醒；所有等待仍有既定時限。網站喚醒保留。
+
+### CoC 聊天簡寫與發佈順序
+
+- 文字骰 Worker 的 `RENDER_PUBLIC_URL` 指向 Oregon 主站，Render 的 `CLOUD_TEXT_ROLL_WORKER_URL` 指向既有文字骰 Worker。沿用現有 Secret；不新增機器人或付款方案。
+- 僅 `cc <技能或數值> [加減值]`、`sc [理智] <成功/失敗損失式>` 會經 HMAC 簽署轉送 `/api/coc-shortcut`。使用現有 Bot Token 作簽署金鑰，Token 本身不在請求中傳送。一般聊天、Bot／Webhook、歷史訊息、關閉的頻道不轉送。正式 Worker 停用操作紀錄。
+- 冷啟動先有限等待唯讀 `/healthz`，主程式可處理後才傳送一次真正操作；不重送結果不明的修改。主程式驗證簽章、來源訊息時效及核准伺服器，按來源訊息 ID 去重。Discord 回覆使用相同 nonce，後續編輯同一則訊息。
+- 本次先部署文字骰 Worker（保留 Secret、原有 vars、明確設 `DICE_GATEWAY_MODE:live` 及 `RENDER_PUBLIC_URL`），再部署 Render 與喚醒 Worker。兩邊更新中不啟用第二條重複擲骰路由。先 dry-run 及本機測試，再核對實機 revision、常駐 Gateway 與喚醒健康狀態。
+- 真實 Discord 驗收由使用者自行測：休眠後 `/wake` 原訊息變已上線；不用 `/wake` 傳 `cc 偵查 -50`、`sc 0/1d6` 與 `sc 70 0/1d6`；持續操作超過 15 分鐘仍可用；停止後才休眠。不能將 mock 或後端握手當成完成這些驗收。
+
+#### 互動入口細節
+
 - 程式位置：`wake-worker/`。使用原本同一個 Discord Application，不建立第二隻 Bot、不要求伺服器重新邀請。把原骰塔的 Interactions Endpoint 指向 Cloudflare Worker；因 Discord 接收方式互斥，所有指令、按鈕、選單及 modal submit 改由此 HTTP 入口轉送。Gateway 保留給伺服器事件與限時訊息匯入。
 - Worker 驗證 Discord Ed25519 簽章，接收 `/wake` 後私密回覆「已收到喚醒請求」，並將一次性請求放入 Cloudflare Queue。
 - Queue consumer 先對主服務 `GET /healthz` 觸發 Render 冷啟動，再呼叫 `POST /api/wake` 讓 Bot 啟動 Gateway。POST 被接受後須在同一個 Queue 嘗試的剩餘時限內短輪詢 `/healthz`，確認 `gateway_ready: true` 後編輯原本的私密回覆為「骰塔已上線」；不得因 POST 後第一次健康檢查仍未 READY 就直接白等下一次退避重試。時限內仍未確認才重試，最終失敗則更新原訊息並提供網站連結。

@@ -5,6 +5,7 @@ export const COC_SESSION_EXAMPLE = `<section class="session-example" aria-labell
   <p>你是 KP，小雨和阿杰是玩家。大家到已經有骰塔的 <code>#跑團</code> 頻道。</p>
   <div class="guide-note">
     <h3>第一次用骰塔，只學一個指令就能跑</h3>
+    <p>已登記並選好本頻道角卡時，直接在聊天室傳 <code>cc 偵查 -50</code>，骰塔會顯示 PC 名稱、原值減 50 的算式和結果。理智可傳 <code>sc 0/1d6</code> 自動讀目前值，也可傳 <code>sc 70 0/1d6</code> 手填 70。已記錄的剩餘理智不因同步角卡而重置；不一致時會先請你確認。普通骰式仍由常駐入口直接回覆，這兩種 CoC 簡寫會在需要時啟動主服務，冷啟動可能要等約一分鐘。</p>
     <p>你說「小雨，翻書桌擲偵查」，小雨輸入 <code>/cc check</code>，在 Discord 的 <code>target</code> 欄填角卡上的偵查值 <code>60</code>，再送出。骰塔會報骰值和成功等級。傷害骰可以直接在聊天傳 <code>1d3</code>，HP 和成長先照平常的方式記。</p>
   </div>
   <p>想讓骰塔也幫你記血量和成長，從下面的開團開始。</p>
@@ -52,6 +53,9 @@ export const COC_PRACTICE_SCENARIOS = [
   { id: "start", title: "從開團到收團", host: "KP" },
   { id: "status", title: "HP 與扣血" },
   { id: "check", title: "檢定與成長" },
+  { id: "short-check", title: "少打幾個字：技能與加減值" },
+  { id: "short-san", title: "自動理智與手填確認" },
+  { id: "utility", title: "戰鬥中的技能與急救" },
   { id: "combat", title: "戰鬥準備、攻防與增援", host: "KP" },
   { id: "buff", title: "戰鬥中毒：按回合扣 HP", host: "KP" },
   { id: "buff-travel", title: "探索時中毒：手動套用", host: "KP" },
@@ -86,7 +90,7 @@ export const COC_PRACTICE = `<section id="coc-practice" class="practice-room" ar
     </div>
     <p class="practice-status" data-status role="status" aria-atomic="true"></p>
     <form class="practice-composer" data-command-form>
-      <label class="practice-input">斜線指令 <input name="command" placeholder="例：/cc status" maxlength="80" autocomplete="off" spellcheck="false" required aria-describedby="command-hint"></label>
+      <label class="practice-input">輸入指令 <input name="command" placeholder="例：/cc status 或 cc 偵查 -50" maxlength="80" autocomplete="off" spellcheck="false" required aria-describedby="command-hint"></label>
       <p id="command-hint"></p>
       <div class="practice-actions" data-suggestions></div>
       <div class="hp-fields" data-fields></div>
@@ -197,7 +201,7 @@ export const COC_GUIDE_SECTIONS = [
       <h3>MP、SAN 和 Luck</h3>
       <ul>
         <li><code>/cc mp action:spend amount:2</code>：<code>action</code> 選「消耗」。首次扣 MP 可再填扣除前的 <code>current:8 max:10</code>。</li>
-        <li><code>/cc sc san:55 loss:0/1d6</code>：<code>san</code> 填目前值，<code>loss</code> 先填成功損失，再填失敗損失。</li>
+        <li><code>sc 0/1d6</code> 或 <code>/cc sc loss:0/1d6</code>：自動讀目前 SAN；<code>sc 70 0/1d6</code> 可手填。損失式先填成功損失，再填失敗損失。</li>
         <li><code>/cc luck action:spend amount:3</code>：<code>action</code> 選「花費」。若 Luck 尚未登記，可再填花費前的 <code>current:45</code>。</li>
       </ul>
     </div>`,
@@ -212,7 +216,7 @@ export const COC_GUIDE_SECTIONS = [
       <li><strong>手動輸入：</strong> <code>/cc check target:60 skill:偵查 note:翻書桌</code>。骰塔會擲 1D100，列出成功等級和門檻。技能 60 的一般／困難／極難門檻是 60／30／12，困難用技能 ÷ 2，極難用技能 ÷ 5，都捨去小數。KP 說這次要困難成功時，就用 30 判斷。</li>
       <li><strong>數值加減：</strong> <code>/cc check target:60 skill:偵查 modifier:-20</code>，或已綁角卡時 <code>/cc check target:偵查 modifier:-20</code>。<code>modifier</code> 接受 <code>+20</code>、<code>-20</code> 或 <code>20</code>，純數字視為正數，不填為 0。結果列出「60 − 20 = 40」，一般／困難／極難門檻變成 40／20／8。這是本次檢定的操作選項，是否使用由 KP 決定；不會改寫角卡，成長仍用原技能 60。</li>
       <li><strong>獎勵骰／懲罰骰：</strong> KP 說「加一顆獎勵骰」時，把 <code>bonus</code> 選「獎勵骰 1 顆」。獎懲骰共用同一顆個位骰，只多擲十位骰。獎勵採較低結果，懲罰採較高結果。<code>bonus</code> 可和 <code>modifier</code> 同時使用；數值加減不會自動變成獎懲骰。</li>
-      <li><strong>SAN 檢定：</strong> <code>/cc sc san:55 loss:0/1d6</code>，未開團也能擲。填目前 SAN，以及成功、失敗各會損失多少。骰塔顯示剩餘 SAN；如果角色已有 CoC SAN 狀態，會同步。</li>
+      <li><strong>SAN 檢定：</strong> <code>sc 0/1d6</code>，或選 <code>/cc sc</code> 只填損失式。先讀本頻道此 PC 的追蹤值，再讀已記住的剩餘理智，最後才讀來源角卡。無值時才請你填；未開團也能擲。手填 <code>sc 70 0/1d6</code> 與目前值不同時，確認前不擲骰。Google 來源保持唯讀。</li>
       <li><strong>只要骰點數：</strong> 聊天室直接打 <code>2d6</code>，或用 <code>/r expression:1d100</code>。這兩種只回骰值；要留下 CoC 技能檢定紀錄，請用 <code>/cc check</code>。</li>
     </ul>`,
   },

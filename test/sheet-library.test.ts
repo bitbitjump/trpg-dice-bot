@@ -37,6 +37,21 @@ function discordFixture(context: any) {
   return { messages, attachments, failWrite(value: boolean) { rejectWrite = value; } };
 }
 
+test("本頻道每張角卡的剩餘理智重啟後保留，同步來源不重置，CAS 拒絕舊值", async (context) => {
+  discordFixture(context);
+  const store = new CocSheetBindingStore("fake", "app");
+  const a = card("a", "小雨"); a.character.summary.san = 70;
+  await store.save("100", a, "guild:one");
+  await store.setSan("100", "guild:one", sheetCardId(a), undefined, 65);
+  await store.save("100", { ...a, syncedAt: "2026-12-06T00:00:00Z" });
+  const restarted = new CocSheetBindingStore("fake", "app");
+  assert.equal((await restarted.get("100", "guild:one"))?.character.summary.san, 65);
+  assert.equal((await restarted.get("100", "guild:two"))?.character.summary.san, 70);
+  await assert.rejects(restarted.setSan("100", "guild:one", sheetCardId(a), 70, 60), /更新/u);
+  await restarted.setSan("100", "guild:one", sheetCardId(a), 65, 64);
+  assert.equal((await restarted.get("100", "guild:one"))?.character.summary.san, 64);
+});
+
 test("兩團分別選角卡，重啟後仍隔離；同名卡依來源識別，不看最後登記時間", async (context) => {
   const fixture = discordFixture(context), store = new CocSheetBindingStore("fake", "app");
   const a = card("a", "同名角色"), b = card("b", "同名角色");

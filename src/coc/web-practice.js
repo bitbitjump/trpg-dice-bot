@@ -290,6 +290,60 @@ function buffPanel() {
 }
 
 const steps = {
+  "short-check": {
+    actor: "小雨", command: "cc 偵查 -50",
+    prompt: "本頻道已選小雨的角卡，偵查 80。KP 說這次減 50。像在 Discord 聊天一樣直接輸入 cc 偵查 -50，不用先 /wake。",
+    run() {
+      const result = check(30);
+      say("骰塔", "小雨｜偵查 80 − 50 = 30\n1D100 = " + result.roll + " → " + result.level + "\n一般 30｜困難 15｜極難 6\n原技能值仍是 80；這次修正不回寫角卡。");
+      return "complete";
+    },
+  },
+  "short-san": {
+    actor: "小雨", command: "sc 0/1d6",
+    prompt: "小雨目前理智 70。輸入 sc 0/1d6，自動讀角色理智；成功損失 0，失敗損失 1D6。",
+    run() {
+      const result = check(70), loss = successful(result) ? 0 : result.level === "大失敗" ? 6 : die(6);
+      state.san = 70 - loss;
+      say("骰塔", "小雨｜SAN 70\n1D100 = " + result.roll + " → " + result.level + "\nSAN：70 − " + loss + " = " + state.san + "\n已記住剩餘理智；下一次不需重填。Google 角卡保持唯讀。");
+      return "short-san-manual";
+    },
+  },
+  "short-san-manual": {
+    actor: "小雨", command: "sc 60 0/1d6",
+    prompt: "示範手動更正：輸入 sc 60 0/1d6。和目前紀錄不同時，骰塔會先請你確認。",
+    run() {
+      state.sanPanel = say("骰塔", "目前紀錄 " + state.san + "，手填 60。確認前不擲骰。");
+      return "short-san-confirm";
+    },
+  },
+  "short-san-confirm": {
+    actor: "小雨", inline: true, prompt: "可確認更正或取消。兩者都更新這則訊息，不新增結果訊息。",
+    buttons: [["確定使用 60", () => {
+      const result = check(60), loss = successful(result) ? 0 : result.level === "大失敗" ? 6 : die(6);
+      state.san = 60 - loss;
+      editPanel(state.sanPanel, "已確認起始理智 60\n1D100 = " + result.roll + " → " + result.level + "\nSAN：60 − " + loss + " = " + state.san);
+      return "complete";
+    }], ["取消", () => { editPanel(state.sanPanel, "已取消，尚未擲骰。"); return "complete"; }]],
+  },
+  utility: {
+    actor: "小雨", command: "/cc combat", prompt: "假設戰鬥已開始，小雨已加入並準備完成。先輸入 /cc combat 取回同一張戰鬥面板。",
+    run() { state.utilityPanel = say("骰塔", "【戰鬥｜第 1 輪】\n小雨｜HP 7/12\n目前行動：小雨"); return "utility-open"; },
+  },
+  "utility-open": {
+    actor: "小雨", inline: true, prompt: "這一輪想施展催眠或急救，不是攻擊。按「技能／治療」。",
+    buttons: [["技能／治療", () => "utility-form"]],
+  },
+  "utility-form": {
+    actor: "小雨", inline: true, fields: [["技能名稱", "", [["催眠", "催眠"], ["急救", "急救"]]]],
+    demo: { "技能名稱": "急救" }, prompt: "選一項試試。這裡角卡催眠 60、急救 50，值已知就不必重填；治療對象留空為自己。",
+    run(data) {
+      const healing = data["技能名稱"] === "急救", value = healing ? 50 : 60, result = check(value);
+      editPanel(state.utilityPanel, "【戰鬥｜第 1 輪】\n小雨｜HP " + (healing && successful(result) ? "8" : "7") + "/12\n" + data["技能名稱"] + " " + value + "｜1D100 = " + result.roll + " → " + result.level +
+        (healing ? "\nCoC 急救成功恢復 1 HP；同次傷害不能重複成功急救。" : "\n催眠效果由 KP 裁定。") + "\n目前行動仍是小雨，不自動切回合。");
+      return "complete";
+    },
+  },
   "buff-standalone": {
     actor: "小雨", command: "/cc buff",
     prompt: "你在跑團前試算一個陷阱。角色 HP 是 10/12，中了陷阱扣 1D4 HP。直接輸入 /cc buff。",
@@ -890,7 +944,7 @@ const steps = {
 
 function reset(focus = false) {
   for (const option of lesson.options) {
-    option.disabled = perspective.value === "kp" && (option.value === "status" || option.value === "check");
+    option.disabled = perspective.value === "kp" && ["status", "check", "short-check", "short-san", "utility"].includes(option.value);
   }
   if (lesson.selectedOptions[0].disabled) lesson.value = "start";
   state = { player: { hp: 10, max: 12 }, guard: {}, reinforcements: [], successes: [], marks: new Map() };

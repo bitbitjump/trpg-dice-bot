@@ -2,6 +2,8 @@ import { DiceEvaluationError } from "../../src/errors.ts";
 import { replyToChannelMessage } from "../../src/discord/rest.ts";
 import { formatTextRollReply, parseTextRoll, rollTextDice } from "../../src/discord/text-roll.ts";
 import { isSnowflake, textRollScope } from "../../src/discord/text-roll-scope.ts";
+import { parseCocShortcut } from "../../src/coc/shortcuts.ts";
+import type { ShortcutMessage } from "../../src/coc/shortcut-bridge.ts";
 
 import { canManageTextRollServer, parseTextRollControl, textRollControlReply, type TextRollControl, type TextRollControlScope } from "../../src/discord/text-roll-control.ts";
 
@@ -20,6 +22,7 @@ type RollJob = {
   guildId: string;
   messageId: string;
   roll?: NonNullable<ReturnType<typeof parseTextRoll>>;
+  shortcut?: boolean;
   enabled?: boolean;
   scope?: TextRollControlScope;
   userId: string;
@@ -39,6 +42,8 @@ export class TextRollReceiver {
   private readonly reply: typeof replyToChannelMessage;
   private readonly now: () => number;
   private readonly control?: TextRollControl;
+  private readonly activity?: () => Promise<void> | void;
+  private readonly shortcut?: (message: ShortcutMessage) => Promise<void>;
 
   constructor(
     token: string,
@@ -46,9 +51,13 @@ export class TextRollReceiver {
     reply = replyToChannelMessage,
     now = Date.now,
     control?: TextRollControl,
+    activity?: () => Promise<void> | void,
+    shortcut?: (message: ShortcutMessage) => Promise<void>,
   ) {
     this.token = token;
     this.control = control;
+    this.activity = activity;
+    this.shortcut = shortcut;
     this.allows = typeof scopes === "function" ? scopes : (guildId, channelId) => scopes.has(textRollScope(guildId, channelId));
     this.reply = reply;
     this.now = now;
@@ -70,7 +79,8 @@ export class TextRollReceiver {
     const enabled = action?.enabled;
     if (enabled !== undefined && !this.control) return;
     const roll = enabled === undefined ? parseTextRoll(m.content) : undefined;
-    if (!roll && enabled === undefined) return;
+    const shortcut = enabled === undefined && Boolean(this.shortcut && parseCocShortcut(m.content));
+    if (!roll && !shortcut && enabled === undefined) return;
     const channelId = m.channel_id;
     const guildId = m.guild_id;
     const messageId = m.id;
@@ -85,7 +95,7 @@ export class TextRollReceiver {
     this.recent.set(messageId, now);
     this.outstanding++;
     await new Promise<void>((finish) => {
-      queue.push({ guildId, messageId, roll, enabled, scope: action?.scope, userId: m.author!.id as string, original: m.content as string, queuedAt: now, finish });
+      queue.push({ guildId, messageId, roll, shortcut, enabled, scope: action?.scope, userId: m.author!.id as string, original: m.content as string, queuedAt: now, finish });
       this.queues.set(channelId, queue);
       this.drain();
     });
@@ -122,12 +132,19 @@ export class TextRollReceiver {
           return;
         }
         await this.control!.setEnabled(job.guildId, channelId, job.enabled, job.scope);
+        if (this.activity) await this.noteActivity();
         const effective = job.scope === "channel" && job.enabled ? await this.control!.isEnabled(job.guildId, channelId) : job.enabled;
         await this.reply(this.token, channelId, job.messageId, textRollControlReply(job.enabled, job.scope, effective));
         this.counters.sent++;
         return;
       }
       if (this.control && !await this.control.isEnabled(job.guildId, channelId)) { this.counters.skipped++; return; }
+      if (this.activity) await this.noteActivity();
+      if (job.shortcut) {
+        try { await this.shortcut!({ id: job.messageId, guild_id: job.guildId, channel_id: channelId, content: job.original, author: { id: job.userId }, type: 0 }); }
+        catch { await this.reply(this.token, channelId, job.messageId, "骰塔尚未完成啟動或簡寫未送達；請稍候再試。若已出現擲骰結果，請以該結果為準。"); this.counters.failed++; return; }
+        this.counters.sent++; return;
+      }
       try { text = formatTextRollReply(job.userId, job.original, rollTextDice({ ...job.roll!, comment: undefined })); }
       catch (error) {
         if (!(error instanceof DiceEvaluationError)) throw error;
@@ -137,4 +154,5 @@ export class TextRollReceiver {
       this.counters.sent++;
     } catch { this.counters.failed++; }
   }
+  private async noteActivity(): Promise<void> { try { await this.activity?.(); } catch { /* Activity telemetry must not suppress a roll. */ } }
 }

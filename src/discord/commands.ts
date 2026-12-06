@@ -42,8 +42,8 @@ const COMMAND_DEFINITIONS = [
       },
       {
         type: SUBCOMMAND, name: "sc", description: "理智檢定與 SAN 損失", options: [
-          { type: INTEGER, name: "san", description: "檢定前目前 SAN", required: true, min_value: 0, max_value: 999 },
           { type: STRING, name: "loss", description: "成功損失/失敗損失，例如 0/1d6", required: true, max_length: 100 },
+          { type: INTEGER, name: "san", description: "省略時自動讀本頻道目前理智；手填與追蹤值不同時先確認", required: false, min_value: 0, max_value: 999 },
         ],
       },
       { type: SUBCOMMAND, name: "status", description: "查看目前團務的調查員狀態", options: [playerOption] },

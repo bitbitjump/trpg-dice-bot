@@ -358,7 +358,7 @@ function simulate(kind, data, command) {
     case "san": {
       const pair = data.loss.split("/");
       if (pair.length !== 2 || !pair[0].trim() || !pair[1].trim()) throw new Error("請填成功損失／失敗損失，例如 0/1d6。");
-      const current = num("san");
+      const current = data.san?.trim() ? num("san") : 55;
       const check = classifyCocCheck(current, die(100));
       const success = check.roll <= current && check.level !== "大失敗";
       const loss = dice(pair[success ? 0 : 1], check.level === "大失敗");

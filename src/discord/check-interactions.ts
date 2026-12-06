@@ -13,7 +13,7 @@ export class CheckInteractions {
   constructor(token: string, applicationId: string, trpg: TrpgService) { this.token = token; this.applicationId = applicationId; this.trpg = trpg; }
 
   // Caller has deferred before reading a sheet or the guild data attachment.
-  async check(interaction: FeatureInteraction, target: number, bonus: number, note?: string, sourceName?: string, sourceKind?: "attribute" | "skill", manualSkill?: string, modifier = 0, character?: { id: string; name: string }): Promise<void> {
+  async check(interaction: FeatureInteraction, target: number, bonus: number, note?: string, sourceName?: string, sourceKind?: "attribute" | "skill", manualSkill?: string, modifier = 0, character?: { id: string; name: string }, publish?: (content: string, components: unknown[]) => Promise<{ id: string }>, followups = true): Promise<void> {
     const actor = interaction.member?.user?.id ?? interaction.user?.id;
     if (!actor || !interaction.guild_id || !interaction.channel_id) throw new Error("請在伺服器使用");
     const baseValue = target;
@@ -27,15 +27,20 @@ export class CheckInteractions {
     const label = sourceName ?? skill;
     const dice = bonus ? text : `1D100 = ${String(result.roll).padStart(2, "0")}`;
     const content = [`**${character ? safe(character.name).slice(0, 160) : "手動檢定"}｜${safe(label ?? note ?? "檢定")} ${formatCocTarget(baseValue, modifier)}**`, ...(label && note ? [`備註：${safe(note)}`] : []), dice, `**${result.level}**`, `一般：${result.regular}｜困難（÷2）：${result.hard}｜極難（÷5）：${result.extreme}`, ...(!recorded ? ["本次未寫入 CoC 場次紀錄。"] : [])].join("\n");
-    await updateDeferredComponentMessage(this.applicationId, interaction, content, []);
-    if (!recorded) return;
+    const published = publish ? await publish(content, []) : undefined;
+    if (!publish) await updateDeferredComponentMessage(this.applicationId, interaction, content, []);
+    if (!recorded || !followups) return;
     const session = await this.trpg.getSession(interaction.guild_id, interaction.channel_id);
-    const message = await discordRequest<{ id: string }>(`/webhooks/${this.applicationId}/${interaction.token}/messages/@original`);
+    const message = published ?? await discordRequest<{ id: string }>(`/webhooks/${this.applicationId}/${interaction.token}/messages/@original`);
     const action = { guild: interaction.guild_id, scope: session!.scopeId, channel: interaction.channel_id, owner: actor, session: session!.sessionId, event, content, message: message.id };
     const buttons = [];
     if (result.level === "失敗" && target > 0 && !/^(?:Luck|幸運)$/iu.test(sourceName ?? note ?? "")) buttons.push({ type: 2, style: 2, label: "花費 Luck", custom_id: this.id({ ...action, kind: "luck" }) });
     if (eligible) buttons.push({ type: 2, style: 3, label: skill ? "標記技能成長" : "補上技能名稱", custom_id: this.id({ ...action, kind: skill ? "growth-submit" : "growth" }) });
-    if (buttons.length) await updateDeferredComponentMessage(this.applicationId, interaction, content, [{ type: 1, components: buttons }]);
+    if (buttons.length) {
+      const components = [{ type: 1, components: buttons }];
+      if (publish) await publish(content, components);
+      else await updateDeferredComponentMessage(this.applicationId, interaction, content, components);
+    }
   }
 
   async handle(interaction: FeatureInteraction): Promise<boolean> {

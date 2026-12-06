@@ -16,6 +16,8 @@
 
 ## 部署順序
 
+v2.5 即使健康狀態已 READY，也送一次 `/api/wake` 更新跨程序活動時間。Render 搭配文字骰 Worker 的有效活動時間恢復部署前未閒置的 Gateway，不能只依賴舊程序的記憶體或 READY 回覆。背景健康檢查不得自行續期，沒有新增定期保活。
+
 1. 先部署主程式（包含 `/wake` 指令及簽章驗證入口），啟動 Gateway 後自動同步完整指令。
 2. 使用 Workers Free、Queues Free；建立 `dice-tower-wake` Queue。
 3. Worker vars 依 `wrangler.jsonc`：同一隻的 `DISCORD_APPLICATION_ID`、`DISCORD_PUBLIC_KEY`，及固定 `RENDER_WAKE_URL`、`RENDER_INTERACTIONS_URL`。自行架設其他 Application 時必須改成自己的值，Render 也需設定 `DISCORD_PUBLIC_KEY`。

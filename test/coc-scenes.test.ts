@@ -6,6 +6,8 @@ import { MemoryGuildDataStore } from "../src/trpg/guild-data-store.ts";
 import { SequenceRandomSource } from "../src/rng.ts";
 import { SceneInteractions } from "../src/discord/scene-interactions.ts";
 import { CocHelpIndex } from "../src/coc/help.ts";
+import { DiscordHandlers } from "../src/discord/handlers.ts";
+import { CryptoRandomSource } from "../src/rng.ts";
 
 const help = await CocHelpIndex.load();
 
@@ -27,6 +29,41 @@ async function prepared(scenes: CocScenes, trpg: TrpgService, type: "melee" | "f
   await scenes.ready("1", "2", "4", "4", true); await scenes.ready("1", "2", "5", "5", true);
   await scenes.startCombat("1", "2", "3");
 }
+
+test("戰鬥技能及急救只更新原卡片，讀操作者技能、不切回合、不消耗攻擊次數", async (context) => {
+  const { scenes, trpg } = await setup(); await prepared(scenes, trpg);
+  await trpg.damageHp("1", "2", "5", "5", 2);
+  await trpg.mutateSession("1", "2", (s) => { s.combat!.panel = { channelId: "2", messageId: "battle" }; });
+  const before = (await trpg.getSession("1", "2"))!, sceneId = before.combat!.id;
+  const body: any[] = [];
+  context.mock.method(CryptoRandomSource.prototype, "integer", () => 20);
+  context.mock.method(globalThis, "fetch", async (input, init) => {
+    if (init?.body) body.push({ url: String(input), method: init.method, ...JSON.parse(String(init.body)) });
+    return Response.json({ id: "battle" });
+  });
+  const controller = new SceneInteractions("fake", "bot", trpg, help);
+  const panel = (controller as any).publicPanel((controller as any).base("1", "2", before, "combat"), before);
+  assert.ok(panel.components.flatMap((row: any) => row.components).some((b: any) => b.label === "技能／治療"));
+  const binding = { spreadsheetId: "one", character: { name: "小雨", summary: {}, values: ["催眠", "急救"].map((name) => ({ name, kind: "skill", aliases: [], value: 60 })) } };
+  const handlers = new DiscordHandlers("fake", "bot", {} as never, trpg, help, { handle: async () => false } as never,
+    undefined, undefined, undefined, { get: async () => binding } as never);
+  const base = { token: "fake", type: 3, guild_id: "1", channel_id: "2", member: { user: { id: "4" } }, message: { id: "battle" } };
+  await handlers.dispatch("INTERACTION_CREATE", { ...base, id: "open", data: { custom_id: `cocutility:open:${sceneId}` } });
+  assert.equal(body.at(-1).type, 9);
+  assert.ok(body.at(-1).data.components.every((row: any) => row.type === 18));
+  for (const skill of ["催眠", "急救"]) await handlers.dispatch("INTERACTION_CREATE", { ...base, id: skill, type: 5,
+    data: { custom_id: `cocutility:submit:${sceneId}`, components: [
+      { component: { custom_id: "skill", value: skill } }, { component: { custom_id: "value", value: "" } }, { component: { custom_id: "target", value: "5" } },
+    ] } });
+  const after = (await trpg.getSession("1", "2"))!;
+  assert.equal(after.players[1]!.hpCurrent, 11);
+  assert.equal(after.combat!.round, before.combat!.round);
+  assert.deepEqual(after.combat!.actors, before.combat!.actors);
+  assert.match(after.combat!.lastResult!, /急救使用 60/u);
+  assert.equal(body.filter((b) => b.method === "POST" && /\/channels\/2\/messages$/u.test(b.url)).length, 0);
+  assert.ok(body.filter((b) => b.method === "PATCH").every((b) => /\/channels\/2\/messages\/battle$/u.test(b.url)));
+  await assert.rejects(trpg.damageHp("1", "2", "4", "5", 1), /只能/u);
+});
 
 test("獎懲骰共用個位、00 為 100，公開全部候選", () => {
   const check = percentile(60, 2, new SequenceRandomSource([0, 0, 8, 2]));

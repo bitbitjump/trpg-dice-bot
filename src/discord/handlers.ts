@@ -6,6 +6,10 @@ import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from 
 import { growthSucceeds, parseCocModifier } from "../coc/check-rules.js";
 import { isCommandOverview } from "./command-language.js";
 import { sheetScope, sheetCardId } from "../characters/sheet-library.ts";
+import { parseCheckInput, parseCocShortcut, type CocShortcut } from "../coc/shortcuts.ts";
+import { randomUUID } from "node:crypto";
+import type { ShortcutMessage } from "../coc/shortcut-bridge.ts";
+import { deferComponentUpdate, editDiscordMessage, showInteractionModal } from "./rest.ts";
 import { CocHelpIndex, formatHelpEntry, isDelayedStatBlock } from "../coc/help.ts";
 import { parseDiceTable } from "../tables/table-parser.ts";
 import { ImportSessionStore } from "../tables/import-sessions.ts";
@@ -81,6 +85,8 @@ type Message = {
 import { canManageTextRollServer, parseTextRollControl, textRollControlReply, type TextRollControl } from "./text-roll-control.ts";
 
 const MANAGE_GUILD = 0x20n;
+type Publish = (content: string, components: unknown[]) => Promise<{ id: string }>;
+type SanConfirmation = { owner: string; scope: string; san: number; loss: string; current?: number; cardId?: string; expires: number; publish?: Publish };
 
 export class DiscordHandlers {
   private readonly sessions = new ImportSessionStore();
@@ -106,6 +112,8 @@ export class DiscordHandlers {
   private readonly sheetMutationQueues = new Map<string, Promise<void>>();
   private readonly seenInteractionIds = new Map<string, number>();
   private readonly deferred = new WeakSet<object>();
+  private readonly shortcutIds = new Map<string, number>();
+  private readonly sanConfirmations = new Map<string, SanConfirmation>();
   private readonly resources: ResourceInteractions;
   private readonly scenes: SceneInteractions;
   private readonly checks: CheckInteractions;
@@ -246,6 +254,8 @@ export class DiscordHandlers {
     if (this.seenInteractionIds.has(interactionKey)) return;
     this.seenInteractionIds.set(interactionKey, now + 15 * 60_000);
     try {
+      if (await this.confirmSan(interaction)) return;
+      if (await this.combatUtility(interaction)) return;
       if (interaction.type === 2 && interaction.data?.name === "servers") {
         await this.handleServers(interaction);
         return;
@@ -348,23 +358,11 @@ export class DiscordHandlers {
     }
     switch (sub.name) {
       case "check": {
-        const target = requiredNested<string>(sub, "target").trim();
+        const parsed = parseCheckInput(requiredNested<string>(sub, "target"), nestedOption<string>(sub, "modifier"));
         const note = nestedOption<string>(sub, "note")?.trim();
-        const skill = nestedOption<string>(sub, "skill")?.trim();
+        const skill = nestedOption<string>(sub, "skill")?.trim() ?? parsed.skill;
         const bonus = nestedOption<number>(sub, "bonus") ?? 0;
-        const modifier = parseCocModifier(nestedOption<string>(sub, "modifier"));
-        if (!/^\d+$/u.test(target)) {
-          if (skill) throw new Error("依角卡名稱檢定時只需填「檢定值」；「技能名稱」欄適用於手動數值。");
-          const binding = await this.requireSheetBinding(context.userId, sheetScope(interaction));
-          const resolved = resolveCocSheetValue(binding.character, target);
-          await this.checks.check(interaction, resolved.value, bonus, note, resolved.name, resolved.kind, undefined, modifier, { id: sheetCardId(binding), name: binding.character.name });
-          return;
-        }
-        const value = Number(target);
-        if (!Number.isSafeInteger(value) || value < 0 || value > 999) throw new Error("檢定數值必須是 0 到 999 的整數");
-        // Manual checks remain available even without a readable sheet binding.
-        const binding = await this.sheetBindings?.get(context.userId, sheetScope(interaction)).catch(() => undefined);
-        await this.checks.check(interaction, value, bonus, note, undefined, undefined, skill, modifier, binding ? { id: sheetCardId(binding), name: binding.character.name } : undefined);
+        await this.performCheck(interaction, { ...parsed, skill, note }, bonus);
         return;
       }
       case "help": {
@@ -480,7 +478,11 @@ export class DiscordHandlers {
       case "heal": {
         const healing = sub.options?.find((item) => item.type === 1);
         if (!healing || !["firstaid", "medicine", "recovery"].includes(healing.name)) throw new Error("缺少治療類型");
-        const value = nestedOption<number>(healing, "value");
+        let value = nestedOption<number>(healing, "value");
+        if (value === undefined && healing.name !== "recovery") {
+          const binding = await this.sheetBindings?.get(context.userId, sheetScope(interaction));
+          if (binding) { try { value = resolveCocSheetValue(binding.character, healing.name === "firstaid" ? "急救" : "醫學").value; } catch { /* Ask only when absent from the card. */ } }
+        }
         const current = nestedOption<number>(healing, "current");
         const max = nestedOption<number>(healing, "max");
         const target = nestedOption<string>(healing, "player") ?? context.userId;
@@ -882,36 +884,179 @@ export class DiscordHandlers {
     });
   }
 
+  private async performCheck(interaction: Interaction, input: { target: string; skill?: string; modifier: number; note?: string }, bonus = 0, publish?: Publish, followups = true): Promise<void> {
+    const user = actorId(interaction), scope = sheetScope(interaction);
+    if (!/^\d+$/u.test(input.target)) {
+      if (input.skill) throw new Error("依角卡名稱檢定時，只需輸入技能名稱和加減值。");
+      const binding = await this.requireSheetBinding(user, scope);
+      const resolved = resolveCocSheetValue(binding.character, input.target);
+      await this.checks.check(interaction, resolved.value, bonus, input.note, resolved.name, resolved.kind, undefined, input.modifier, { id: sheetCardId(binding), name: binding.character.name }, publish, followups);
+    } else {
+      const value = Number(input.target);
+      if (!Number.isSafeInteger(value) || value < 0 || value > 999) throw new Error("檢定數值必須是 0 到 999 的整數");
+      const binding = await this.sheetBindings?.get(user, scope);
+      await this.checks.check(interaction, value, bonus, input.note, undefined, undefined, input.skill, input.modifier, binding ? { id: sheetCardId(binding), name: binding.character.name } : undefined, publish, followups);
+    }
+  }
+
+  async handleTextShortcut(message: ShortcutMessage): Promise<void> {
+    const shortcut = parseCocShortcut(message.content);
+    if (!shortcut) return;
+    const now = Date.now();
+    for (const [id, expires] of this.shortcutIds) if (expires <= now) this.shortcutIds.delete(id);
+    if (this.shortcutIds.has(message.id)) return;
+    this.shortcutIds.set(message.id, now + 15 * 60_000);
+    if (this.shortcutIds.size > 4096) this.shortcutIds.delete(this.shortcutIds.keys().next().value!);
+    if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
+    if (!this.cloudHandlesGuild(message.guild_id) && this.textRollControl && !await this.textRollControl.isEnabled(message.guild_id, message.channel_id)) return;
+    const interaction: Interaction = { id: message.id, token: "", type: 0, guild_id: message.guild_id, channel_id: message.channel_id, member: { user: message.author } };
+    let replyId: string | undefined;
+    const publish: Publish = async (content, components) => {
+      const body = { content, components, allowed_mentions: { parse: [], replied_user: false } };
+      if (!replyId) {
+        const posted = await discordRequest<{ id: string }>(`/channels/${message.channel_id}/messages`, { token: this.token, method: "POST", body: { ...body,
+          message_reference: { message_id: message.id, fail_if_not_exists: false }, nonce: message.id, enforce_nonce: true } });
+        replyId = posted.id;
+      }
+      await editDiscordMessage(this.token, message.channel_id, replyId, body);
+      return { id: replyId };
+    };
+    try {
+      this.usage?.noteChannel(message.channel_id);
+      if (shortcut.kind === "check") await this.performCheck(interaction, shortcut, 0, publish);
+      else await this.withSheetMutation(message.author.id, () => this.performSc(interaction, shortcut.san, shortcut.loss, publish));
+    } catch (error) { await publish(userFacingError(error), []); }
+  }
+
   private async handleSc(interaction: Interaction, subcommand: CommandOption): Promise<void> {
-    const san = requiredNested<number>(subcommand, "san");
-    const pair = requiredNested<string>(subcommand, "loss");
-    const [successLoss, failureLoss] = validateSanLossPair(pair);
-    const { guild_id: guild, channel_id: channel } = interaction;
-    const userId = actorId(interaction);
-    const session = guild && channel ? await this.trpg.getSession(guild, channel) : undefined;
+    await this.withSheetMutation(actorId(interaction), () => this.performSc(interaction, nestedOption<number>(subcommand, "san"), requiredNested<string>(subcommand, "loss")));
+  }
+
+  private async combatUtility(interaction: Interaction): Promise<boolean> {
+    const custom = interaction.data?.custom_id;
+    if (![3, 5].includes(interaction.type) || !custom?.startsWith("cocutility:")) return false;
+    const { guildId, channelId, userId } = guildContext(interaction);
+    const sceneId = custom.split(":")[2];
+    const session = await this.trpg.getSession(guildId, channelId);
+    if (!session?.combat?.active || session.combat.phase !== "running" || session.combat.id !== sceneId) throw new Error("戰鬥已變更，請使用最新面板。");
+    if (session.kpUserId !== userId && !session.combat.actors?.some((item) => item.id === userId)) throw new Error("請先加入這場戰鬥。");
+    if (interaction.type === 3) {
+      const field = (id: string, label: string, placeholder: string, required = false) => ({ type: 18, label, component: { type: 4, custom_id: id, style: 1, required, placeholder, max_length: 100 } });
+      await showInteractionModal(interaction, `cocutility:submit:${sceneId}`, "技能／治療（不會自動切回合）", [
+        field("skill", "技能名稱（急救／醫學會處理治療）", "例如：催眠、急救、醫學", true),
+        field("value", "技能值或加減值（留空讀目前角卡）", "例如：60、-20、+20"),
+        field("target", "治療對象（留空為自己）", "填玩家的 @提及 或 ID；其他技能由 KP 裁定效果"),
+      ]); return true;
+    }
+    await deferComponentUpdate(interaction); this.deferred.add(interaction);
+    const values = new Map<string, string>();
+    for (const row of interaction.data?.components ?? []) for (const field of row.component ? [row.component] : row.components ?? []) values.set(field.custom_id, field.value?.trim() ?? "");
+    const skill = values.get("skill")?.normalize("NFKC").trim();
+    if (!skill) throw new Error("請填技能名稱。");
+    const input = values.get("value") ?? "";
+    let result = "";
+    try {
+      if (["急救", "醫學"].includes(skill)) {
+        let value: number;
+        if (/^\d+$/u.test(input)) value = Number(input);
+        else {
+          const binding = await this.requireSheetBinding(userId, sheetScope(interaction));
+          value = resolveCocSheetValue(binding.character, skill).value + parseCocModifier(input);
+        }
+        if (!Number.isSafeInteger(value) || value < 0 || value > 999) throw new Error("技能值須為 0 到 999 的整數。");
+        const text = values.get("target") ?? "";
+        const target = !text || text === "自己" ? userId : /^<@!?(\d+)>$/u.exec(text)?.[1] ?? (/^\d+$/u.test(text) ? text : undefined);
+        if (!target) throw new Error("治療對象請填 @提及 或玩家 ID。");
+        result = await this.trpg.treatHp(guildId, channelId, userId, target, skill === "急救" ? "firstaid" : "medicine", value);
+        result = `${skill}使用 ${value}｜對象 <@${target}>\n${result}`;
+      } else {
+        const parsed = /^\d+$/u.test(input) ? { target: input, skill, modifier: 0 } : parseCheckInput(`${skill}${input ? ` ${input}` : ""}`);
+        await this.performCheck(interaction, parsed, 0, async (content) => { result = content; return { id: interaction.message?.id ?? "" }; }, false);
+        result += "\n效果由 KP 裁定；不自動消耗攻擊次數或切回合。場次內技能可從 /cc growth 檢視。";
+      }
+    } catch (error) { result = userFacingError(error); }
+    await this.trpg.mutateSession(guildId, channelId, (live) => {
+      if (live.combat?.id !== sceneId || !live.combat.active) throw new Error("戰鬥已結束或變更。");
+      live.combat.lastResult = result;
+    });
+    await this.scenes.refresh(guildId, channelId);
+    return true;
+  }
+
+  private async sanState(interaction: Interaction) {
+    const userId = actorId(interaction), scope = sheetScope(interaction);
+    const binding = await this.sheetBindings?.get(userId, scope);
+    const cardId = binding ? sheetCardId(binding) : undefined;
+    const session = interaction.guild_id && interaction.channel_id ? await this.trpg.getSession(interaction.guild_id, interaction.channel_id) : undefined;
     const coc = session?.system === "coc" && session.playerUserIds.includes(userId) ? session : undefined;
-    const trackedSan = coc?.players.find((player) => player.userId === userId)?.sanCurrent;
-    if (trackedSan !== undefined && trackedSan !== san) throw new Error("目前 SAN 已變更，請用最新值重新檢定；尚未擲骰");
+    const player = coc?.players.find((item) => item.userId === userId);
+    const matches = !player?.sanCharacterId || player.sanCharacterId === cardId;
+    const tracked = matches ? player?.sanCurrent : undefined;
+    const memo = cardId ? await this.sheetBindings!.getSan(userId, scope, cardId) : undefined;
+    return { userId, scope, binding, cardId, coc: matches ? coc : undefined, tracked, memo, current: tracked ?? memo ?? binding?.character.summary?.san };
+  }
+
+  private async performSc(interaction: Interaction, manual: number | undefined, pair: string, publish?: Publish, confirmed?: SanConfirmation): Promise<void> {
+    const [successLoss, failureLoss] = validateSanLossPair(pair);
+    const { userId, scope, binding, cardId, coc, tracked, memo, current } = await this.sanState(interaction);
+    const { guild_id: guild, channel_id: channel } = interaction;
+    const output: Publish = publish ?? (async (content, components) => { await this.replyWithComponents(interaction, content, components); return { id: interaction.message?.id ?? "" }; });
+    const san = manual ?? current;
+    if (san === undefined) throw new Error("尚未取得目前理智。請先選用角卡，或輸入 sc 70 0/1d6；/cc sc 也可選填目前理智。");
+    if (!Number.isSafeInteger(san) || san < 0 || san > 999) throw new Error("目前理智必須是 0 到 999 的整數。");
+    if (confirmed && (confirmed.cardId !== cardId || confirmed.current !== current)) throw new Error("角色或目前理智已變更，請重新輸入；尚未擲骰。");
+    if (manual !== undefined && current !== undefined && manual !== current && !confirmed) {
+      for (const [id, item] of this.sanConfirmations) if (item.expires < Date.now()) this.sanConfirmations.delete(id);
+      const id = randomUUID();
+      this.sanConfirmations.set(id, { owner: userId, scope, san, loss: pair, current, cardId, publish, expires: Date.now() + 10 * 60_000 });
+      await output(`目前紀錄的理智是 ${current}，你輸入 ${san}。是否以 ${san} 作為本次起始理智？確認前不擲骰。`, [{ type: 1, components: [
+        { type: 2, style: 1, label: `確定使用 ${san}`, custom_id: `cocscconfirm:${id}` },
+        { type: 2, style: 2, label: "取消", custom_id: `cocsccancel:${id}` },
+      ] }]); return;
+    }
     const result = runSanCheck(san, successLoss, failureLoss);
     const lines = [
+      `**${escapeMarkdown(binding?.character.name ?? "理智檢定")}｜SAN ${san}**`,
       `SAN 檢定：1D100 = ${padPercentile(result.check.roll)} / 目前 SAN ${san} → ${result.check.level}`,
       result.usedMaximum
         ? `SAN 損失：大失敗 → 最大值 ${result.loss}`
         : `SAN 損失：${result.lossExpression}${result.lossRollText ? ` = ${result.lossRollText}` : ""} → ${result.loss}`,
-      `SAN：${san} → ${result.remainingSan}`,
+      `SAN：${san} − ${result.loss} = ${result.remainingSan}`,
     ];
+    if (confirmed) lines.push(`已確認以手填 ${san} 取代先前紀錄 ${current} 作為本次起始值。`);
     if (result.temporaryInsanityThreshold) lines.push("單次損失 5 點以上，已達臨時性瘋狂判定門檻；仍需進行 INT 檢定。");
     if (result.permanentInsanity) lines.push("SAN 已歸零：永久性瘋狂。");
-    if (guild && channel && coc && trackedSan !== undefined) {
-      const notice = await this.trpg.applySanResult(guild, channel, userId, san, result.remainingSan, result.loss, coc.sessionId);
-      if (notice) lines.push(notice);
+    try {
+      if (guild && channel && coc) {
+        const notice = await this.trpg.applySanResult(guild, channel, userId, tracked ?? san, result.remainingSan, result.loss, coc.sessionId, binding ? { id: cardId!, name: binding.character.name } : undefined, true);
+        if (notice) lines.push(notice);
+      }
+      if (cardId) {
+        await this.sheetBindings!.setSan(userId, scope, cardId, memo, result.remainingSan);
+        lines.push("已記住本頻道此角色的剩餘理智；Google 角卡保持唯讀。");
+      }
+    } catch { lines.push("本次擲骰已完成，但理智紀錄同時變更，未保證寫入。請核對目前狀態，勿重擲本次結果。"); }
+    await output(lines.join("\n"), result.temporaryInsanityThreshold && channel
+      ? this.features.sanSymptomComponents(userId, channel, coc ? guild : undefined, coc?.sessionId, coc?.scopeId) : []);
+    if (guild && channel && coc) await this.resources.refresh(guild, channel).catch(() => console.warn("理智已結算，狀態面板暫未刷新"));
+  }
+
+  private async confirmSan(interaction: Interaction): Promise<boolean> {
+    const custom = interaction.data?.custom_id;
+    if (interaction.type !== 3 || !custom || !/^(?:cocscconfirm|cocsccancel):/u.test(custom)) return false;
+    const id = custom.split(":")[1]!, saved = this.sanConfirmations.get(id);
+    if (!saved || saved.expires < Date.now() || saved.owner !== actorId(interaction) || saved.scope !== sheetScope(interaction)) {
+      await this.reply(interaction, "這不是你的理智確認，或已過期；請重新輸入。", true); return true;
     }
-    if (result.temporaryInsanityThreshold && channel) {
-      await this.replyWithComponents(interaction, lines.join("\n"), this.features.sanSymptomComponents(userId, channel, coc ? guild : undefined, coc?.sessionId, coc?.scopeId));
-    } else {
-      await this.reply(interaction, lines.join("\n"), false);
+    this.sanConfirmations.delete(id);
+    await deferComponentUpdate(interaction); this.deferred.add(interaction);
+    if (custom.startsWith("cocsccancel:")) {
+      if (saved.publish) await saved.publish("已取消，尚未擲骰。", []);
+      else await this.replyWithComponents(interaction, "已取消，尚未擲骰。", []);
+      return true;
     }
-    if (guild && channel && coc && trackedSan !== undefined) await this.resources.refresh(guild, channel);
+    await this.withSheetMutation(saved.owner, () => this.performSc(interaction, saved.san, saved.loss, saved.publish, saved));
+    return true;
   }
 
   private async handleHelp(interaction: Interaction): Promise<void> {
@@ -1126,8 +1271,15 @@ export class DiscordHandlers {
     const cloudOwnsRoll = this.cloudHandlesGuild(message.guild_id)
       || this.cloudTextRollScopes.has(textRollScope(message.guild_id, message.channel_id));
     const toggle = parseTextRollControl(message.content);
+    const shortcut = parseCocShortcut(message.content);
     // Keep dice and text switches exclusively on the cloud route, even during an open capture.
-    if (cloudOwnsRoll && (toggle !== undefined || !notePending && !session || parseTextRoll(message.content))) return;
+    if (cloudOwnsRoll && (shortcut || toggle !== undefined || !notePending && !session || parseTextRoll(message.content))) return;
+    if (shortcut) {
+      if (this.textRollControl && !await this.textRollControl.isEnabled(message.guild_id, message.channel_id)) return;
+      onMessageActivity?.();
+      await this.handleTextShortcut({ id: message.id, guild_id: message.guild_id, channel_id: message.channel_id, content: message.content, author: { id: message.author.id }, type: 0 });
+      return;
+    }
     if (toggle !== undefined && this.textRollControl) {
       if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
       if (toggle.scope === "server" && !await canManageTextRollServer(this.token, message.guild_id, message.author.id)) {

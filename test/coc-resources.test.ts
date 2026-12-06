@@ -109,7 +109,7 @@ test("/cc sc 無團務和 DX3 頻道都能擲，已登記的 CoC SAN 才會回�
   await trpg.initializeResources("1", "30", "4", "4", { sanCurrent: 55 });
   for (const channel of ["10", "20", "30"]) {
     await check(channel);
-    assert.match(replies.at(-1).content, /SAN：55 → 50/u);
+    assert.match(replies.at(-1).content, /SAN：55 − 5 = 50/u);
     assert.equal(replies.at(-1).components[0].components[0].label, "症狀");
   }
   assert.equal(await trpg.getSession("1", "10"), undefined);

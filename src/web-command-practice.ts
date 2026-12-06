@@ -59,7 +59,7 @@ const scenarios: Record<string, Scenario> = {
   "/table delete": example("要刪除範例骰表。請將 confirm 選為是。", { name: "遭遇表", confirm: "true" }, "$tableDelete"),
   "/cc check": example("擲偵查 60。數值修正 modifier 可填 +20、-20 或 20；純數字是加值。bonus 另選獎懲骰，兩者可並用。", { target: "60", skill: "偵查", modifier: "-20" }, "$cocCheck"),
   "/cc help": example("想弄懂信用評級的用途，順便練習怎麼把詞條分享給團員。", { term: "信用評級" }, "只有你看得到｜{term} 的搜尋結果。", step("公開這條規則", "已在頻道公開詞條「{term}」。")),
-  "/cc sc": example("未開團也能擲。你的 SAN 為 55，成功損失 0，失敗損失 1D6。", { san: "55", loss: "0/1d6" }, "$san", step("症狀｜填 INT", "$sanInt", field("int", "INT", "65"))),
+  "/cc sc": example("未開團也能擲。練習角色目前 SAN 55，理智留空自動讀值，成功損失 0、失敗 1D6。聊天可直接傳 sc 0/1d6，手填範例見情境練習。", { loss: "0/1d6" }, "$san", step("症狀｜填 INT", "$sanInt", field("int", "INT", "65"))),
   "/cc status": example("已加入 CoC 團務。先打開狀態，再登記新的角色資源。", {}, "調查員｜小雨　HP —／—｜MP —／—｜SAN —｜Luck —。", step("查看自己的詳細狀態", "可用「初始化未知資源」填入目前值。"), step("初始化未知資源", "已更新小雨｜HP {hp}。", field("hp", "目前／最大 HP", "10/12"))),
   "/cc hp": example("已加入 CoC 團務。你的目前 HP 是 10／12，現在受了 3 點傷害。", { action: "damage", amount: "3" }, "$hp"),
   "/cc mp": example("已加入 CoC 團務。你的目前 MP 是 7／10，施法用掉 2 點。", { action: "spend", amount: "2" }, "$mp"),

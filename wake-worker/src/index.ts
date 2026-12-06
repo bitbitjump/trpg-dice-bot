@@ -26,7 +26,7 @@ type Interaction = { id?: string; application_id?: string; type?: number; token?
 export default {
   async fetch(request: Request, env: WakeWorkerEnv, context: WakeWorkerContext): Promise<Response> {
     if (request.method === "GET" && new URL(request.url).pathname === "/healthz") {
-      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.4.0" });
+      return Response.json({ ok: true, mode: "same-bot-interactions", version: "2.5.0" });
     }
     if (request.method !== "POST") return new Response("Discord interaction endpoint", { status: 405, headers: { Allow: "POST" } });
     const receivedAt = Date.now();
@@ -151,7 +151,6 @@ async function wakeRender(env: WakeWorkerEnv, timeout: number): Promise<boolean>
       const response = await fetch(healthUrl, options());
       if (response.status >= 300 && response.status < 400) { await response.body?.cancel(); return false; }
       const health = await gatewayHealth(response);
-      if (health?.gateway_ready) return true;
       if (health) {
         healthy = true;
         // A deploy can replace the process after it accepted our first POST.
@@ -166,6 +165,9 @@ async function wakeRender(env: WakeWorkerEnv, timeout: number): Promise<boolean>
           await wake.body?.cancel();
           if (redirected) return false;
         }
+        // Even an already-ready process must renew the user activity lease.
+        // Otherwise a deploy immediately after this check forgets the wake request.
+        if (health.gateway_ready) return true;
       }
     } catch { /* Retry only the idempotent wake handshake, never the user's original operation. */ }
     const remaining = deadline - Date.now();

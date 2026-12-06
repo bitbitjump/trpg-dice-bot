@@ -15,7 +15,7 @@ test("wake worker 驗證 Discord 簽章並回覆 PONG", async () => {
 test("wake worker 健康端點公布目前喚醒流程版本", async () => {
   const response = await wakeWorker.fetch(new Request("https://wake.example/healthz"), {} as WakeWorkerEnv, context());
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, mode: "same-bot-interactions", version: "2.4.0" });
+  assert.deepEqual(await response.json(), { ok: true, mode: "same-bot-interactions", version: "2.5.0" });
 });
 
 test("wake worker 拒絕偽造請求", async () => {
@@ -27,6 +27,17 @@ test("wake worker 拒絕偽造請求", async () => {
   });
   const response = await wakeWorker.fetch(request, env, context());
   assert.equal(response.status, 401);
+});
+
+test("已 READY 仍更新一次主服務啟用狀態，避免部署前舊程序吃掉喚醒意圖", async (context) => {
+  let posts = 0, acked = false;
+  context.mock.method(globalThis, "fetch", async (_input, init) => {
+    if (init?.method === "POST") { posts++; return Response.json({ ok: true }, { status: 202 }); }
+    return Response.json({ ok: true, gateway_ready: true, revision: "old", uptime_seconds: 50 });
+  });
+  await wakeWorker.queue({ messages: [{ body: { requestedAt: Date.now() }, attempts: 1, ack() { acked = true; }, retry() { assert.fail("already ready"); } }] },
+    { RENDER_WAKE_URL: "https://example.com/api/wake" } as WakeWorkerEnv);
+  assert.equal(posts, 1); assert.equal(acked, true);
 });
 
 test("/wake 私密回覆、排入一次性 Queue，consumer 才敲 Render", async () => {
