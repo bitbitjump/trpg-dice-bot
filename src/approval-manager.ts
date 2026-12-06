@@ -16,7 +16,7 @@ import {
 
 const MANAGE_GUILD = 0x20n;
 const ADMINISTRATOR = 0x8n;
-const BOT_PERMISSIONS = "360777354256";
+const BOT_PERMISSIONS = "361314233360";
 const RECORD_PATTERN = /BOT_APPROVAL:v1:(pending|approved|denied):(\d+):(\d+)/u;
 
 export type DiscordUser = { id: string; username: string; global_name?: string | null };

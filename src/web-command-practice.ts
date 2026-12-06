@@ -41,6 +41,11 @@ const buffSteps = [
 
 const scenarios: Record<string, Scenario> = {
   "/wake": example("骰塔休眠時，在頻道送出喚醒請求。", {}, "只有你看得到｜已收到喚醒請求。", step("等待上線", "骰塔已上線，可以使用其他指令。")),
+  "/pc": example("用自己的呼叫詞發言，設定綁帳號、跨伺服器可用。先用 /cc sheet 選好角色；舊角卡先 /cc sheet-sync。", {}, "只有你看得到｜pc 角色發言設定。",
+    step("讀目前 CoC 角卡", "$pcSetup", field("pcAlias", "呼叫詞", "rain"), field("pcName", "角色顯示名稱", "小雨")),
+    step("角卡頭像", "預覽角卡內的圖片，確認這張是人物肖像；不自動選裝飾圖。"),
+    step("使用此頭像", "已保存頭像；圖片位置跟著此角色，角色設定綁帳號。"),
+    step("送出聊天訊息", "$pcSpeak", { ...field("pcMessage", "聊天訊息（pc 呼叫詞 發言）", "pc rain 大家好"), multiline: true })),
   "/r": example("公開擲兩顆六面骰，再加 1。", { expression: "2d6+1" }, "$dice"),
   "/sr": example("擲一顆六面骰。這則回覆只會顯示給你。", { expression: "1d6" }, "$dice"),
   "/help": example("先看看骰塔支援的系統，也可以選「機器人全域指令」。", {}, "$help"),

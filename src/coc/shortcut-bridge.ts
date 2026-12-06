@@ -1,4 +1,5 @@
 import { parseCocShortcut } from "./shortcuts.ts";
+import { parsePcMessage } from "../characters/pc-types.ts";
 import { isSnowflake } from "../discord/text-roll-scope.ts";
 
 export const SHORTCUT_PATH = "/api/coc-shortcut";
@@ -17,7 +18,7 @@ export async function readShortcut(body: string, signed: string, token: string, 
   try {
     const m = JSON.parse(body) as ShortcutMessage;
     if (!isSnowflake(m.id) || !isSnowflake(m.guild_id) || !isSnowflake(m.channel_id) || !isSnowflake(m.author?.id)
-      || m.type !== 0 || typeof m.content !== "string" || !parseCocShortcut(m.content)) return;
+      || m.type !== 0 || typeof m.content !== "string" || !(parseCocShortcut(m.content) || parsePcMessage(m.content))) return;
     const created = Number((BigInt(m.id) >> 22n) + 1420070400000n);
     if (now - created > 120_000 || created - now > 5_000) return;
     return m;

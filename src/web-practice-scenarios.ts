@@ -23,6 +23,10 @@ function stage(command: string, prompt: string, options: Omit<PracticeStage, "co
 
 export const PRACTICE_STORIES: Record<string, Story[]> = {
   global: [
+    { id: "pc-speech", title: "角色發言：呼叫詞、角卡頭像與台詞", stages: [
+      stage("/help", "先查看機器人全域指令，找到 /pc 角色發言入口。", { sample: { topic: "robot" } }),
+      stage("/pc", "你已選好本頻道角卡。用 /pc 建立自己的呼叫詞，預覽角卡頭像，再輸入 pc 呼叫詞 發言。普通聊天仍維持原樣。"),
+    ] },
     { id: "dice-table", title: "做一張遭遇表：匯入、檢查、試擲、清理", stages: [
       stage("/table import", "你是準備今晚跑團的人。先匯入一張 1D6 遭遇表，再依骰塔提示貼上條目。", { remember: ["name"] }),
       stage("/table list", "請列出伺服器的骰表，確認剛匯入的骰表在清單裡。", { reply: "{name}（1D6）\n旅館傳聞（1D12）" }),

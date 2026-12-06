@@ -1,3 +1,4 @@
+import { sheetImages, type SheetImage } from "../characters/sheet-images.ts";
 export type CocSheetValue = {
   name: string;
   aliases: string[];
@@ -8,6 +9,7 @@ export type CocSheetValue = {
 export type CocSheetCharacter = {
   template: "coc7_auto_v3" | "coc7_icehand";
   name: string;
+  images?: SheetImage[];
   values: CocSheetValue[];
   summary: { hp?: number; mp?: number; san?: number; luck?: number };
 };
@@ -17,6 +19,7 @@ export type CocSheetBinding = {
   spreadsheetId: string;
   sourceUrl: string;
   syncedAt: string;
+  worksheetId?: string;
   character: CocSheetCharacter;
   accessRevokedAt?: string;
 };
@@ -81,10 +84,12 @@ export class CocSheetClient {
       sawReadableSheet = true;
       const character = candidate.parse(parseCsv(result.text));
       if (character) {
+        try { character.images = await this.readImages(spreadsheetId, gid); } catch { /* Optional portraits must not block valid character stats. */ }
         return {
           spreadsheetId,
           sourceUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
           syncedAt: new Date().toISOString(),
+          worksheetId: gid,
           character,
         };
       }
@@ -94,6 +99,15 @@ export class CocSheetClient {
     }
     if (sawReadableSheet) throw new CocSheetError("invalid-data", "角卡資料不完整或數值無效");
     throw new CocSheetError("unsupported", "尚未支援此角卡格式");
+  }
+
+  async readImages(spreadsheetId: string, gid: string): Promise<SheetImage[]> {
+    if (!/^[\w-]{20,200}$/u.test(spreadsheetId) || !/^\d+$/u.test(gid)) throw new CocSheetError("invalid-url", "角卡圖片來源無效");
+    const url = new URL(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/htmlview/sheet`);
+    url.searchParams.set("headers", "true"); url.searchParams.set("gid", gid);
+    const page = await this.fetchGoogleText(url, true);
+    if (page.kind !== "ok") return [];
+    return sheetImages(page.text);
   }
 
   private async fetchGoogleText(url: URL, allowHtml = false): Promise<

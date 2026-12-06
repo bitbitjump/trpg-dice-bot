@@ -303,6 +303,12 @@ Gateway 進入 READY 後，Bot 會讀取目前 Slash Commands 並與程式內定
 
 #### 互動入口細節
 
+`/pc` 設定及 `pc 呼叫詞 發言` 沿用同一個 Application。常駐文字入口只辨識這個明確前綴，再經既有 HMAC 簡寫橋送到 Render；不轉送普通聊天。文字 Worker 程式健康版本為 2.1.0。仍須先部署 Worker（保留 live／Secret／立即換版策略），再部署主程式及核對 Gateway 與指令結構。
+
+新版邀請權限含「管理 Webhook」及「管理訊息」。既有伺服器不會自動提高 Bot 權限，也不重新邀請或繞過擁有者核准；管理員可在要使用的頻道授權。執行 pc 前即時檢查有效角色及頻道覆寫（短期快取），不足時保留原文、不建立角色副本。原有文字骰、角卡及各系統工具不要求這兩個額外權限。
+
+Webhook 權杖只取自 Bot 自己擁有的 Webhook，僅短期存在程序記憶體，不寫資料附件、操作紀錄或 GitHub。角色設定與圖片來源存在本人私訊，Google 頭像僅匿名讀取公開工作表標記；不新增 Google OAuth 授權，也不修改模板。實際 Discord 訊息替換由使用者測試，部署驗證不送出、刪除或代言使用者的真實訊息。
+
 - 程式位置：`wake-worker/`。使用原本同一個 Discord Application，不建立第二隻 Bot、不要求伺服器重新邀請。把原骰塔的 Interactions Endpoint 指向 Cloudflare Worker；因 Discord 接收方式互斥，所有指令、按鈕、選單及 modal submit 改由此 HTTP 入口轉送。Gateway 保留給伺服器事件與限時訊息匯入。
 - Worker 驗證 Discord Ed25519 簽章，接收 `/wake` 後私密回覆「已收到喚醒請求」，並將一次性請求放入 Cloudflare Queue。
 - Queue consumer 先對主服務 `GET /healthz` 觸發 Render 冷啟動，再呼叫 `POST /api/wake` 讓 Bot 啟動 Gateway。POST 被接受後須在同一個 Queue 嘗試的剩餘時限內短輪詢 `/healthz`，確認 `gateway_ready: true` 後編輯原本的私密回覆為「骰塔已上線」；不得因 POST 後第一次健康檢查仍未 READY 就直接白等下一次退避重試。時限內仍未確認才重試，最終失敗則更新原訊息並提供網站連結。

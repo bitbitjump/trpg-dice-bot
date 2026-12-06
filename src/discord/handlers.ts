@@ -6,6 +6,11 @@ import { classifyCocCheck, runCocCheck, runSanCheck, validateSanLossPair } from 
 import { growthSucceeds, parseCocModifier } from "../coc/check-rules.js";
 import { isCommandOverview } from "./command-language.js";
 import { sheetScope, sheetCardId } from "../characters/sheet-library.ts";
+import { PcProfileStore } from "../characters/pc-store.ts";
+import { PcInteractions, type PcSourceInfo } from "../characters/pc-interactions.ts";
+import { PcProxy } from "../characters/pc-proxy.ts";
+import { parsePcMessage, type PcSource } from "../characters/pc-types.ts";
+import type { SheetImage } from "../characters/sheet-images.ts";
 import { parseCheckInput, parseCocShortcut, type CocShortcut } from "../coc/shortcuts.ts";
 import { randomUUID } from "node:crypto";
 import type { ShortcutMessage } from "../coc/shortcut-bridge.ts";
@@ -114,6 +119,10 @@ export class DiscordHandlers {
   private readonly deferred = new WeakSet<object>();
   private readonly shortcutIds = new Map<string, number>();
   private readonly sanConfirmations = new Map<string, SanConfirmation>();
+  private readonly pcProfiles: PcProfileStore;
+  private readonly pcManager: PcInteractions;
+  private readonly pcProxy: PcProxy;
+  private readonly pcImages = new Map<string, { images: SheetImage[]; expires: number }>();
   private readonly resources: ResourceInteractions;
   private readonly scenes: SceneInteractions;
   private readonly checks: CheckInteractions;
@@ -152,6 +161,9 @@ export class DiscordHandlers {
     this.token = token;
     this.textRollControl = textRollControl;
     this.applicationId = applicationId;
+    this.pcProfiles = new PcProfileStore(token, applicationId);
+    this.pcManager = new PcInteractions(applicationId, this.pcProfiles, (user, system, scope, id, fresh) => this.loadPcSource(user, system, scope, id, fresh));
+    this.pcProxy = new PcProxy(token, applicationId);
     this.tables = tables;
     this.trpg = trpg;
     this.help = help;
@@ -256,6 +268,7 @@ export class DiscordHandlers {
     try {
       if (await this.confirmSan(interaction)) return;
       if (await this.combatUtility(interaction)) return;
+      if (await this.pcManager.handle(interaction)) return;
       if (interaction.type === 2 && interaction.data?.name === "servers") {
         await this.handleServers(interaction);
         return;
@@ -275,6 +288,7 @@ export class DiscordHandlers {
       if (await this.features.handle(interaction)) { if (interaction.guild_id && interaction.channel_id) { await this.resources.refresh(interaction.guild_id, interaction.channel_id); await this.scenes.refresh(interaction.guild_id, interaction.channel_id); } return; }
       if (interaction.type !== 2 || !interaction.data?.name) return;
       const ccName = interaction.data.name === "cc" ? interaction.data.options?.[0]?.name : undefined;
+      if (interaction.data.name === "pc") { await deferInteractionResponse(interaction, true); this.deferred.add(interaction); }
       if (ccName && ["check", "hp", "mp", "luck", "sc", "heal", "time", "buff", "hbuff", "combat", "chase"].includes(ccName)) {
         await deferInteractionResponse(interaction, ccName === "hbuff" || ccName === "buff" || ccName === "combat");
         this.deferred.add(interaction);
@@ -287,6 +301,7 @@ export class DiscordHandlers {
       if (await this.usage?.check(interaction.channel_id)) return;
       switch (interaction.data.name) {
         case "r": await this.handleRoll(interaction, false); return;
+        case "pc": await this.pcManager.open(interaction, true); return;
         case "sr": await this.handleRoll(interaction, true); return;
         case "table": await this.handleTable(interaction); return;
         case "cc": await this.handleCc(interaction); return;
@@ -303,6 +318,7 @@ export class DiscordHandlers {
             "- 自訂骰表、團務狀態、玩家主動提交的 recap 與持有物，只保存在目前 Discord 伺服器自己的隱藏資料頻道。",
             "- 你主動以 `/cc login` 綁定的 Google 角卡網址與快取，只保存在你和 Bot 的 Discord 私訊附件；不放進 Bot 擁有者私訊。",
             "- `/dd login` 的 D&D 角卡網址、快取與 Discord 角色選擇也只保存在你和 Bot 的私訊附件；不會回寫 Google 試算表。",
+            "- `/pc` 的角色呼叫詞、名字、選定頭像及角卡來源識別只保存在你和 Bot 的私訊附件。pc 後的文字只用來發言，不另外保存或建立發言紀錄。",
             "- 不把伺服器資料集中傳回 Bot 擁有者、GitHub 或 Render 檔案系統。",
             "- 醒著時辨識整則訊息是否為文字骰式；不保存一般聊天、不掃描歷史，也不靠普通聊天延後休眠。",
             "- `/table import` 與 `/trpg note recap` 只在開啟的 5 分鐘視窗內擷取同一使用者、同一頻道的下一則訊息。",
@@ -901,14 +917,15 @@ export class DiscordHandlers {
 
   async handleTextShortcut(message: ShortcutMessage): Promise<void> {
     const shortcut = parseCocShortcut(message.content);
-    if (!shortcut) return;
+    const pc = parsePcMessage(message.content);
+    if (!shortcut && !pc) return;
     const now = Date.now();
     for (const [id, expires] of this.shortcutIds) if (expires <= now) this.shortcutIds.delete(id);
     if (this.shortcutIds.has(message.id)) return;
     this.shortcutIds.set(message.id, now + 15 * 60_000);
     if (this.shortcutIds.size > 4096) this.shortcutIds.delete(this.shortcutIds.keys().next().value!);
     if (this.approvals && !await this.approvals.isGuildApproved(message.guild_id)) return;
-    if (!this.cloudHandlesGuild(message.guild_id) && this.textRollControl && !await this.textRollControl.isEnabled(message.guild_id, message.channel_id)) return;
+    if (!pc && !this.cloudHandlesGuild(message.guild_id) && this.textRollControl && !await this.textRollControl.isEnabled(message.guild_id, message.channel_id)) return;
     const interaction: Interaction = { id: message.id, token: "", type: 0, guild_id: message.guild_id, channel_id: message.channel_id, member: { user: message.author } };
     let replyId: string | undefined;
     const publish: Publish = async (content, components) => {
@@ -923,13 +940,43 @@ export class DiscordHandlers {
     };
     try {
       this.usage?.noteChannel(message.channel_id);
-      if (shortcut.kind === "check") await this.performCheck(interaction, shortcut, 0, publish);
-      else await this.withSheetMutation(message.author.id, () => this.performSc(interaction, shortcut.san, shortcut.loss, publish));
+      if (pc) {
+        const profile = await this.pcProfiles.get(message.author.id, pc.alias);
+        if (!profile) throw new Error(`尚未設定呼叫詞「${pc.alias}」；請用 /pc 新增自己的角色。`);
+        if (profile.source?.imageId) {
+          const source = await this.loadPcSource(message.author.id, profile.source.system, sheetScope(interaction), profile.source.cardId, true);
+          const image = source?.images.find((image) => image.id === profile.source?.imageId);
+          if (!image) throw new Error("目前無法讀取選定的角卡頭像；原訊息保留。請 /cc sheet-sync 後，從 /pc 重新選頭像。");
+          profile.avatarUrl = image.url;
+        }
+        await this.pcProxy.send(message, profile, pc.speech);
+      } else if (shortcut!.kind === "check") await this.performCheck(interaction, shortcut! as Extract<CocShortcut, { kind: "check" }>, 0, publish);
+      else { const sc = shortcut! as Extract<CocShortcut, { kind: "sc" }>; await this.withSheetMutation(message.author.id, () => this.performSc(interaction, sc.san, sc.loss, publish)); }
     } catch (error) { await publish(userFacingError(error), []); }
   }
 
   private async handleSc(interaction: Interaction, subcommand: CommandOption): Promise<void> {
     await this.withSheetMutation(actorId(interaction), () => this.performSc(interaction, nestedOption<number>(subcommand, "san"), requiredNested<string>(subcommand, "loss")));
+  }
+
+  private async loadPcSource(user: string, system: PcSource["system"], scope: string, id?: string, fresh = false): Promise<PcSourceInfo | undefined> {
+    const store = system === "coc" ? this.sheetBindings : this.dndSheetBindings;
+    if (!store) return;
+    const binding = id ? (await store.list(user)).find((item) => item.id === id)?.binding : await store.get(user, scope);
+    if (!binding) return;
+    const cardId = sheetCardId(binding);
+    let images = (binding.character as { images?: SheetImage[] }).images ?? [];
+    if (fresh) {
+      const reader = system === "coc" ? this.sheetClient : this.dndSheetClient;
+      const key = `${user}:${system}:${cardId}:${binding.syncedAt}`, cached = this.pcImages.get(key);
+      if (cached && cached.expires > Date.now()) images = cached.images;
+      else if (binding.worksheetId && reader) {
+        images = await reader.readImages(binding.spreadsheetId, binding.worksheetId);
+        this.pcImages.set(key, { images, expires: Date.now() + 10 * 60_000 });
+        if (this.pcImages.size > 300) this.pcImages.delete(this.pcImages.keys().next().value!);
+      }
+    }
+    return { source: { system, cardId }, name: binding.character.name, images };
   }
 
   private async combatUtility(interaction: Interaction): Promise<boolean> {
@@ -1272,10 +1319,11 @@ export class DiscordHandlers {
       || this.cloudTextRollScopes.has(textRollScope(message.guild_id, message.channel_id));
     const toggle = parseTextRollControl(message.content);
     const shortcut = parseCocShortcut(message.content);
+    const pc = parsePcMessage(message.content);
     // Keep dice and text switches exclusively on the cloud route, even during an open capture.
-    if (cloudOwnsRoll && (shortcut || toggle !== undefined || !notePending && !session || parseTextRoll(message.content))) return;
-    if (shortcut) {
-      if (this.textRollControl && !await this.textRollControl.isEnabled(message.guild_id, message.channel_id)) return;
+    if (cloudOwnsRoll && (pc || shortcut || toggle !== undefined || !notePending && !session || parseTextRoll(message.content))) return;
+    if (shortcut || pc) {
+      if (!pc && this.textRollControl && !await this.textRollControl.isEnabled(message.guild_id, message.channel_id)) return;
       onMessageActivity?.();
       await this.handleTextShortcut({ id: message.id, guild_id: message.guild_id, channel_id: message.channel_id, content: message.content, author: { id: message.author.id }, type: 0 });
       return;

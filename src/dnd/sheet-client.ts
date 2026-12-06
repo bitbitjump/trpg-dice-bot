@@ -1,4 +1,5 @@
-import { parseCsv, parseSheetDirectory, parseSpreadsheetId } from "../coc/sheet-client.ts";
+import { CocSheetClient, parseCsv, parseSheetDirectory, parseSpreadsheetId } from "../coc/sheet-client.ts";
+import type { SheetImage } from "../characters/sheet-images.ts";
 
 export type DndSheetField = {
   name: string;
@@ -9,6 +10,7 @@ export type DndSheetField = {
 export type DndSheetCharacter = {
   template: "adventurers_guild_v2";
   name: string;
+  images?: SheetImage[];
   level: number;
   species?: string;
   background?: string;
@@ -22,6 +24,7 @@ export type DndSheetBinding = {
   spreadsheetId: string;
   sourceUrl: string;
   syncedAt: string;
+  worksheetId?: string;
   character: DndSheetCharacter;
   selections?: { spells?: string[]; feats?: string[]; skills?: string[]; features?: string[]; subclasses?: string[] };
   accessRevokedAt?: string;
@@ -63,12 +66,15 @@ export class DndSheetClient {
       sawReadable = true;
       const character = parseAdventurersGuild(parseCsv(result.text));
       if (!character) continue;
-      return { spreadsheetId, sourceUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`, syncedAt: new Date().toISOString(), character };
+      try { character.images = await this.readImages(spreadsheetId, gid); } catch { /* Portraits are optional; keep valid stats readable. */ }
+      return { spreadsheetId, sourceUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`, syncedAt: new Date().toISOString(), worksheetId: gid, character };
     }
     if (!sawReadable && sawPermission) throw new DndSheetError("permission", "無法讀取此角卡，請開啟「知道連結的任何人」檢視權限。");
     if (sawReadable) throw new DndSheetError("invalid-data", "角卡資料不完整、仍是空白模板，或格式版本不相容");
     throw new DndSheetError("unsupported", "找不到支援的「角色卡」工作表");
   }
+
+  async readImages(spreadsheetId: string, gid: string): Promise<SheetImage[]> { return new CocSheetClient(this.timeoutMs, this.maxRetries, this.fetchImpl).readImages(spreadsheetId, gid); }
 
   private async fetchText(url: URL, allowHtml = false): Promise<{ kind: "ok"; text: string } | { kind: "permission" | "missing" }> {
     for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {

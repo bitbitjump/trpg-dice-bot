@@ -18,6 +18,8 @@ export const BOT_HELP_HOME = chineseInstruction([
 export const BOT_HELP_ROBOT = chineseInstruction([
   "**【骰塔｜全域指令】**",
   "- `/wake`：叫醒休眠的骰塔，稍候再使用其他指令；也可用原首頁網址喚醒。",
+  "- `/pc`：私密設定自己的角色呼叫詞、名字與頭像；可讀目前角卡並預覽選圖。設定綁帳號、跨伺服器共用。",
+  "- `pc rain 大家好`：以自己設定的 rain 角色發言；只有 pc 開頭會代言。發送成功才移除原指令，純文字以外會保留原文。休眠時首次可能需等主服務啟動。",
   "- `/r`：公開擲骰。",
   "- 可直接傳 `2d6`、`6 4d6kh3` 或 `2d6 # 傷害`，在原訊息下公開回覆。",
   "- `.roll close`／`.roll open`：關閉／開啟目前頻道的文字骰辨識，不影響 `/r`、`/sr`。",

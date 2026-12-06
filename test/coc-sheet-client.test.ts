@@ -13,6 +13,7 @@ test("實際兩種模板欄位、合併專精與最終值解析；空白模板�
     const client = new CocSheetClient(1_000, 0, async (input) => {
       const url = new URL(String(input));
       if (url.pathname.endsWith("/htmlview")) return new Response(directoryHtml(sheetName));
+      if (url.pathname.endsWith("/htmlview/sheet")) return new Response("<table></table>");
       assert.ok(url.pathname.endsWith("/export"));
       assert.equal(url.searchParams.get("format"), "csv");
       assert.equal(url.searchParams.get("gid"), "12345");

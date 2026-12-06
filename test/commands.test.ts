@@ -5,7 +5,7 @@ import { BOT_HELP_HOME, BOT_HELP_ROBOT, COC_HELP_ROBOT, DD_HELP_ROBOT, DX3_HELP_
 import { registeredCommandsMatch } from "../src/discord/rest.ts";
 
 test("新版 Slash Commands 結構符合 Discord 的選項數與 required 排序", () => {
-  assert.deepEqual(COMMANDS.map((command) => command.name), ["wake", "r", "sr", "cc", "help", "dd", "dx", "trpg", "save", "thread", "table", "privacy", "servers"]);
+  assert.deepEqual(COMMANDS.map((command) => command.name), ["wake", "pc", "r", "sr", "cc", "help", "dd", "dx", "trpg", "save", "thread", "table", "privacy", "servers"]);
   for (const command of COMMANDS) validateOptions(command.name, command.options ?? []);
 });
 

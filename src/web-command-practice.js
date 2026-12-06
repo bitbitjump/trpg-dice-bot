@@ -327,6 +327,16 @@ function dice(expression, maximize = false) {
 }
 
 function simulate(kind, data, command) {
+  if (kind === "pcSetup") {
+    if (!data.pcAlias?.trim() || /\s/u.test(data.pcAlias.trim())) throw new Error("請填不含空白的呼叫詞。");
+    if (!data.pcName?.trim()) throw new Error("請填角色顯示名稱。");
+    return "已設定 " + data.pcName.trim() + "，發言格式：pc " + data.pcAlias.trim() + " 發言內容。";
+  }
+  if (kind === "pcSpeak") {
+    const match = /^pc[ \t]+([^\s]+)[ \t]+([\s\S]+)$/iu.exec(data.pcMessage ?? "");
+    if (!match || match[1].normalize("NFKC").toLowerCase() !== data.pcAlias?.trim().normalize("NFKC").toLowerCase()) throw new Error("請輸入 pc " + data.pcAlias + " 發言內容。");
+    return (data.pcName || "角色") + "：" + match[2] + "\n已用角色名字與選定頭像發言；原 pc 指令在成功後移除。這是練習，不傳送到 Discord。";
+  }
   const num = (key, base = 0) => Number(data[key] ?? base);
   switch (kind) {
     case "dice": {
