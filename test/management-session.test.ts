@@ -95,6 +95,30 @@ test("管理登入允許一般成員且標準限流會重試，安裝仍限管�
   }
 });
 
+test("五癮登入只要求身分並且不讀取 Discord 伺服器清單", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    requests.push(url);
+    if (url.endsWith("/oauth2/token")) return Response.json({ access_token: "oauth-token" });
+    if (url.endsWith("/users/@me")) return Response.json({ id: "42", username: "friend" });
+    throw new Error(`Unexpected request: ${url}`);
+  };
+
+  try {
+    const approvals = new ApprovalManager("token", "123", "secret", "owner", "https://example.test");
+    const start = new URL(approvals.oauthStartUrl("profile"));
+    assert.equal(start.searchParams.get("scope"), "identify");
+    const result = await approvals.exchangeOAuth("code", start.searchParams.get("state")!);
+    assert.equal(result.mode, "profile");
+    assert.deepEqual(result.guilds, []);
+    assert.equal(requests.some((url) => url.endsWith("/users/@me/guilds")), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("核准紀錄載入失敗時不會把既有伺服器誤退出", async () => {
   const originalFetch = globalThis.fetch;
   const methods: string[] = [];

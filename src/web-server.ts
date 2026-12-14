@@ -11,6 +11,9 @@ import { COMMAND_PRACTICE_CSS, renderCommandPractice, renderScenarioPractice } f
 import { weaponPresetsFromEntries, weaponPublicText } from "./coc/weapon-presets.js";
 import { kpReferenceSections, type CocHelpEntry, type CocHelpIndex } from "./coc/help.ts";
 import { chineseInstructionHtml } from "./discord/command-language.js";
+import { normalizeProfile } from "./profile/model.ts";
+import { renderProfilePage } from "./profile/page.ts";
+import type { ProfileStore } from "./profile/store.ts";
 
 type GatewayStatus = { gatewayReady: boolean; user?: string };
 type WebManagementSession = { token: string; expiresAt: number };
@@ -38,6 +41,7 @@ export type WebServerOptions = {
   wakeGateway?: () => void | Promise<void>;
   approvals?: ApprovalManager;
   tables?: TableStore;
+  profiles?: ProfileStore;
   ruleLibraries?: readonly RuleLibrary[];
   handleHttpInteraction?: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
   handleCocShortcut?: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
@@ -94,11 +98,12 @@ async function handleRequest(
           && !request.headers["sec-purpose"] && !request.headers.purpose;
         if (navigation) void Promise.resolve(options.wakeGateway?.()).catch(() => console.warn("暫時無法保存喚醒狀態"));
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        response.end(renderLandingPage(options.displayName, options.applicationId, Boolean(options.approvals), Boolean(options.ruleLibraries?.length), navigation));
+        response.end(renderLandingPage(options.displayName, options.applicationId, Boolean(options.approvals), Boolean(options.ruleLibraries?.length), Boolean(options.profiles), navigation));
         return;
       }
       if (request.method === "GET" && url.pathname === "/oauth/start" && options.approvals) {
-        const mode: OAuthMode = url.searchParams.get("mode") === "manage" ? "manage" : "install";
+        const requestedMode = url.searchParams.get("mode");
+        const mode: OAuthMode = requestedMode === "manage" || requestedMode === "profile" ? requestedMode : "install";
         const location = options.approvals.oauthStartUrl(mode);
         const oauthState = new URL(location).searchParams.get("state") ?? "";
         response.writeHead(302, {
@@ -116,13 +121,13 @@ async function handleRequest(
         const cookieState = readCookie(request.headers.cookie, "oauth_state");
         if (!cookieState || cookieState !== state) throw new Error("登入狀態驗證失敗，請返回首頁重新申請");
         const result = await options.approvals.exchangeOAuth(code, state);
-        if (result.mode === "manage") {
+        if (result.mode === "manage" || result.mode === "profile") {
           const session = options.approvals.createManagementSession(result.user, result.guilds);
           const sid = randomBytes(24).toString("base64url");
           managementSessions.set(sid, { token: session, expiresAt: Date.now() + 60 * 60_000 });
           removeExpiredManagementSessions(managementSessions);
           response.writeHead(303, {
-            Location: `/manage?sid=${encodeURIComponent(sid)}`,
+            Location: `/${result.mode === "profile" ? "profile" : "manage"}?sid=${encodeURIComponent(sid)}`,
             "Set-Cookie": [
               "oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/oauth; Max-Age=0",
               managementCookie(session),
@@ -181,6 +186,63 @@ async function handleRequest(
       if (request.method === "GET" && url.pathname === "/commands") {
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         response.end(renderCommandsPage(options.displayName));
+        return;
+      }
+      if (request.method === "GET" && url.pathname === "/profile") {
+        if (!options.approvals || !options.profiles) {
+          response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+          response.end(renderNotice("TRPG 五癮檢測", "Discord 登入與帳號保存尚未設定"));
+          return;
+        }
+        const token = readCookie(request.headers.cookie, "manage_session");
+        const requestedSid = url.searchParams.get("sid");
+        if (!token && !requestedSid) {
+          response.writeHead(303, { Location: "/oauth/start?mode=profile", "Cache-Control": "no-store" });
+          response.end();
+          return;
+        }
+        const resolved = managementSession(request, options.approvals, managementSessions, requestedSid);
+        let profile;
+        try {
+          profile = await options.profiles.load(resolved.session.userId);
+        } catch (error) {
+          console.warn("Discord 跑團偏好暫時無法載入；改用瀏覽器本機進度", error instanceof Error ? error.message : "UnknownError");
+        }
+        response.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Set-Cookie": managementCookie(resolved.token),
+        });
+        response.end(renderProfilePage(options.displayName, resolved.session.userName, profile, resolved.sid));
+        return;
+      }
+      if ((request.method === "GET" || request.method === "PUT" || request.method === "DELETE")
+        && url.pathname === "/api/profile" && options.approvals && options.profiles) {
+        const resolved = managementSession(request, options.approvals, managementSessions, url.searchParams.get("sid"));
+        response.setHeader("Content-Type", "application/json; charset=utf-8");
+        response.setHeader("Cache-Control", "no-store");
+        if (request.method === "GET") {
+          response.writeHead(200);
+          response.end(JSON.stringify({ profile: await options.profiles.load(resolved.session.userId) ?? null }));
+          return;
+        }
+        assertSameOrigin(request);
+        if (request.method === "DELETE") {
+          response.writeHead(200);
+          response.end(JSON.stringify({ deleted: await options.profiles.delete(resolved.session.userId) }));
+          return;
+        }
+        let body: unknown;
+        try {
+          body = JSON.parse(await readBody(request, 100_000)) as unknown;
+        } catch {
+          response.writeHead(400);
+          response.end('{"error":"跑團偏好資料格式無效"}');
+          return;
+        }
+        const profile = await options.profiles.save(resolved.session.userId, normalizeProfile(body));
+        response.writeHead(200);
+        response.end(JSON.stringify({ profile }));
         return;
       }
       if (request.method === "GET" && url.pathname === RULES_PATH && options.ruleLibraries?.length) {
@@ -322,7 +384,7 @@ async function handleRequest(
     }
 }
 
-function renderLandingPage(displayName: string, applicationId: string, approvalEnabled: boolean, hasRules: boolean, wakingOnNavigation: boolean): string {
+function renderLandingPage(displayName: string, applicationId: string, approvalEnabled: boolean, hasRules: boolean, profileEnabled: boolean, wakingOnNavigation: boolean): string {
   const title = escapeHtml(displayName);
   const inviteUrl = approvalEnabled
     ? "/oauth/start"
@@ -360,6 +422,7 @@ function renderLandingPage(displayName: string, applicationId: string, approvalE
     <div class="home-actions">
       <a class="invite secondary" href="/commands">指令說明</a>
       ${hasRules ? `<a class="invite secondary" href="${RULES_PATH}">TRPG 詞條查詢</a>` : ""}
+      ${profileEnabled ? '<a class="invite secondary" href="/profile">TRPG 五癮檢測</a>' : ""}
       <a class="invite" href="${inviteUrl}">申請加入</a>
       ${approvalEnabled ? '<a class="invite secondary" href="/oauth/start?mode=manage">管理骰表</a>' : ""}
     </div>
@@ -977,7 +1040,7 @@ function renderNotice(title: string, message: string): string {
 
 function page(title: string, content: string, css = "", rulesActive = false): string {
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${escapeHtml(title)}</title><style>${sharedCss()}${css}</style></head><body><main><nav><a href="/">喚醒機器人</a><a href="/commands">指令說明</a><a href="${RULES_PATH}"${rulesActive ? ' aria-current="page"' : ""}>詞條查詢</a><a href="/oauth/start?mode=manage">管理骰表</a></nav>${content}</main></body></html>`;
+  <title>${escapeHtml(title)}</title><style>${sharedCss()}${css}</style></head><body><main><nav><a href="/">喚醒機器人</a><a href="/commands">指令說明</a><a href="${RULES_PATH}"${rulesActive ? ' aria-current="page"' : ""}>詞條查詢</a><a href="/profile">五癮檢測</a><a href="/oauth/start?mode=manage">管理骰表</a></nav>${content}</main></body></html>`;
 }
 
 function sharedCss(): string {
@@ -994,6 +1057,12 @@ async function readBody(request: IncomingMessage, maxBytes = 16_384): Promise<st
     chunks.push(buffer);
   }
   return Buffer.concat(chunks).toString("utf8");
+}
+
+function assertSameOrigin(request: IncomingMessage): void {
+  const origin = request.headers.origin;
+  const host = request.headers.host;
+  if (!origin || !host || new URL(origin).host !== host) throw new Error("請從骰塔網站頁面送出資料");
 }
 
 function readCookie(header: string | undefined, name: string): string | undefined {
@@ -1056,7 +1125,7 @@ function safeFilename(value: string): string {
 }
 
 function applySecurityHeaders(response: ServerResponse, guide = false): void {
-  response.setHeader("Content-Security-Policy", `default-src 'self'; script-src ${guide ? "'self' " : ""}'unsafe-inline'; style-src 'unsafe-inline'; connect-src ${guide ? "'none'" : "'self'"}; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://discord.com`);
+  response.setHeader("Content-Security-Policy", `default-src 'self'; script-src ${guide ? "'self' " : ""}'unsafe-inline'; style-src 'unsafe-inline'; connect-src ${guide ? "'none'" : "'self'"}; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://discord.com`);
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("X-Frame-Options", "DENY");
   response.setHeader("Referrer-Policy", "no-referrer");

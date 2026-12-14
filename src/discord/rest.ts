@@ -376,6 +376,10 @@ export async function editDiscordMessage<T = { id: string }>(
   return discordRequest(`/channels/${channelId}/messages/${messageId}`, { token, method: "PATCH", body });
 }
 
+export async function deleteDiscordMessage(token: string, channelId: string, messageId: string): Promise<void> {
+  await discordRequest(`/channels/${channelId}/messages/${messageId}`, { token, method: "DELETE" });
+}
+
 export async function createPrivateThread(
   token: string,
   channelId: string,

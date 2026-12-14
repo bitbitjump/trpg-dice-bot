@@ -26,6 +26,7 @@ import { TextRollApprovalSync } from "./discord/text-roll-approvals.ts";
 import { loadDndHelp } from "./dnd/help.ts";
 import { DndSheetClient } from "./dnd/sheet-client.ts";
 import { DndSheetBindingStore } from "./dnd/sheet-binding-store.ts";
+import { DiscordProfileStore } from "./profile/store.ts";
 
 const config = loadConfig();
 const tables = new DiscordChannelTableStore(config.token, config.applicationId);
@@ -37,6 +38,7 @@ const approvals = new ApprovalManager(
   config.publicUrl,
   config.oauthRedirectUri,
 );
+const profiles = new DiscordProfileStore(config.token);
 const workerUrl = process.env.CLOUD_TEXT_ROLL_WORKER_URL?.trim();
 const cloudTextRoll = workerUrl
   ? new TextRollApprovalSync(workerUrl, config.token, () => approvals.persistedGuildSnapshot())
@@ -126,6 +128,7 @@ const webServer = startWebServer({
   },
   approvals,
   tables,
+  profiles,
   ruleLibraries: [
     { id: "coc", label: "CoC 7 版", index: help, example: "年齡調整、卡特、食屍鬼" },
     { id: "pulp", label: "Pulp Cthulhu", index: pulpHelp, example: "英雄原型、幸運、避免死亡",

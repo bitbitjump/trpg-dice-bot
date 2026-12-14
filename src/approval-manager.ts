@@ -21,7 +21,7 @@ const RECORD_PATTERN = /BOT_APPROVAL:v1:(pending|approved|denied):(\d+):(\d+)/u;
 
 export type DiscordUser = { id: string; username: string; global_name?: string | null };
 export type DiscordGuild = { id: string; name: string; owner?: boolean; permissions?: string };
-export type OAuthMode = "install" | "manage";
+export type OAuthMode = "install" | "manage" | "profile";
 export type ManagementSession = {
   userId: string;
   userName: string;
@@ -137,7 +137,7 @@ export class ApprovalManager {
     const query = new URLSearchParams({
       response_type: "code",
       client_id: this.applicationId,
-      scope: "identify guilds",
+      scope: mode === "profile" ? "identify" : "identify guilds",
       redirect_uri: this.oauthRedirectUri,
       prompt: "consent",
       state,
@@ -164,12 +164,14 @@ export class ApprovalManager {
     });
     if (!auth.access_token) throw new Error("Discord 登入沒有回傳存取權杖，請返回首頁重試");
     const headers = { Authorization: `Bearer ${auth.access_token}` };
-    const [userResponse, guildsResponse] = await Promise.all([
-      discordOAuthJson<DiscordUser>("/users/@me", { headers }),
-      discordOAuthJson<DiscordGuild[]>("/users/@me/guilds", { headers }),
-    ]);
-    const mode: OAuthMode = statePayload.mode === "manage" ? "manage" : "install";
-    const guilds = mode === "manage" ? guildsResponse : guildsResponse.filter(canManageGuild);
+    const mode: OAuthMode = statePayload.mode === "manage" || statePayload.mode === "profile"
+      ? statePayload.mode
+      : "install";
+    const userResponse = await discordOAuthJson<DiscordUser>("/users/@me", { headers });
+    const guildsResponse = mode === "profile"
+      ? []
+      : await discordOAuthJson<DiscordGuild[]>("/users/@me/guilds", { headers });
+    const guilds = mode === "install" ? guildsResponse.filter(canManageGuild) : guildsResponse;
     return { user: userResponse, guilds, mode };
   }
 
