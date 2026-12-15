@@ -10,15 +10,18 @@ import {
   scoreRanges,
 } from "../src/profile/model.ts";
 
-test("v0.40 題庫與五癮理論範圍保持一致", () => {
-  assert.equal(PROFILE_QUESTIONS.length, 37);
+test("v0.41 精簡題庫與五癮理論範圍保持一致", () => {
+  assert.equal(PROFILE_QUESTIONS.length, 34);
   assert.deepEqual(scoreRanges(), {
-    social: { min: -6, max: 27, questions: 19 },
+    social: { min: -6, max: 23, questions: 16 },
     roleplay: { min: -3, max: 30, questions: 20 },
-    mechanics: { min: 1, max: 13, questions: 8 },
-    scenario: { min: -7, max: 25, questions: 14 },
-    keeper: { min: -12, max: 31, questions: 21 },
+    mechanics: { min: 1, max: 12, questions: 7 },
+    scenario: { min: -7, max: 23, questions: 13 },
+    keeper: { min: -10, max: 29, questions: 19 },
   });
+  assert.equal(PROFILE_QUESTIONS.some((question) => ["S02", "P02", "K10"].includes(question.id)), false);
+  const voiceAway = PROFILE_QUESTIONS.find((question) => question.id === "K05")!;
+  assert.deepEqual(voiceAway.options.map((candidate) => candidate.label), ["叫得到人就好", "有反應即可", "滾", "不語音"]);
 });
 
 test("最低與最高習慣配分會各自正規化至 0 與 100", () => {

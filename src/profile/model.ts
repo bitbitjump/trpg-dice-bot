@@ -29,7 +29,6 @@ const option = (id: string, label: string, scores?: ProfileOption["scores"]): Pr
 
 export const PROFILE_QUESTIONS: ProfileQuestion[] = [
   { id: "S01", chapter: "social", prompt: "有人私訊？", options: [option("welcome", "歡迎", { social: 2 }), option("okay", "不排斥", { social: 1 }), option("discourage", "不建議", { social: 0 }), option("dislike", "不喜歡", { social: -1 })] },
-  { id: "S02", chapter: "social", prompt: "團務相關？", options: [option("dm", "可私訊", { social: 1, keeper: 0 }), option("public", "大群裡講", { social: 2, keeper: 0 }), option("group", "團務群講", { social: 1, keeper: 1 })] },
   { id: "S03", chapter: "social", prompt: "約團？", options: [option("friends", "熟人 only", { social: -1 }), option("one-friend", "有熟人就好", { social: 0 }), option("server", "全群內陌生人也 OK", { social: 1 }), option("outside", "群外陌生人也可以", { social: 2 })] },
   { id: "S04", chapter: "social", prompt: "團務中遇到不好的事？", options: [option("end", "流團也 OK", { social: 0, keeper: -1 }), option("continue", "咬牙撐著", { social: 1, keeper: 2 })] },
 
@@ -51,7 +50,6 @@ export const PROFILE_QUESTIONS: ProfileQuestion[] = [
   { id: "M09", chapter: "scenario", prompt: "有個本沒有團但你很想推？", options: [option("keep", "自己帶團", { scenario: 2, keeper: 2 }), option("friend", "拉朋友帶", { scenario: 1, keeper: 1 }), option("wait", "死守尋找", { scenario: 0, keeper: 0 }), option("none", "沒有這種本", { scenario: -1, keeper: -1 })] },
 
   { id: "P01", chapter: "player", prompt: "對語音團的態度？", options: [option("yes", "可以", { social: 2 }), option("assist", "文字但語音輔助", { social: 1 }), option("no", "不要", { social: 0 })] },
-  { id: "P02", chapter: "player", prompt: "通常文字團習慣？", options: [option("long", "長文", { social: 1, scenario: 2 }), option("mood", "看心情", { social: 0, scenario: 0 }), option("short", "短發", { social: 0, scenario: 0 })] },
   { id: "P03", chapter: "player", prompt: "車卡背景故事？", options: [option("novel", "短篇小說", { roleplay: 3, mechanics: 0, scenario: 1 }), option("article", "文章", { roleplay: 2, mechanics: 0, scenario: 1 }), option("summary", "簡介", { roleplay: 0, mechanics: 1, scenario: 0 }), option("mood", "看心情", { roleplay: 1, mechanics: 0, scenario: 0 }), option("what", "啥", { roleplay: -1, mechanics: 2, scenario: -1 })] },
   { id: "P04", chapter: "player", prompt: "車卡習慣？", options: [option("kp", "和 KP 討論", { social: 1, roleplay: 1, mechanics: 0 }), option("team", "和其他團員＆KP 共築", { social: 2, roleplay: 2, mechanics: 1 }), option("solo", "自己煮", { social: 0, roleplay: 1, mechanics: 1 })] },
   { id: "P05", chapter: "player", prompt: "團員回溯時間？", options: [option("kp", "看 KP", { social: 0, roleplay: 0 }), option("no", "不要", { social: -1, roleplay: 1 })] },
@@ -61,13 +59,12 @@ export const PROFILE_QUESTIONS: ProfileQuestion[] = [
   { id: "K02", chapter: "keeper", prompt: "團員車卡討論設定時？", options: [option("long", "長文可", { social: 1, roleplay: 2, keeper: 1 }), option("short", "短發可", { social: 2, roleplay: 1, keeper: 0 }), option("summary", "給我簡介", { social: 0, roleplay: -1, keeper: -1 })] },
   { id: "K03", chapter: "keeper", prompt: "團員車卡速度？", options: [option("free", "有空再給", { roleplay: 0, keeper: -1 }), option("soon", "盡量快速", { roleplay: 0, keeper: 1 }), option("now", "立刻馬上", { roleplay: 1, keeper: 2 })] },
   { id: "K04", chapter: "keeper", prompt: "帶本時希望？", options: [option("finish", "等我描述完", { keeper: 2 }), option("interrupt", "可以中途插嘴", { keeper: 1 })] },
-  { id: "K05", chapter: "keeper", prompt: "語音團中不在電腦前？", options: [option("all", "都行", { social: 0, keeper: -1 }), option("respond", "有反應即可", { social: 0, keeper: 1 }), option("reachable", "叫得到人就好", { social: 1, keeper: 1 }), option("no", "滾", { social: 0, keeper: 2 }), option("text", "不語音", { social: -1, keeper: 0 })] },
+  { id: "K05", chapter: "keeper", prompt: "語音團中不在電腦前？", options: [option("reachable", "叫得到人就好", { social: 1, keeper: 1 }), option("respond", "有反應即可", { social: 0, keeper: 1 }), option("no", "滾", { social: 0, keeper: 2 }), option("text", "不語音", { social: -1, keeper: 0 })] },
   { id: "K13", chapter: "keeper", prompt: "團務中雙開接受程度？", options: [option("all", "都可以", { social: 1, keeper: -1 }), option("no-kp", "不行同時帶團，其它可以", { social: 0, keeper: 0 }), option("no-play", "不行同時跑＆帶團，其它可以", { social: 0, keeper: 1 }), option("none", "不會＆不希望雙開", { social: 0, keeper: 2 })] },
   { id: "K06", chapter: "keeper", prompt: "有人希望你帶團？", options: [option("yes", "當然可以", { social: 2, keeper: 2 }), option("book", "給本就行", { social: 1, keeper: 1 }), option("friends", "考慮交情", { social: 0, keeper: 0 }), option("no", "滾", { social: 0, keeper: -1 })] },
   { id: "K07", chapter: "keeper", prompt: "跑團支援 R18 嗎？", options: [option("yes", "可以", { social: 2, roleplay: 1, keeper: 2 }), option("fade", "不細述", { social: 0, roleplay: 1, keeper: 1 }), option("no", "滾", { social: 0, roleplay: 0, keeper: 0 })] },
   { id: "K08", chapter: "keeper", prompt: "對合理拆劇本的態度？", options: [option("welcome", "歡迎", { social: 2, roleplay: 2, mechanics: 2, scenario: 0, keeper: 1 }), option("limit", "別過分", { social: 0, roleplay: 1, mechanics: 0, scenario: 0, keeper: 0 }), option("no", "不行", { social: 0, roleplay: -1, mechanics: 0, scenario: 1, keeper: 2 })] },
   { id: "K09", chapter: "keeper", prompt: "可以回溯時間嗎？", options: [option("yes", "可", { keeper: 0 }), option("maybe", "視情況", { keeper: 1 }), option("no", "下好離手", { keeper: 2 })] },
-  { id: "K10", chapter: "keeper", prompt: "團員不了解規則？", options: [option("teach", "耐心講解", { social: 1, mechanics: 0, keeper: 1 }), option("prepare", "開團前該懂點", { social: 0, mechanics: 1, keeper: 1 }), option("read", "去讀規則", { social: -1, mechanics: 0, keeper: -1 })] },
   { id: "K14", chapter: "keeper", prompt: "決定好的時間是？", options: [option("gather", "集合時間", { keeper: 0 }), option("start", "跑團時間", { keeper: 1 }), option("depends", "看情況", { keeper: 0 })] },
   { id: "K12", chapter: "keeper", prompt: "有人想旁觀？", options: [option("maybe", "視情況 OK", { social: 0, roleplay: 0, keeper: 1 }), option("no", "別", { social: -1, roleplay: -1, keeper: 0 })], reminder: ["不論如何", "同意旁觀前", "請先詢問各團員"] },
 ];
