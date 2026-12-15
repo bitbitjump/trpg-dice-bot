@@ -21,7 +21,8 @@ test("v0.41 精簡題庫與五癮理論範圍保持一致", () => {
   });
   assert.equal(PROFILE_QUESTIONS.some((question) => ["S02", "P02", "K10"].includes(question.id)), false);
   const voiceAway = PROFILE_QUESTIONS.find((question) => question.id === "K05")!;
-  assert.deepEqual(voiceAway.options.map((candidate) => candidate.label), ["叫得到人就好", "有反應即可", "滾", "不語音"]);
+  assert.deepEqual(voiceAway.options.map((candidate) => candidate.label), ["叫得到人就好", "有反應即可", "不行", "不語音"]);
+  assert.equal(PROFILE_QUESTIONS.flatMap((question) => question.options).some((candidate) => candidate.label === "滾"), false);
 });
 
 test("最低與最高習慣配分會各自正規化至 0 與 100", () => {
