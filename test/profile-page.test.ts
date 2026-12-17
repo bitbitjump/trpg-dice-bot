@@ -12,10 +12,16 @@ test("五癮頁包含完整流程，且內嵌 JavaScript 可通過語法解析",
   assert.match(html, /跑團前可以放的/u);
   assert.match(html, /帶團前可以放的/u);
   assert.match(html, /分別下載勾選 PNG/u);
-  assert.match(html, /checkbox\.onchange=renderExportPreview/u);
-  assert.match(html, /for\(const item of selected\)await download\(item\.chapters,item\.name\)/u);
+  assert.match(html, /data-preview="all"/u);
+  assert.match(html, /data-preview="intro"/u);
+  assert.match(html, /previewKey==='all'\?buildSvg\(groups\.all\):buildSectionSvg\(previewKey\)/u);
+  assert.match(html, /function buildSectionSvg\(key\)/u);
+  assert.match(html, /for\(const item of selected\)await download\(item\.chapters,item\.name,item\.key\)/u);
   assert.match(html, /自我介紹.*跑團前.*帶團前/u);
   assert.match(html, /linear-gradient\(90deg,#f00/u);
+  assert.match(html, /linearGradient id="spectrum"/u);
+  assert.match(html, /margin\+24.*>RP</u);
+  assert.match(html, /W-margin-24.*>構築</u);
   assert.match(html, /rank-placeholder/u);
   assert.match(html, /讓我們深入淺出/u);
   assert.match(html, /summaryCard/u);
