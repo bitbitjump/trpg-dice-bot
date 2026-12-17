@@ -11,6 +11,10 @@ test("五癮頁包含完整流程，且內嵌 JavaScript 可通過語法解析",
   assert.match(html, /自我介紹時可以放的/u);
   assert.match(html, /跑團前可以放的/u);
   assert.match(html, /帶團前可以放的/u);
+  assert.match(html, /分別下載勾選 PNG/u);
+  assert.match(html, /checkbox\.onchange=renderExportPreview/u);
+  assert.match(html, /for\(const item of selected\)await download\(item\.chapters,item\.name\)/u);
+  assert.match(html, /自我介紹.*跑團前.*帶團前/u);
   assert.match(html, /linear-gradient\(90deg,#f00/u);
   assert.match(html, /rank-placeholder/u);
   assert.match(html, /讓我們深入淺出/u);
